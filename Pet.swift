@@ -187,6 +187,9 @@ final class Pet {
     var seatLeft: Bool?               // watching a video: sitting at its bottom-left corner (or bottom-right)
     var highFiveAt = -10.0            // paw on the glass: when you last high-fived it
     var tuck = 0.0, lastTuckT = 0.0   // the turtle: how far into its shell (0 out, 1 all the way in)
+    // the rat: a quick dash (or bolting from a cat), and when it next looks round for cats
+    var dashing = false, fleeing = false, nextCatCheck = 0.0
+    weak var fleeFrom: Pet?
     // study mode: 0 reading, 1 thinking very hard, 2 dozing over the book, 3 jolted awake
     var studyState = 0, studyUntil = 0.0, nextThink = 0.0, nextPage = 0.0, pageUntil = 0.0, dozeAt = 0.0
     var followUntil = 0.0             // "come here": tags along after the cursor until then (forever = until you stop it)
@@ -610,7 +613,7 @@ final class Pet {
         if inPlace && [.walk, .zoomies, .hunt].contains(m) {      // staying put: a calm moment instead of wandering off
             if mode != .idle { mode = .idle; modeT = 0 }
             act = [.groom, .stretch, .look, .sit].randomElement()!
-            if family != .cat && act == .groom { act = .look }
+            if family != .cat && family != .rodent && act == .groom { act = .look }
             actT = 0; actDur = rnd(2, 5)
             return
         }
@@ -739,6 +742,7 @@ final class Pet {
             if world.typingNow && allowed(.typing) { begin(.typing); return }
             if world.videoPlaying && mode != .listening && allowed(.watching) { begin(.watching); return }
         }
+        if ratWatch() { return }
         switch mode {
         case .held: break
         case .fly: flyThink(dt)
@@ -750,7 +754,18 @@ final class Pet {
         case .walk:
             if ambientInterrupt() { return }
             let pace: CGFloat = following ? [0.6, 1, 1.9][max(0, min(2, world.followSpeed))] : 1
-            if go(walkTarget, speed: (isBird ? 55 : family == .dog ? 50 : family == .turtle ? 15 : 42) * pace, dt, run: running && family != .turtle) {
+            let ratPace: CGFloat = fleeing ? 230 : dashing ? 120 : 62                    // a rat scurries, and bolts when scared
+            if go(walkTarget, speed: (isBird ? 55 : family == .dog ? 50 : family == .turtle ? 15 : family == .rodent ? ratPace : 42) * pace, dt,
+                  run: (running && family != .turtle) || (family == .rodent && (dashing || fleeing))) {
+                dashing = false
+                if fleeing {                     // got away: a moment hunched and shaking, then up on its hind legs to check
+                    fleeing = false
+                    scaredUntil = t + rnd(1.2, 2)
+                    setMode(.idle); act = .rear; actT = 0; actDur = rnd(2, 3.5)
+                    if let c = fleeFrom { facing = c.x > x ? 1 : -1 }
+                    fleeFrom = nil
+                    return
+                }
                 if let friend = visiting, abs(friend.x - x) < 60 * s {         // got to the friend it was visiting
                     visiting = nil
                     if napWithFriend { napWithFriend = false; face(toward: CGPoint(x: friend.x, y: friend.y), dead: 0); begin(.yawning) }
@@ -902,9 +917,10 @@ final class Pet {
         }
         if pal != nil { pal = nil; game = nil; socialGoal = nil }          // a game that got interrupted
         visiting = nil; napWithFriend = false
+        if let c = fleeFrom, family == .rodent { bolt(from: c); return }
         if ambientInterrupt() { return }
         // your cursor resting on it: it comes right up to the glass and presses a paw against it
-        if mouseInside && t - cursorMovedAt > 1.0 && act != .press && (edge == 0 || family == .bat) && !isBird && family != .turtle && chance(dt * 1.5) {
+        if mouseInside && t - cursorMovedAt > 1.0 && act != .press && (edge == 0 || family == .bat) && !isBird && family != .turtle && family != .rodent && chance(dt * 1.5) {
             act = .press; actT = 0; actDur = rnd(3, 4.5)
             world.synth.play(family == .cat ? mrrp : "chirp")
             return
@@ -961,13 +977,13 @@ final class Pet {
             return
         }
         // now and then, while you're at the computer: up to the glass to say hi
-        if edge == 0 && !isBird && family != .bat && family != .turtle && world.idleSecs < 10 && chance(0.03) {
+        if edge == 0 && !isBird && family != .bat && family != .turtle && family != .rodent && world.idleSecs < 10 && chance(0.03) {
             act = .press; actDur = rnd(3, 4.5)
             return
         }
         if t - world.lastPlay > 180 && chance(0.5) {
             // Left alone for a few minutes, pets settle down like real ones: longer rests, fewer walks (and much less power).
-            act = isBird ? [.sit, .stand, .sit].randomElement()! : [.lie, .sit, .lie, family == .cat ? .groom : .lie].randomElement()!
+            act = isBird ? [.sit, .stand, .sit].randomElement()! : [.lie, .sit, .lie, family == .cat || family == .rodent ? .groom : .lie].randomElement()!
             actDur = rnd(10, 25)
             return
         }
@@ -1017,6 +1033,23 @@ final class Pet {
             }
         case .bat:
             act = .stand; actDur = rnd(3, 8)
+        case .rodent:
+            // a rat's day: quick little dashes and stops, sniffing the air with its nose going, up on its hind legs for a
+            // look round, lots of face washing, a happy jump now and then, and naps curled up in a ball
+            switch r {
+            case ..<0.30: startWalk(); dashing = chance(0.5); return
+            case ..<0.44: act = .look; actDur = rnd(1.5, 3.5)
+            case ..<0.56: act = .rear; actDur = rnd(1.5, 3)
+            case ..<0.70: act = .groom; actDur = rnd(2.5, 5)
+            case ..<0.80: act = .sit; actDur = rnd(4, 10)
+            case ..<0.86: act = .lie; actDur = rnd(6, 14)
+            case ..<0.90:
+                if energy < 85 { napEnd = t + rnd(20, 50); setMode(.catnap); return }
+                act = .sit; actDur = rnd(4, 8)
+            case ..<0.93: act = .vocal; actDur = 0.9; say([species.vocal.word], 0.9)
+            case ..<0.96: act = .hop; actDur = 0.8; hopV = 300 * s / 4           // a happy little jump
+            default: act = .stand; actDur = rnd(1.5, 4)
+            }
         case .turtle:
             // slow and steady: short strolls, long rests in the sun, a stretch of the neck, a moment in its shell
             switch r {
@@ -1068,6 +1101,7 @@ final class Pet {
 
     func startWalk() {
         walkTarget = randomWalkTarget()
+        if family == .rodent && !wallMode { walkTarget = floorClamp(x + clamp(walkTarget - x, -240, 240)) }   // a rat goes in short runs
         if edge == 0 && !wallMode && !inAir { walkTarget = roomy(walkTarget) }     // not right on top of another pet
         running = false
         setMode(.walk)
@@ -1196,7 +1230,7 @@ final class Pet {
         let fl = world.floorY(x, y)
         if !umbrella && !quickDrop && modeT > 0.2 && vy < 0 && y - fl > 60 {
             umbrella = true
-            world.synth.play("pop")
+            world.synth.play(family == .rodent ? "whoosh" : "pop")       // the rat's tail starts whirling
         }
         if umbrella {
             vy += (-105 * s / 4 - vy) * min(1, fdt * 4)
@@ -1370,7 +1404,7 @@ final class Pet {
             say([favorite ? "MY FAVORITE!" : "YUM!"], 1.8)
             world.synth.play(family == .cat ? purr : "chirp")
             setMode(.idle)
-            act = family == .cat ? .groom : .stand; actT = 0; actDur = 2.5
+            act = family == .cat || family == .rodent ? .groom : .stand; actT = 0; actDur = 2.5
         }
     }
 
@@ -1713,7 +1747,7 @@ final class Pet {
               fullness > 20 else { return false }
         nextSocial = t + rnd(30, 75)
         let friends = world.pets.filter { $0 !== self && ($0.freeToPlay || $0.isAsleep) && !$0.inAir && $0.edge == 0 && !$0.wallMode
-                                          && abs($0.y - y) < 40 }
+                                          && abs($0.y - y) < 40 && !Set([family, $0.family]).isSuperset(of: [.cat, .rodent]) }
         guard let friend = friends.randomElement() else { return false }
         let gap = 24 * s
         let side: CGFloat = x < friend.x ? -1 : 1
@@ -1729,6 +1763,43 @@ final class Pet {
         running = false
         setMode(.walk)
         return true
+    }
+
+    /// The rat keeps an eye out for the cats: one awake and close by on the floor makes it freeze with a squeak,
+    /// hunched and shaking, then bolt the other way (see `bolt`).
+    func ratWatch() -> Bool {
+        guard family == .rodent, t > nextCatCheck, fleeFrom == nil, !fleeing, edge == 0, !inAir, !wallMode, !following else { return false }
+        nextCatCheck = t + 0.4
+        guard [.idle, .walk, .eating, .ball, .butterfly, .social, .listening].contains(mode) else { return false }
+        guard let cat = world.pets.first(where: { $0 !== self && $0.family == .cat && !$0.isAsleep && $0.edge == 0 && !$0.inAir
+                                                   && abs($0.y - y) < 40 && abs($0.x - x) < 48 * s }) else { return false }
+        panic(from: cat)
+        return true
+    }
+
+    func panic(from cat: Pet) {
+        if mode == .social { endSocial() }
+        releaseFood()
+        spawnBang()
+        say([["EEK!", "SQUEAK!", "EEP!"].randomElement()!], 1.2)
+        world.synth.play("chirp")
+        facing = cat.x > x ? 1 : -1               // frozen, staring at it
+        if !inPlace { hopV = 200 * s / 4 }
+        scaredUntil = t + rnd(0.6, 1.0)
+        fleeFrom = inPlace ? nil : cat           // staying put: it just cowers
+        setMode(.idle); act = .stand; actT = 0; actDur = 2
+    }
+
+    /// Runs for it, away from the cat (or past it, back the other way, when there's no room left behind it).
+    func bolt(from cat: Pet) {
+        guard !inPlace else { fleeFrom = nil; fleeing = false; return }
+        var dir: CGFloat = x >= cat.x ? 1 : -1
+        var gx = floorClamp(x + dir * CGFloat(rnd(260, 420)) * s / 4)
+        if abs(gx - x) < 60 * s / 4 { dir = -dir; gx = floorClamp(x + dir * CGFloat(rnd(320, 480)) * s / 4) }
+        walkTarget = gx
+        fleeing = true; dashing = false
+        nextCatCheck = t + 3
+        setMode(.walk)
     }
 
     /// Music starting mid-nap makes it jump awake (a setting: off, it sleeps through music). It reacts the moment it can:
@@ -2149,7 +2220,7 @@ final class Pet {
             }
         case .glide:
             p.stance = umbrella ? .umbrella : .held; p.bob = 0
-            p.phase = t * (umbrella ? 2 : 10)
+            p.phase = t * (umbrella ? (family == .rodent ? 5 : 2) : 10)     // the rat's tail whirls
             p.eyes = umbrella ? .happy : .wide
             if family == .dog && umbrella { p.mouth = .tongue }
         case .drift:
@@ -2333,6 +2404,17 @@ final class Pet {
                 p.stance = .upright
                 if bigMove { spin() } else { p.eyes = .happy; p.blush = true; p.mouth = .open }
             }
+        case .rat:
+            // up on its hind legs, bobbing its head to the beat, a wiggle, and a spin
+            p.tailUp = true
+            switch bar {
+            case 0: p.stance = .upright; p.hop = nod ? 1 : 0
+            case 1: p.stance = .sit; p.slide = (b * 2).truncatingRemainder(dividingBy: 1) < 0.5 ? 1 : -1
+            case 3: p.stance = .upright; p.hop = Int((abs(sin(beatT * 2 * pi)) * 1.5).rounded()); p.lean = Int((1.4 * sway).rounded())
+            default:
+                p.stance = .upright
+                if bigMove { spin() } else { p.eyes = .happy; p.blush = true; p.hop = inBar < 3 ? bounce : 0 }
+            }
         case .turtle:
             // slow and steady: a gentle rock at half speed, and a twirl
             p.stance = .sit
@@ -2451,7 +2533,7 @@ final class Pet {
             }
             lastStance = pose.stance
         }
-        if t < transitionUntil && !isBird && family != .bat && family != .turtle { pose.stance = .crouch }
+        if t < transitionUntil && !isBird && family != .bat && family != .turtle && family != .rodent { pose.stance = .crouch }
         if family == .turtle {
             // tucking into its shell (or coming out) takes about a second, never a sudden blink
             let tucked = [.squash, .crouch, .held, .umbrella].contains(pose.stance)
