@@ -78,7 +78,7 @@ struct Anchors {
 
 // MARK: - Species
 
-enum Family { case bird, cat, dog, bat, turtle }
+enum Family { case bird, cat, dog, bat, turtle, rodent }
 enum Ears { case cat, flop }
 enum Tail { case cat, fluffy, thin, brush, ringed }  // brush: a fox's big tail with a white tip; ringed: a red panda's
 enum Coat { case tabby, points, tabbyWhite, calico, spots, fox, redPanda }
@@ -93,7 +93,7 @@ struct QuadSpec {
 }
 
 enum Species: String, CaseIterable, Identifiable, Codable {
-    case goose, parrot, ginger, siamese, tuxedo, calico, dalmatian, fox, turtle, redPanda, bat, shark
+    case goose, parrot, ginger, siamese, tuxedo, calico, dalmatian, fox, turtle, redPanda, bat, shark, rat
     /// The pets you can pick (the red panda is shelved for now).
     static var lineup: [Species] { allCases.filter { $0 != .redPanda } }
     var id: String { rawValue }
@@ -116,6 +116,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .dalmatian, .fox: return .dog
         case .bat: return .bat
         case .turtle: return .turtle
+        case .rat: return .rodent
         default: return .cat
         }
     }
@@ -135,6 +136,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .turtle: return "Tortoise"            // (the case keeps its first name so saved pets carry over)
         case .bat: return "Bat"
         case .shark: return "Shark"
+        case .rat: return "Rat"
         }
     }
 
@@ -152,6 +154,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .turtle: return "Mossy"
         case .bat: return "Luna"
         case .shark: return "Bubbles"
+        case .rat: return "Pip"
         }
     }
 
@@ -166,6 +169,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .cat: return ("MEOW", "meow")
         case .bat: return ("SQUEAK", "chirp")
         case .turtle: return ("HMM", "pop")
+        case .rodent: return (["SQUEAK!", "EEP", "SQUEAK SQUEAK"].randomElement()!, "chirp")
         }
     }
 
@@ -181,6 +185,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .dog: return [.bone, .sausage]
         case .bat: return [.berry, .cookie]           // a fruit bat: fruit first
         case .turtle: return [.fish, .berry]          // fish and strawberries
+        case .rodent: return [.cheese, .berry, .cookie]
         }
     }
 
@@ -228,6 +233,9 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .shark:        // the reference's soft blues, cream lips, a rosy mouth and a peachy belly
             return [.body: 0x6496b8, .bodyShade: 0x4a74a0, .bodyLight: 0x8ab8d6, .belly: 0xf0ece2, .mouth: 0x9a5a64, .tongue: 0xe07a68,
                     .mark: 0xe8c4b4, .blush: 0xf4a0a8, .outline: 0x3a4560, .eye: 0x3a4560]
+        case .rat:          // a white rat: snowy fur, pink ears, nose, paws and tail, dark shiny eyes
+            return [.body: 0xfbf8f4, .bodyShade: 0xe6ddd8, .mark: 0xf7d9dc, .inner: 0xf3a3b0, .nose: 0xf07f95, .feet: 0xf4aab6,
+                    .accent: 0xf2b3bc, .eye: 0x2e2230, .blush: 0xffc4cb, .tongue: 0xff98aa, .whisker: 0xb4a8b2, .outline: 0x3a2f3c]
         case .calico:
             return [.body: 0xffffff, .bodyShade: 0xdfe0e8, .mark: 0xf4a24a, .mark2: 0x3b3645, .belly: 0xffffff]
         case .dalmatian:
@@ -2268,6 +2276,359 @@ private func sharkHat(_ c: inout Canvas, _ hat: Hat, x: Int, bottom: Int, facing
     c.sprite(x0, y0, rows, map)
 }
 
+// MARK: - Rat
+
+/// A little white rat, drawn from sprite rows like the shark: side view facing right (the hanging one faces you).
+/// B white fur, S the shaded underside, E the rim of its big round ears, I pink inside them, N its nose, P pink paws,
+/// O its eye, R blush, K lines, C/c a nibble of cheese held up in both paws. Its long pink tail is drawn as a line.
+private let ratStand = [
+    "................KKK......",
+    "...............KEEEK.....",
+    "..............KEIIIEK....",
+    "..............KEIIIEK....",
+    "........BBB...KEIIEKB....",
+    ".....BBBBBBBB.BKEEKBBB...",
+    "...BBBBBBBBBBBBBKKBBBBB..",
+    "..BBBBBBBBBBBBBBBBBBBBBB.",
+    ".BBBBBBBBBBBBBBBBBBBOOBBB",
+    ".BBBBBBBBBBBBBBBBBBBOOBBN",
+    ".BBBBBBBBBBBBBBBBBRRBBBB.",
+    ".BBBBBBBBBBBBBBBBBSSSS...",
+    "..SSSSSSSSSSSSSSSS.......",
+]
+private let ratSit = [
+    "......KKK..........",
+    ".....KEEEK.........",
+    "....KEIIIEK........",
+    "....KEIIIEK........",
+    "....KEIIEKBBBB.....",
+    ".....KEEKBBBBBBB...",
+    "......KKBBBBBBBBB..",
+    ".......BBBBBBBBBBB.",
+    "......BBBBBBBOOBBBB",
+    "......BBBBBBBOOBBBN",
+    "......BBBBBBBBRRBB.",
+    "......BBBBBBBBBSS..",
+    ".....BBBBBBBBBPP...",
+    ".....BBBBBBBBBPP...",
+    "....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB....",
+    ".....SSSSSSSSS.....",
+    "......PPP.PPP......",
+]
+private let ratRear = [
+    ".....KKK.........",
+    "....KEEEK..BBB...",
+    "...KEIIIEKBBBBB..",
+    "...KEIIIEBBBBBBB.",
+    "...KEIIEKBBBOOBBN",
+    "....KEEKBBBBOOBB.",
+    ".....KKBBBBBBBB..",
+    "......BBBBBBBB...",
+    "......BBBBBBBBP..",
+    "......BBBBBBBPP..",
+    ".....BBBBBBBB....",
+    ".....BBBBBBBB....",
+    ".....BBBBBBBB....",
+    "....BBBBBBBBB....",
+    "....BBBBBBBBB....",
+    "....BBBBBBBBB....",
+    ".....SSSSSSS.....",
+    ".....PPP..PPP....",
+]
+private let ratGroom = [
+    "......KKK...........",
+    ".....KEEEK..........",
+    "....KEIIIEK.........",
+    "....KEIIIEK.........",
+    "....KEIIEKBBBB......",
+    ".....KEEKBBBBBBB....",
+    "......KKBBBBBBBBB...",
+    ".......BBBBBBBBBBB..",
+    "......BBBBBBBKKBBPP.",
+    "......BBBBBBBBBBBPPN",
+    "......BBBBBBBBBRBBB.",
+    "......BBBBBBBBBBB...",
+    ".....BBBBBBBBBBB....",
+    ".....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    ".....SSSSSSSSS......",
+    "......PPP.PPP.......",
+]
+private let ratGroom2 = [
+    "......KKK...........",
+    ".....KEEEK..........",
+    "....KEIIIEK.........",
+    "....KEIIIEK.........",
+    "....KEIIEKBBBB......",
+    ".....KEEKBBBBBBB....",
+    "......KKBBBBBBBBB...",
+    ".......BBBBBBBBBBB..",
+    "......BBBBBBBKKBBBB.",
+    "......BBBBBBBBBBBBBN",
+    "......BBBBBBBBBRBPP.",
+    "......BBBBBBBBBBBPP.",
+    ".....BBBBBBBBBBB....",
+    ".....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    ".....SSSSSSSSS......",
+    "......PPP.PPP.......",
+]
+private let ratEat = [
+    "......KKK...........",
+    ".....KEEEK..........",
+    "....KEIIIEK.........",
+    "....KEIIIEK.........",
+    "....KEIIEKBBBB......",
+    ".....KEEKBBBBBBB....",
+    "......KKBBBBBBBBB...",
+    ".......BBBBBBBBBBB..",
+    "......BBBBBBBOOBBBB.",
+    "......BBBBBBBOOBBBN.",
+    "......BBBBBBBBBBBB..",
+    "......BBBBBBBBBBKCC.",
+    ".....BBBBBBBBBBKPCc.",
+    ".....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    ".....SSSSSSSSS......",
+    "......PPP.PPP.......",
+]
+private let ratEat2 = [
+    "......KKK...........",
+    ".....KEEEK..........",
+    "....KEIIIEK.........",
+    "....KEIIIEK.........",
+    "....KEIIEKBBBB......",
+    ".....KEEKBBBBBBB....",
+    "......KKBBBBBBBBB...",
+    ".......BBBBBBBBBBB..",
+    "......BBBBBBBOOBBBB.",
+    "......BBBBBBBOOBBBN.",
+    "......BBBBBBBBBBBCC.",
+    "......BBBBBBBBBBKPc.",
+    ".....BBBBBBBBBBBK...",
+    ".....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    ".....SSSSSSSSS......",
+    "......PPP.PPP.......",
+]
+private let ratCrouch = [
+    ".........................",
+    "......BBBBBB...KKKK......",
+    "...BBBBBBBBBBBKEIIEK.....",
+    "..BBBBBBBBBBBBBKKKKBBB...",
+    ".BBBBBBBBBBBBBBBBBBOOBB..",
+    ".BBBBBBBBBBBBBBBBBBOOBBBN",
+    ".BBBBBBBBBBBBBBBBBBBBBB..",
+    "..SSSSSSSSSSSSSSSSSSSS...",
+    "..PP..PP.........PP.PP...",
+]
+private let ratCurl = [
+    "...........KKK........",
+    "..........KEEEK.......",
+    ".....BBBBKEIIIEKB.....",
+    "...BBBBBBKEIIIEKBBB...",
+    "..BBBBBBBBKEIIEKBBBB..",
+    ".BBBBBBBBBBKEEKBBBBBB.",
+    "BBBBBBBBBBBBKKBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBKKKBBBN",
+    ".SSSSSSSSSSSSSSSSSSSS.",
+]
+private let ratHang = [
+    "....P.TP.P....",
+    "....B.TB.B....",
+    "..KKB.TB.BKK..",
+    ".KEEKB..BKEEK.",
+    "KEIIEKBBKEIIEK",
+    "KEIIIBBBBIIIEK",
+    "KEIIBBBBBBIIEK",
+    ".KEBBBBBBBBEK.",
+    "..BBBBBBBBBB..",
+    "..BOOBBBBOOB..",
+    "..BOOBBBBOOB..",
+    "..RBBBNNBBBR..",
+    "...BBBBBBBB...",
+    "...BBBBBBBB...",
+    "..BBBBBBBBBB..",
+    "..BBBBBBBBBB..",
+    "..BBBBBBBBBB..",
+    "..BBBBBBBBBB..",
+    "...BBBBBBBB...",
+    "...PP....PP...",
+]
+private let ratLegs: [[String]] = [
+    ["...PP.SS.....SSPP........", "...PP..........PP........"],
+    ["..PP..SS......SSPP.......", ".PP..............PP......"],
+    ["...PP.SS.....SSPP........", "....PP........PP........."],
+    ["....PPSS....SSPP.........", "....PP.......PP.........."],
+]
+private let ratMap: [Character: Col] = ["B": .body, "S": .bodyShade, "E": .mark, "I": .inner, "N": .nose, "P": .feet,
+                                        "O": .eye, "R": .blush, "K": .outline, "C": .cheese, "c": .cheeseDark, "T": .accent]
+
+/// Top-left cell of the first `ch` in a sprite.
+private func ratFind(_ art: [String], _ ch: Character) -> (Int, Int)? {
+    for (y, row) in art.enumerated() {
+        if let i = row.firstIndex(of: ch) { return (row.distance(from: row.startIndex, to: i), y) }
+    }
+    return nil
+}
+
+/// Its eye from the side: a round dark 2x2 when open (the sprites draw that), otherwise drawn over it.
+private func ratEye(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
+    guard e != .open else { return }
+    for dy in 0...1 { for dx in 0...1 { c.set(x + dx, y + dy, .body) } }
+    func k(_ dx: Int, _ dy: Int) { c.set(x + dx, y + dy, .eye) }
+    switch e {
+    case .closed, .half: k(-1, 0); k(0, 1); k(1, 1)                              // shut, curved down
+    case .happy: k(-1, 1); k(0, 0); k(1, 0); k(2, 1)                            // ^
+    case .wide: for dy in 0...2 { k(0, dy); k(1, dy) }                          // startled: big and round
+    case .up: k(0, -1); k(1, -1); k(0, 0); k(1, 0)
+    case .angry: k(0, 1); k(1, 1); k(1, 0); k(-1, -1); k(0, -1)                  // narrowed under a cross brow
+    case .sad: for dy in 0...1 { k(0, dy); k(1, dy) }; k(0, -1); k(1, -2)       // a worried brow
+    case .dizzy: k(-1, -1); k(1, -1); k(0, 0); k(-1, 1); k(1, 1)
+    default: break
+    }
+}
+
+/// Its eyes facing you (hanging under the rotor, or held up).
+private func ratFrontEye(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
+    guard e != .open else { return }
+    for dy in 0...1 { for dx in 0...1 { c.set(x + dx, y + dy, .body) } }
+    switch e {
+    case .closed, .half: c.hline(x, x + 1, y + 1, .eye)
+    case .happy: c.hline(x, x + 1, y, .eye); c.set(x - 1, y + 1, .eye); c.set(x + 2, y + 1, .eye)      // ^ ^
+    case .wide: c.rect(x, y - 1, 2, 3, .eye)
+    default: c.rect(x, y, 2, 2, .eye)
+    }
+}
+
+/// Gravity on, it floats down on its own tail, spun round over its head like a helicopter's: the tail runs up from
+/// behind it, round its side and over its head to where its paws hold on, then whirls round at the top (four frames,
+/// the tip curled, faint whoosh lines where it's been). `x` is the stem's column, (ox, oy) the hanging sprite's corner.
+private func drawTailProp(_ c: inout Canvas, x: Int, ox: Int, oy: Int, frame: Int) {
+    c.polyline([(ox + 4, oy + 17), (ox + 1, oy + 19), (ox - 3, oy + 18), (ox - 5, oy + 14), (ox - 5, oy + 6), (ox - 4, oy + 1),
+                (ox - 1, oy - 3), (ox + 2, oy - 4), (x, oy - 4)], 1, .accent)
+    for yy in (oy - 7)...(oy - 1) { c.set(x, yy, .accent) }
+    let (half, curl) = [(9, 1), (6, 1), (1, 0), (6, -1)][frame & 3]
+    let by = oy - 8
+    c.hline(x - half, x + half, by, .accent)
+    if half > 2 { c.set(x + half * curl, by - 1, .accent); c.set(x - half * curl, by + 1, .accent) }
+    for dx in -10...10 where abs(dx) > half + 1 && (dx + frame) % 3 != 0 {
+        c.set(x + dx, abs(dx) >= 8 ? by : by - 1, .whisker)
+    }
+}
+
+private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
+    let g = c.h - 2
+    let st = p.stance
+    // its long tail, from the rump: trailing along behind (drooping, lifted, swaying gently) or hanging straight down
+    func tail(_ x: Int, _ y: Int, n: Int = 16, droop: Double = 0.25, amp: Double = 1, lift: Double = 0, down: Bool = false) {
+        var pts: [(Int, Int)] = []
+        for i in stride(from: 0, through: n, by: 2) {
+            let d = Double(i), w = amp * sin(d / 4 - p.tail * 2.2) * min(1, d / 6)
+            pts.append(down ? (x + Int(w.rounded()), y + i) : (x - i, y + Int((d * droop - lift * d * d / 30 + w).rounded())))
+        }
+        c.polyline(pts, 1, .accent)
+    }
+    func put(_ art: [String], _ ox: Int, _ oy: Int) { c.sprite(ox, oy, art, ratMap) }
+    if p.headDY == 99 {                       // just its face from the front, for the pet picker
+        let ox = cx - 7, oy = g - 20
+        put([".KEEK....KEEK."] + Array(ratHang[4...12]), ox, oy)
+        return Anchors(headX: ox + 7, headTop: oy + 1, headW: 10, eyes: [(ox + 2, oy + 6), (ox + 9, oy + 6)], profile: false,
+                       neck: (ox + 7, oy + 9))
+    }
+
+    let art: [String]
+    var ox: Int, oy: Int
+    switch st {
+    case .umbrella, .held:
+        // facing you, paws up: holding on to its spinning tail, or held up by you (little feet kicking)
+        art = ratHang
+        ox = cx - 7; oy = g - art.count - 14 + p.bob
+        if st == .umbrella { drawTailProp(&c, x: ox + 6, ox: ox, oy: oy, frame: Int(p.phase * 3)) }
+        else { tail(ox + 7, oy + art.count, n: 12, amp: 1.2, down: true) }
+        put(art, ox, oy)
+        if st == .held {
+            for yy in 0...2 { c.set(ox + 6, oy + yy, .clear) }        // its tail hangs down, not up between its paws
+            let k = Int(p.phase) & 1, b = oy + art.count - 1
+            c.hline(ox, ox + 13, b, .clear)
+            c.hline(ox + 3, ox + 4, b + k, .feet); c.hline(ox + 9, ox + 10, b + 1 - k, .feet)
+        }
+        for (ex, ey) in [(2, 9), (9, 9)] { ratFrontEye(&c, ox + ex, oy + ey, p.eyes) }
+        if p.blush { c.paint(.blush, .tongue) { _, _ in true } }
+        return Anchors(headX: ox + 7, headTop: oy + 4, headW: 10, eyes: [(ox + 2, oy + 9), (ox + 9, oy + 9)], profile: false,
+                       neck: (ox + 7, oy + 12))
+    case .stand, .walk, .leap, .fly, .stretch, .lie:
+        // on all fours: scurrying in quick little steps, stretched out mid-jump, or lying flat with its legs tucked under
+        art = ratStand
+        ox = cx - 13
+        let walking = st == .walk
+        let frame = walking ? Int(floor(p.phase / (Double.pi / 2))) & 3 : (st == .lie || st == .stand ? 0 : 1)
+        let lie = st == .lie
+        oy = g - art.count - 1 - (walking && frame % 2 == 1 ? 1 : 0) + p.bob + (lie ? 2 : 0)
+        tail(ox + 1, oy + 10, droop: lie ? 0.12 : 0.25, amp: walking ? 1.4 : 0.8, lift: st == .leap || st == .fly ? 0.6 : 0)
+        put(art, ox, oy)
+        if lie { c.sprite(ox, oy + art.count - 1, ["...PP........PP"], ratMap) } else { put(ratLegs[frame], ox, oy + art.count) }
+    case .crouch, .squash:
+        // flattened to the floor, ears pinned back
+        art = ratCrouch
+        ox = cx - 12 + p.wiggle; oy = g - art.count + 1
+        tail(ox + 1, oy + 6, n: 14, droop: 0.1, amp: 0.3)
+        put(art, ox, oy)
+    case .curl:
+        // asleep, curled up in a ball with its tail wrapped round in front
+        art = ratCurl
+        ox = cx - 11; oy = g - art.count + 1 + p.bob
+        c.polyline([(ox, g - 2), (ox - 2, g - 1), (ox - 1, g), (ox + 8, g), (ox + 16, g), (ox + 20, g - 1)], 1, .accent)
+        put(art, ox, oy)
+    default:
+        // sitting up on its haunches: up on tiptoe for a sniff, scrubbing its face, nibbling something held in both paws
+        if st == .upright { art = ratRear }
+        else if st == .eat || (p.prop == .popcorn && (p.arm == .toMouth || p.arm == .scoop)) { art = p.mouth == .open ? ratEat2 : ratEat }
+        else if p.arm == .lick { art = p.mouth == .tongue ? ratGroom : ratGroom2 }
+        else { art = ratSit }
+        ox = cx - 9; oy = g - art.count + 1 + p.bob
+        tail(ox + 4, g, n: 14, droop: 0, amp: 0.5)
+        put(art, ox, oy)
+        if p.prop == .popcorn {                                     // a piece of popcorn instead of cheese
+            c.paint(.cheese, .popCream) { _, _ in true }; c.paint(.cheeseDark, .popYellow) { _, _ in true }
+        }
+        if p.arm == .tap || p.arm == .forward, let (px, py) = ratFind(ratSit, "P") {      // a paw out on the keys
+            c.set(ox + px + 2, oy + py + (p.arm == .tap && p.headDY > 0 ? 1 : 0), .feet)
+        }
+    }
+    // its eye, and its nose: always twitching, sniffing the air, whiskers going
+    let e = ratFind(art, "O").map { (ox + $0.0, oy + $0.1) } ?? ratFind(art, "K").map { (ox + $0.0, oy + $0.1 + 1) } ?? (cx, g - 8)
+    if ratFind(art, "O") != nil { ratEye(&c, e.0, e.1, p.eyes) }
+    if art != ratCurl, let (nx0, ny0) = ratFind(art, "N") {
+        let nx = ox + nx0, ny = oy + ny0
+        let twitch = Int(p.tail * 7) % 3 == 1 && p.eyes != .closed
+        if twitch && c.get(nx, ny + 1) == 0 { c.set(nx, ny, .body); c.set(nx, ny + 1, .nose) }
+        let d = twitch ? 1 : 0
+        for (dx, dy) in [(1, -1 - d), (2, -1 - d), (1, 1), (2, 2 - d)] where c.get(nx + dx, ny + dy) == 0 {
+            c.set(nx + dx, ny + dy, .whisker)
+        }
+    }
+    if p.blush { c.paint(.blush, .tongue) { _, _ in true } }
+    if p.prop == .laptop { drawLaptop(&c, lx: cx + 12, g: g) }
+    if p.prop == .popcorn { drawPopcorn(&c, bx: cx + 12, g: g) }
+    if p.prop == .calendar { drawCalendar(&c, x: cx + 11, y: oy + 6) }
+    if p.prop == .glass { drawGlass(&c, x: cx + 11, y: oy + 7) }
+    if p.prop == .book { drawBook(&c, x: cx - 1, y: g - 5, turn: p.turn) }
+    // hats sit on top of its head, between its ear and its nose
+    return Anchors(headX: e.0 + 1, headTop: e.1 - 4, headW: 8, eyes: [e], profile: true, neck: (e.0 - 4, e.1 + 2))
+}
+
 // MARK: - Outfits & extras
 
 private let hatArt: [Hat: ([String], [Character: Col])] = [
@@ -2534,6 +2895,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         else if p.prop == .book { p.outfit.hat = .none; p.outfit.glasses = .none }  // drawn to fit already
         if p.stance == .fly || p.stance == .leap { p.outfit = Outfit(); p.nightcap = false }   // drawn from above already
     case .bat: a = drawBat(&c, p, cx: cx)
+    case .rat: a = drawRat(&c, p, cx: cx)
     case .turtle: a = drawTurtle(&c, p, cx: cx)
     default: a = drawQuad(&c, sp, p, cx: cx)
     }
