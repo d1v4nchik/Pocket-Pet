@@ -1769,16 +1769,26 @@ private func drawSharkTop(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     var f = Canvas(c.w, c.h)
     let ox = cx - 18, oy = c.h - 2 - 28 + p.bob
     let px = ox + 18, py = oy + topCY                 // the middle of its body, what it turns about
-    // it swims like a shark, not an eel: one long slow curve runs down its body from nose to tail, the head only
-    // swaying a touch while the back half and the tail sweep wide from side to side
+    // it swims the way real sharks do (measured from above, in body lengths): the head barely moves (about 0.03), the
+    // sideways sweep grows mostly behind the middle of its body to about 0.18 at the tail, and about one wave fits along
+    // it, running from nose to tail, in slow steady strokes with no glide
     func dy(_ x: Int) -> Int {
-        let u = Double(36 - x) / 36, a = 0.6 + 3.0 * u * u
-        return Int((a * sin(p.phase - 0.11 * Double(36 - x))).rounded())
+        let s = Double(36 - x) / 36, a = 0.8 + 4.8 * pow(s, 2.2)
+        return Int((a * sin(p.phase - 2 * Double.pi * s)).rounded())
     }
     func put(_ x: Int, _ y: Int, _ col: Col) { f.set(ox + x, oy + y + dy(x), col) }
+    // its fins are stiff: each one is carried along with the bit of body it grows from instead of bending
+    func fin(_ x: Int, _ y: Int) -> Int? {
+        if y <= topCY - topH - 1 || y >= topCY + topH + 1 { return x >= 15 ? 25 : nil }               // the pectoral fins
+        if (12...14).contains(x) && abs(y - topCY) >= 3 { return 13 }                                  // the pelvic fins
+        return nil
+    }
     let map: [Character: Col] = ["B": .body, "D": .bodyShade, "F": .bodyShade, "L": .bodyLight, "E": .eye]
     for (y, row) in sharkTopArt.enumerated() {
-        for (x, ch) in row.enumerated() { if let col = map[ch] { put(x, y, col) } }
+        for (x, ch) in row.enumerated() {
+            guard let col = map[ch] else { continue }
+            if let root = fin(x, y) { f.set(ox + x, oy + y + dy(root), col) } else { put(x, y, col) }
+        }
     }
     let eyeRows = [topCY - topEyeOff, topCY + topEyeOff]
     if [.closed, .half, .happy].contains(p.eyes) { for ey in eyeRows { put(topEyeX - 1, ey, .outline); put(topEyeX, ey, .outline) } }
