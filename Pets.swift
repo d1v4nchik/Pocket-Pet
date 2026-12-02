@@ -2516,8 +2516,6 @@ private func ratFrontEye(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
 /// behind it, round its side and over its head to where its paws hold on, then whirls round at the top (four frames,
 /// the tip curled, faint whoosh lines where it's been). `x` is the stem's column, (ox, oy) the hanging sprite's corner.
 private func drawTailProp(_ c: inout Canvas, x: Int, ox: Int, oy: Int, frame: Int) {
-    c.polyline([(ox + 4, oy + 17), (ox + 1, oy + 19), (ox - 3, oy + 18), (ox - 5, oy + 14), (ox - 5, oy + 6), (ox - 4, oy + 1),
-                (ox - 1, oy - 3), (ox + 2, oy - 4), (x, oy - 4)], 1, .accent)
     for yy in (oy - 7)...(oy - 1) { c.set(x, yy, .accent) }
     let (half, curl) = [(9, 1), (6, 1), (1, 0), (6, -1)][frame & 3]
     let by = oy - 8
