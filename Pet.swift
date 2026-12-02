@@ -174,6 +174,8 @@ final class Pet {
     var hitCells: (Int, Int, Int, Int)?
     var head = (x: 32, y: 10)
     var sharkPitch = 0.0                 // the swimming shark's nose angle, eased so it turns smoothly
+    var sharkSeenAt = -100.0             // when the swimming shark last went right past this pet
+    var circling: Pet?, circleUntil = 0.0, circleA = 0.0, nextCircle = 30.0   // the shark swimming a lap round a friend
     var nextZ = 0.0, nextSweat = 0.0, nextNote = 0.0
     var zoomLeft = 0, huntPhase = 0, huntT = 0.0, agendaUntil = 0.0
     var agendaProp = Prop.calendar, drinkUntil = 0.0      // what it holds up: the calendar, or a glass of water
@@ -1106,6 +1108,10 @@ final class Pet {
                     return
                 }
             }
+            if species == .shark {
+                sharkMeets()
+                if sharkCircles(dt) { return }
+            }
             if flyTarget == nil || t > nextFlyPick {
                 if family == .bat {
                     // short, flowing hops from where it is, not darts across the screen
@@ -1620,6 +1626,57 @@ final class Pet {
             napUntil = world.napLength > 0 ? t + world.napLength : .infinity
             begin(.yawning)
         }
+    }
+
+    // MARK: The shark and its friends with gravity off
+
+    /// Cruising past another pet, the shark gets noticed: a cat hisses, a dog barks, a bird or bat darts off.
+    func sharkMeets() {
+        for o in world.pets where o !== self && t - o.sharkSeenAt > 10 && o.mode != .held && !o.isAsleep
+                                  && hypot(o.x - x, o.y - y) < 40 * s {
+            o.sharkSeenAt = t
+            o.noticeShark(self)
+        }
+    }
+
+    /// What this pet does when the shark swims right by.
+    func noticeShark(_ sh: Pet) {
+        if species == .shark { hearts(1); say(["♥"], 0.9); return }
+        switch family {
+        case .cat: say([["HSS!", "*SWAT*"].randomElement()!], 1.0); world.synth.play("hiss")
+        case .dog: say([["WOOF!", "WOOF WOOF!"].randomElement()!], 1.0); world.synth.play(species.vocal.sound)
+        case .bird, .bat:
+            say([family == .bat ? "EEP!" : eek], 0.9); world.synth.play(isBird ? birdCall : species.vocal.sound)
+            if inAir {                                   // darts off out of its way
+                let b = flyBounds(), away: CGFloat = x >= sh.x ? 1 : -1
+                flyTarget = CGPoint(x: clamp(x + away * 60 * s, b.minX, b.maxX), y: clamp(y + (y >= sh.y ? 1 : -1) * 30 * s, b.minY, b.maxY))
+                nextFlyPick = t + 2.5
+            }
+        default: say([species.vocal.word + "!"], 0.9)
+        }
+    }
+
+    /// Now and then the shark picks a friend and swims a slow, playful lap round it, then says hi with hearts.
+    func sharkCircles(_ dt: Double) -> Bool {
+        if let f = circling {
+            if t > circleUntil || f.mode == .held || !world.pets.contains(where: { $0 === f }) {
+                circling = nil; nextFlyPick = t
+                hearts(2); say([["♥", "HI!"].randomElement()!], 1.0); world.synth.play(birdCall)
+                return false
+            }
+            circleA += dt * 0.9
+            let b = flyBounds()                                  // round it, but never off the screen
+            flyTo(CGPoint(x: clamp(f.x + CGFloat(cos(circleA)) * 34 * s, b.minX, b.maxX),
+                          y: clamp(f.y + CGFloat(sin(circleA)) * 22 * s, b.minY, b.maxY)), speed: 130, dt)
+            return true
+        }
+        guard t > nextCircle else { return false }
+        nextCircle = t + rnd(25, 50)
+        guard let f = world.pets.filter({ $0 !== self && $0.mode != .held }).randomElement() else { return false }
+        circling = f; circleUntil = t + 7.5
+        circleA = atan2(Double(y - f.y), Double(x - f.x))      // join the lap from where it is
+        f.say(["!"], 0.8)
+        return true
     }
 
     // MARK: Friends (several pets at once)
