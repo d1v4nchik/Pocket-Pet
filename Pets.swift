@@ -1739,46 +1739,57 @@ private let sharkArtShut = [
 /// dark ridge of its back with its dorsal fin. Lit from above: its upper side and leading fin edges light, its lower
 /// side and trailing edges in shade, so it looks round. D shade, L light, E eyes.
 private let sharkTopArt = [
-    ".............DL................",
-    "..............DBBL.............",
-    "...............DBBBBL..........",
-    "D................DBBBBBL.......",
-    "DD........DB....LLLLLLLLLLL....",
-    ".BD........BBLLLBBBBBBBBBBBEL..",
-    ".BBLLLLLLLLLLBBDDDDDBBBBBLLLLL.",
-    ".DDDDDDDDDDDDDDDDDDDDDBBBBBBBBB",
-    ".BBDDDDDDDDDDBBBBBBBBBBBBBBBBD.",
-    ".BD........BBDDDBBBBBBBBBBBED..",
-    "DD........DB....DDDDDDDDDDD....",
-    "D................DBBBBBB.......",
-    "...............DBBBBB..........",
-    "..............DBBB.............",
-    ".............DB................",
+    "...............DL....................",
+    "................DBBL.................",
+    ".................DBBBBL..............",
+    "...................DBBBBBL...........",
+    "D....................DBBBBBBL........",
+    "D...........DB......LLLLLLLLLLLL.....",
+    "DD...........BB.LLLLBBBBBBBBBBBBLE...",
+    ".BD........LLLLLBBBBBBBBBBBBBBBBBBL..",
+    ".BBLLLLLLLLBBBBBBBBDDDDDDBBBBBLLLLLL.",
+    ".DDDDDDDDDDDDDDDDDDDDDDDDDDDBBBBBBBBB",
+    ".BBDDDDDDDDBBBBBBBBBBBBBBBBBBBBBBBBD.",
+    ".BD........DDDDDBBBBBBBBBBBBBBBBBBD..",
+    "DD...........BB.DDDDDDDDDDDDDDDDDE...",
+    "D...........DB......DDDDDDDDDDDD.....",
+    "D....................DBBBBBBB........",
+    "...................DBBBBBB...........",
+    ".................DBBBBB..............",
+    "................DBBB.................",
+    "...............DB....................",
 ]
+
+// where things are on the swimming shark (art coordinates): the line down its middle, its head, its eyes either side
+// and its neck just behind the head; its body is `topH` either side of the middle there
+private let topCY = 9, topHead = 29, topEyeX = 33, topEyeOff = 3, topNeck = 24, topH = 4
 
 private func drawSharkTop(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     // drawn level first, then turned to point the way it's swimming (nose up when it swims up the screen)
     var f = Canvas(c.w, c.h)
-    let ox = cx - 15, oy = c.h - 2 - 26 + p.bob
-    let px = ox + 15, py = oy + 7                     // the middle of its body, what it turns about
+    let ox = cx - 18, oy = c.h - 2 - 28 + p.bob
+    let px = ox + 18, py = oy + topCY                 // the middle of its body, what it turns about
     // it swims like a shark, not an eel: one long slow curve runs down its body from nose to tail, the head only
     // swaying a touch while the back half and the tail sweep wide from side to side
     func dy(_ x: Int) -> Int {
-        let u = Double(30 - x) / 30, a = 0.5 + 2.5 * u * u
-        return Int((a * sin(p.phase - 0.13 * Double(30 - x))).rounded())
+        let u = Double(36 - x) / 36, a = 0.6 + 3.0 * u * u
+        return Int((a * sin(p.phase - 0.11 * Double(36 - x))).rounded())
     }
     func put(_ x: Int, _ y: Int, _ col: Col) { f.set(ox + x, oy + y + dy(x), col) }
     let map: [Character: Col] = ["B": .body, "D": .bodyShade, "F": .bodyShade, "L": .bodyLight, "E": .eye]
     for (y, row) in sharkTopArt.enumerated() {
         for (x, ch) in row.enumerated() { if let col = map[ch] { put(x, y, col) } }
     }
-    if [.closed, .half, .happy].contains(p.eyes) { for ey in [5, 9] { put(26, ey, .outline); put(27, ey, .outline) } }
-    if p.blush { put(25, 6, .blush); put(25, 8, .blush) }
+    let eyeRows = [topCY - topEyeOff, topCY + topEyeOff]
+    if [.closed, .half, .happy].contains(p.eyes) { for ey in eyeRows { put(topEyeX - 1, ey, .outline); put(topEyeX, ey, .outline) } }
+    if p.blush { put(topEyeX - 2, eyeRows[0] + 1, .blush); put(topEyeX - 2, eyeRows[1] - 1, .blush) }
     sharkTopOutfit(p.outfit, put)
     if p.phones {
         // from above: the band across the top of its head, a pad on each side
-        for y in 3...11 { put(24, y, .phones) }
-        for x in 23...25 { put(x, 1, .phonesPad); put(x, 2, .phonesPad); put(x, 12, .phonesPad); put(x, 13, .phonesPad) }
+        for y in (topCY - topH)...(topCY + topH) { put(topHead, y, .phones) }
+        for x in (topHead - 1)...(topHead + 1) {
+            for y in [topCY - topH - 2, topCY - topH - 1, topCY + topH + 1, topCY + topH + 2] { put(x, y, .phonesPad) }
+        }
     }
     // turn it: each cell looks back to where it came from, so it stays crisp pixels with no holes
     let a = p.pitch, co = cos(a), si = sin(a)
@@ -1798,18 +1809,20 @@ private func drawSharkTop(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         let rx = Double(ox + x - px), ry = Double(oy + y - py)
         return (px + Int((rx * co + ry * si).rounded()), py + Int((-rx * si + ry * co).rounded()))
     }
-    let h = turned(26, 3), e = turned(27, 5), n = turned(22, 7)
+    let h = turned(topEyeX - 1, topCY - topH), e = turned(topEyeX, eyeRows[0]), n = turned(topNeck + 1, topCY)
     return Anchors(headX: h.0, headTop: h.1, headW: 9, eyes: [e], profile: true, neck: n)
 }
 
 /// What it's wearing, seen from above on its head and neck: hats as rings from the top, glasses across its eyes,
 /// a collar round its middle.
 private func sharkTopOutfit(_ o: Outfit, _ put: (Int, Int, Col) -> Void) {
+    let cy = topCY, hx = topHead, ex = topEyeX, nx = topNeck, top = topCY - topH, bot = topCY + topH
+    let eyes = [cy - topEyeOff, cy + topEyeOff]
     func disc(_ r: Int, _ cols: [Col]) {       // rings out from the middle of its head (cols: middle first)
         for y in -r...r {
             for x in -r...r {
                 let d = Int((Double(x * x + y * y)).squareRoot().rounded())
-                if d <= r { put(24 + x, 7 + y, cols[min(cols.count - 1, d * cols.count / (r + 1))]) }
+                if d <= r { put(hx + x, cy + y, cols[min(cols.count - 1, d * cols.count / (r + 1))]) }
             }
         }
     }
@@ -1823,26 +1836,26 @@ private func sharkTopOutfit(_ o: Outfit, _ put: (Int, Int, Col) -> Void) {
     case .santa: disc(2, [.white, .hatBand, .white])
     case .bow:
         for (i, row) in ["PP.", "PDP", ".D.", "PDP", "PP."].enumerated() {
-            for (x, ch) in row.enumerated() where ch != "." { put(23 + x, 5 + i, ch == "D" ? .bowDark : .bowPink) }
+            for (x, ch) in row.enumerated() where ch != "." { put(hx - 1 + x, cy - 2 + i, ch == "D" ? .bowDark : .bowPink) }
         }
     case .flower:
-        for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] { put(24 + dx, 7 + dy, .petal) }
-        put(24, 7, .popYellow)
+        for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] { put(hx + dx, cy + dy, .petal) }
+        put(hx, cy, .popYellow)
     }
     switch o.glasses {
     case .none: break
-    case .shades: for y in 4...10 { put(28, y, y == 5 || y == 9 ? .lens : .frame) }; for y in [5, 9] { put(27, y, .lens) }
-    case .hearts: for y in 4...10 { put(28, y, .frame) }; for y in [5, 9] { put(27, y, .lensPink); put(28, y, .lensPink) }
-    case .round: for y in 4...10 { put(28, y, .frame) }; for y in [4, 6, 8, 10] { put(27, y, .frame) }
+    case .shades: for y in (top + 1)...(bot - 1) { put(ex + 1, y, eyes.contains(y) ? .lens : .frame) }; for y in eyes { put(ex, y, .lens) }
+    case .hearts: for y in (top + 1)...(bot - 1) { put(ex + 1, y, .frame) }; for y in eyes { put(ex, y, .lensPink); put(ex + 1, y, .lensPink) }
+    case .round: for y in (top + 1)...(bot - 1) { put(ex + 1, y, .frame) }; for y in eyes { put(ex, y - 1, .frame); put(ex, y + 1, .frame) }
     }
     switch o.neck {
     case .none: break
     case .scarf:
-        for y in 4...10 { put(20, y, .scarf); put(21, y, y % 2 == 0 ? .scarfStripe : .scarf) }
-        for x in 16...19 { put(x, 11, .scarf) }                                   // the end trailing behind
-    case .bowtie: for (x, y) in [(20, 6), (20, 8), (21, 7), (22, 6), (22, 8), (21, 6), (21, 8)] { put(x, y, .ruby) }
-    case .bell: for y in 4...10 { put(21, y, .collar) }; put(21, 11, .gold); put(21, 3, .gold)
-    case .bandana: for y in 4...10 { put(20, y, .bandana); put(21, y, .bandana) }; put(19, 7, .white)
+        for y in top...bot { put(nx, y, .scarf); put(nx + 1, y, y % 2 == 0 ? .scarfStripe : .scarf) }
+        for x in (nx - 4)...(nx - 1) { put(x, bot + 1, .scarf) }                    // the end trailing behind
+    case .bowtie: for (x, y) in [(0, -1), (0, 1), (1, 0), (2, -1), (2, 1), (1, -1), (1, 1)] { put(nx + x, cy + y, .ruby) }
+    case .bell: for y in top...bot { put(nx + 1, y, .collar) }; put(nx + 1, bot + 1, .gold); put(nx + 1, top - 1, .gold)
+    case .bandana: for y in top...bot { put(nx, y, .bandana); put(nx + 1, y, .bandana) }; put(nx - 1, cy, .white)
     }
 }
 
