@@ -2530,7 +2530,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     let g = c.h - 2
     let st = p.stance
     // its long tail, from the rump: trailing along behind (drooping, lifted, swaying gently) or hanging straight down
-    func tail(_ x: Int, _ y: Int, n: Int = 16, droop: Double = 0.25, amp: Double = 1, lift: Double = 0, down: Bool = false) {
+    func tail(_ x: Int, _ y: Int, n: Int = 10, droop: Double = 0.25, amp: Double = 1, lift: Double = 0, down: Bool = false) {
         var pts: [(Int, Int)] = []
         for i in stride(from: 0, through: n, by: 2) {
             let d = Double(i), w = amp * sin(d / 4 - p.tail * 2.2) * min(1, d / 6)
@@ -2554,7 +2554,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         art = ratHang
         ox = cx - 7; oy = g - art.count - 14 + p.bob
         if st == .umbrella { drawTailProp(&c, x: ox + 6, ox: ox, oy: oy, frame: Int(p.phase * 3)) }
-        else { tail(ox + 7, oy + art.count, n: 12, amp: 1.2, down: true) }
+        else { tail(ox + 7, oy + art.count, n: 8, amp: 1.2, down: true) }
         put(art, ox, oy)
         if st == .held {
             for yy in 0...2 { c.set(ox + 6, oy + yy, .clear) }        // its tail hangs down, not up between its paws
@@ -2581,13 +2581,13 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         // flattened to the floor, ears pinned back
         art = ratCrouch
         ox = cx - 12 + p.wiggle; oy = g - art.count + 1
-        tail(ox + 1, oy + 6, n: 14, droop: 0.1, amp: 0.3)
+        tail(ox + 1, oy + 6, n: 8, droop: 0.1, amp: 0.3)
         put(art, ox, oy)
     case .curl:
         // asleep, curled up in a ball with its tail wrapped round in front
         art = ratCurl
         ox = cx - 11; oy = g - art.count + 1 + p.bob
-        c.polyline([(ox, g - 2), (ox - 2, g - 1), (ox - 1, g), (ox + 8, g), (ox + 16, g), (ox + 20, g - 1)], 1, .accent)
+        c.polyline([(ox, g - 2), (ox - 2, g - 1), (ox - 1, g), (ox + 8, g), (ox + 13, g)], 1, .accent)
         put(art, ox, oy)
     default:
         // sitting up on its haunches: up on tiptoe for a sniff, scrubbing its face, nibbling something held in both paws
@@ -2596,7 +2596,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         else if p.arm == .lick { art = p.mouth == .tongue ? ratGroom : ratGroom2 }
         else { art = ratSit }
         ox = cx - 9; oy = g - art.count + 1 + p.bob
-        tail(ox + 4, g, n: 14, droop: 0, amp: 0.5)
+        tail(ox + 4, g, n: 8, droop: 0, amp: 0.5)
         put(art, ox, oy)
         if p.prop == .popcorn {                                     // a piece of popcorn instead of cheese
             c.paint(.cheese, .popCream) { _, _ in true }; c.paint(.cheeseDark, .popYellow) { _, _ in true }
