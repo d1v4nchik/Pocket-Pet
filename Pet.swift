@@ -432,7 +432,7 @@ final class Pet {
         vy += (tvy - vy) * k
         x += vx * CGFloat(dt)
         y += vy * CGFloat(dt)
-        if abs(vx) > 8 { facing = vx > 0 ? 1 : -1 }
+        if abs(vx) > (species == .shark ? 30 : 8) { facing = vx > 0 ? 1 : -1 }   // the shark only turns round when it's really heading the other way
         flapT += dt * (vy > 20 || abs(vx) > 60 ? 1.6 : 1)
         return d < 6
     }
@@ -1118,8 +1118,10 @@ final class Pet {
                     let ang = Double.random(in: 0..<(2 * .pi)), d = CGFloat(rnd(120, 260))
                     flyTarget = CGPoint(x: clamp(x + cos(ang) * d, b.minX, b.maxX), y: clamp(y + sin(ang) * d * 0.6, b.minY, b.maxY))
                 } else if species == .shark {
-                    // a shark never stops: it cruises off somewhere new, all over the screen
-                    flyTarget = CGPoint(x: CGFloat.random(in: b.minX...b.maxX), y: CGFloat.random(in: b.minY...b.maxY))
+                    // a shark never stops: it cruises off somewhere new, all over the screen, mostly across rather than
+                    // straight up or down (seen from above, it only ever tilts a little)
+                    let tx = CGFloat.random(in: b.minX...b.maxX), rise = max(20 * s, abs(tx - x) * 0.6)
+                    flyTarget = CGPoint(x: tx, y: clamp(y + CGFloat.random(in: -rise...rise), b.minY, b.maxY))
                 } else if chance(0.3) {
                     flyTarget = CGPoint(x: x, y: y)
                 } else {
@@ -1967,7 +1969,7 @@ final class Pet {
             if species == .shark {
                 p.phase = t * 3.2                                     // swimming: slow, strong strokes of its tail
                 // its nose points the way it's going: up or down the screen as well as along it
-                if hypot(vx, vy) > 12 { sharkPitch += (atan2(Double(vy), Double(abs(vx))) - sharkPitch) * 0.15 }
+                if hypot(vx, vy) > 12 { sharkPitch += (clamp(atan2(Double(vy), Double(abs(vx))), -0.6, 0.6) - sharkPitch) * 0.15 }   // seen from above it only tilts a little, never stands on its nose or tail
                 p.pitch = sharkPitch
             }
         }
