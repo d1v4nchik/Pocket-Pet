@@ -1761,10 +1761,11 @@ private func drawSharkTop(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     var f = Canvas(c.w, c.h)
     let ox = cx - 15, oy = c.h - 2 - 26 + p.bob
     let px = ox + 15, py = oy + 7                     // the middle of its body, what it turns about
-    // a swimming wave runs down its body: the head steady, the tail sweeping side to side
+    // it swims like a shark, not an eel: one long slow curve runs down its body from nose to tail, the head only
+    // swaying a touch while the back half and the tail sweep wide from side to side
     func dy(_ x: Int) -> Int {
-        let a = 2.2 * pow(max(0, 1 - Double(x) / 30), 1.5)
-        return Int((a * sin(p.phase - Double(x) * 0.35)).rounded())
+        let u = Double(30 - x) / 30, a = 0.5 + 2.5 * u * u
+        return Int((a * sin(p.phase - 0.13 * Double(30 - x))).rounded())
     }
     func put(_ x: Int, _ y: Int, _ col: Col) { f.set(ox + x, oy + y + dy(x), col) }
     let map: [Character: Col] = ["B": .body, "D": .bodyShade, "F": .bodyShade, "L": .bodyLight, "E": .eye]

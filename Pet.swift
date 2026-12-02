@@ -1908,7 +1908,7 @@ final class Pet {
             p.arm = [Arm.raised, .rest, .down, .rest][Int(flapT / 0.08) % 4]
             p.bob = 0; p.headDX = 0
             if species == .shark {
-                p.phase = t * 6                                       // swimming: its tail strokes
+                p.phase = t * 3.2                                     // swimming: slow, strong strokes of its tail
                 // its nose points the way it's going: up or down the screen as well as along it
                 if hypot(vx, vy) > 12 { sharkPitch += (atan2(Double(vy), Double(abs(vx))) - sharkPitch) * 0.15 }
                 p.pitch = sharkPitch
