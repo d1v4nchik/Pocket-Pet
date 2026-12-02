@@ -1734,24 +1734,26 @@ private let sharkArtShut = [
     "..........DD.............KK...",
 ]
 
-/// Swimming (gravity off), seen from above like a real shark in the water, heading right: its broad head with an eye
-/// either side, pectoral fins swept back, the dark line of its back and a crescent tail. F fins, D back, L light, E eyes.
+/// Swimming (gravity off), seen from above like a real shark in the water, heading right: a pointed snout with an eye
+/// either side, big pectoral fins swept back, little pelvic fins, a long tapering tail ending in a slim crescent, and the
+/// dark ridge of its back with its dorsal fin. Lit from above: its upper side and leading fin edges light, its lower
+/// side and trailing edges in shade, so it looks round. D shade, L light, E eyes.
 private let sharkTopArt = [
-    ".............FF................",
-    "F.............FFF..............",
-    "FF.............FFFF............",
-    ".FF.............FFFFF.BBBBBB...",
-    ".FFF......BBBBBBBBBBBBBBBBBBBB.",
-    "..FFF.BBBBBBBBBBBBBBBBLLLLLEBBB",
-    "...BBBBBDDDDDDDDDDDDDDBBBBBBBBB",
-    "...BDDDDDDDDDDDDDDDDDDDDDBBBBBB",
-    "...BBBBBDDDDDDDDDDDDDDBBBBBBBBB",
-    "..FFF.BBBBBBBBBBBBBBBBLLLLLEBBB",
-    ".FFF......BBBBBBBBBBBBBBBBBBBB.",
-    ".FF.............FFFFF.BBBBBB...",
-    "FF.............FFFF............",
-    "F.............FFF..............",
-    ".............FF................",
+    ".............DL................",
+    "..............DBBL.............",
+    "...............DBBBBL..........",
+    "D................DBBBBBL.......",
+    "DD........DB....LLLLLLLLLLL....",
+    ".BD........BBLLLBBBBBBBBBBBEL..",
+    ".BBLLLLLLLLLLBBDDDDDBBBBBLLLLL.",
+    ".DDDDDDDDDDDDDDDDDDDDDBBBBBBBBB",
+    ".BBDDDDDDDDDDBBBBBBBBBBBBBBBBD.",
+    ".BD........BBDDDBBBBBBBBBBBED..",
+    "DD........DB....DDDDDDDDDDD....",
+    "D................DBBBBBB.......",
+    "...............DBBBBB..........",
+    "..............DBBB.............",
+    ".............DB................",
 ]
 
 private func drawSharkTop(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
