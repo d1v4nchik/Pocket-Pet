@@ -70,6 +70,20 @@ func renderSheet(_ path: String, only: String? = nil) {
             add("SCARED", .rat) { $0.outfit = o; $0.stance = .crouch; $0.eyes = .wide; $0.earsFlat = true; $0.wiggle = 1 }
             add("PROPELLER", .rat) { $0.outfit = o; $0.stance = .umbrella; $0.eyes = .happy }
         }
+        for o in [Outfit(), Outfit(hat: .topHat, glasses: .round, neck: .bowtie)] {
+            add("TYPE", .rat) { $0.outfit = o; $0.stance = .sit; $0.prop = .laptop; $0.arm = .tap; $0.headDY = 1 }
+            add("TYPE 2", .rat) { $0.outfit = o; $0.stance = .sit; $0.prop = .laptop; $0.arm = .forward }
+            add("MUSIC", .rat) { $0.outfit = o; $0.stance = .sit; $0.phones = true; $0.eyes = .happy }
+            add("MUSIC WALK", .rat) { $0.outfit = o; $0.stance = .walk; $0.phase = 1.2; $0.phones = true }
+            add("MUSIC TYPE", .rat) { $0.outfit = o; $0.stance = .sit; $0.prop = .laptop; $0.arm = .tap; $0.phones = true }
+            add("MUSIC HANG", .rat) { $0.outfit = o; $0.stance = .umbrella; $0.phones = true; $0.eyes = .happy }
+            add("READ", .rat) { $0.outfit = o; $0.prop = .book; $0.stance = .lie; $0.headDY = 1 }
+            add("THINKING", .rat) { $0.outfit = o; $0.prop = .book; $0.thinking = true; $0.spin = 3; $0.stance = .sit; $0.arm = .tap }
+            add("PAGE", .rat) { $0.outfit = o; $0.prop = .book; $0.turn = 0.35; $0.stance = .lie; $0.headDY = 1 }
+            add("DOZING", .rat) { $0.outfit = o; $0.prop = .book; $0.eyes = .closed; $0.blush = true; $0.stance = .lie; $0.headDY = 3; $0.headDX = 2; $0.onBook = true }
+            add("READ MUSIC", .rat) { $0.outfit = o; $0.prop = .book; $0.stance = .lie; $0.headDY = 1; $0.phones = true }
+            add("SLEEP", .rat) { $0.outfit = o; $0.stance = .curl; $0.eyes = .closed; $0.nightcap = true }
+        }
         for i in 0..<8 { add("WALK \(i)", .rat) { $0.stance = .walk; $0.phase = Double(i) * Double.pi / 4; $0.tail = Double(i) * 0.12 } }
         for i in 0..<4 { add("SPOOK \(i)", .rat) { $0.stance = .crouch; $0.eyes = .wide; $0.earsFlat = true; $0.wiggle = i % 2 == 0 ? 1 : -1 } }
         add("REAR SCARED", .rat) { $0.stance = .upright; $0.eyes = .wide }
