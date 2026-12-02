@@ -2298,6 +2298,22 @@ private let ratStand = [
     ".BBBBBBBBBBBBBBBBBSSSS...",
     "..SSSSSSSSSSSSSSSS.......",
 ]
+/// The same, its ear laid back a little so a hat sits on its crown in front of it.
+private let ratStandHat = [
+    "..............KKK........",
+    ".............KEEEK.......",
+    "............KEIIIEK......",
+    "............KEIIIEK......",
+    "........BBB.KEIIEKBBB....",
+    ".....BBBBBBBKEEKBBBBBB...",
+    "...BBBBBBBBBBKKBBBBBBBB..",
+    "..BBBBBBBBBBBBBBBBBBBBBB.",
+    ".BBBBBBBBBBBBBBBBBBBOOBBB",
+    ".BBBBBBBBBBBBBBBBBBBOOBBN",
+    ".BBBBBBBBBBBBBBBBBRRBBBB.",
+    ".BBBBBBBBBBBBBBBBBSSSS...",
+    "..SSSSSSSSSSSSSSSS.......",
+]
 private let ratSit = [
     "......KKK..........",
     ".....KEEEK.........",
@@ -2425,10 +2441,10 @@ private let ratEat2 = [
 ]
 private let ratCrouch = [
     ".......BBBBBB..........",
-    ".....BBBBBBBBBKKKKK....",
-    "....BBBBBBBBBKEIIIEK...",
-    "...BBBBBBBBBBBKEEEKBB..",
-    "..BBBBBBBBBBBBBKKKBBBB.",
+    ".....BBBBKKKKKB........",
+    "....BBBBKEIIIEKBBB.....",
+    "...BBBBBBKEEEKBBBBB....",
+    "..BBBBBBBBKKKBBBBBBB...",
     "..BBBBBBBBBBBBBBBBOOBB.",
     ".BBBBBBBBBBBBBBBBBOOBBB",
     ".BBBBBBBBBBBBBBBBBBBBBN",
@@ -2576,7 +2592,8 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
                        neck: (ox + 7, oy + 12))
     case .stand, .walk, .leap, .fly, .stretch, .lie:
         // on all fours: scurrying in quick little steps, stretched out mid-jump, or lying flat with its legs tucked under
-        art = ratStand
+        let hatted = (p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower) || p.nightcap || p.phones
+        art = hatted ? ratStandHat : ratStand
         ox = cx - 13
         let walking = st == .walk
         let frame = walking ? Int(floor(p.phase / (Double.pi / 2))) & 3 : 0
@@ -2623,8 +2640,12 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         if p.prop == .popcorn {                                     // a piece of popcorn instead of cheese
             c.paint(.cheese, .popCream) { _, _ in true }; c.paint(.cheeseDark, .popYellow) { _, _ in true }
         }
-        if p.arm == .tap || p.arm == .forward, let (px, py) = ratFind(ratSit, "P") {      // a paw out on the keys
-            c.set(ox + px + 2, oy + py + (p.arm == .tap && p.headDY > 0 ? 1 : 0), .feet)
+        if p.prop == .laptop && (p.arm == .tap || p.arm == .forward), let (px, py) = ratFind(ratSit, "P") {
+            // reaching out onto the keys, one little paw coming down then the other
+            let up = p.arm == .tap && p.headDY > 0 ? 1 : 0
+            c.set(ox + px + 2, oy + py + 1, .body); c.set(ox + px + 3, oy + py + 2, .body); c.set(ox + px + 3, oy + py + 3, .body)
+            c.hline(ox + px + 3, ox + px + 4, g - 2 - up, .feet)
+            c.set(ox + px + 6, g - 2 - (1 - up), .feet)
         }
     }
     // its eye, and its nose: always twitching, sniffing the air, whiskers going
@@ -2640,7 +2661,18 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         }
     }
     if p.blush { c.paint(.blush, .tongue) { _, _ in true } }
-    if p.prop == .laptop { drawLaptop(&c, lx: cx + 12, g: g) }
+    if p.phones, art != ratCurl, let (ix, iy) = ratFind(art, "I") {
+        // the inner ear's top-left: the cup goes over the bottom of the ear, the band from it over the top of its head
+        let ex = ox + ix, ey = oy + iy
+        var right = ex + 3
+        while right < ex + 7 && c.get(right + 1, ey + 3) != 0 { right += 1 }
+        c.rect(ex - 1, ey + 1, 5, 4, .phonesPad); c.hline(ex - 1, ex + 3, ey + 1, .phones)
+        c.hline(ex + 4, min(right, ex + 6), ey + 2, .phones)
+    }
+    if p.prop == .laptop {                      // pulled in close, the keyboard under its paws
+        var lap = Canvas(c.w, c.h); drawLaptop(&lap, lx: cx + 6, g: g)
+        for y in 0..<c.h { for x in 0..<c.w where lap.get(x, y) != 0 && (c.get(x, y) == 0 || y >= g - 1) { c.set(x, y, Col(rawValue: lap.get(x, y))!) } }
+    }
     if p.prop == .popcorn { drawPopcorn(&c, bx: cx + 12, g: g) }
     if p.prop == .calendar { drawCalendar(&c, x: cx + 11, y: oy + 6) }
     if p.prop == .glass { drawGlass(&c, x: cx + 11, y: oy + 7) }
@@ -2917,7 +2949,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         else if p.prop == .book { p.outfit.hat = .none; p.outfit.glasses = .none }  // drawn to fit already
         if p.stance == .fly || p.stance == .leap { p.outfit = Outfit(); p.nightcap = false }   // drawn from above already
     case .bat: a = drawBat(&c, p, cx: cx)
-    case .rat: a = drawRat(&c, p, cx: cx)
+    case .rat: a = drawRat(&c, p, cx: cx); if a.profile { p.phones = false }       // side on, it wears its own over its ear
     case .turtle: a = drawTurtle(&c, p, cx: cx)
     default: a = drawQuad(&c, sp, p, cx: cx)
     }
