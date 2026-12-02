@@ -57,6 +57,24 @@ func renderSheet(_ path: String, only: String? = nil) {
             }
         }
     }
+    if only == "ratlook" {             // Pip in every outfit, pose by pose, plus a walk cycle and getting spooked
+        let outfits: [Outfit] = [Outfit(), Outfit(hat: .topHat, glasses: .none, neck: .bowtie), Outfit(hat: .crown, glasses: .hearts, neck: .bell),
+                                 Outfit(hat: .party, glasses: .round, neck: .scarf), Outfit(hat: .witch, glasses: .shades, neck: .bandana),
+                                 Outfit(hat: .bow, glasses: .none, neck: .none), Outfit(hat: .flower, glasses: .round, neck: .none),
+                                 Outfit(hat: .cowboy, glasses: .none, neck: .scarf), Outfit(hat: .santa, glasses: .none, neck: .bell)]
+        for o in outfits {
+            add("STAND", .rat) { $0.outfit = o }
+            add("WALK", .rat) { $0.outfit = o; $0.stance = .walk; $0.phase = 1.2 }
+            add("SIT", .rat) { $0.outfit = o; $0.stance = .sit }
+            add("UPRIGHT", .rat) { $0.outfit = o; $0.stance = .upright }
+            add("SCARED", .rat) { $0.outfit = o; $0.stance = .crouch; $0.eyes = .wide; $0.earsFlat = true; $0.wiggle = 1 }
+            add("PROPELLER", .rat) { $0.outfit = o; $0.stance = .umbrella; $0.eyes = .happy }
+        }
+        for i in 0..<8 { add("WALK \(i)", .rat) { $0.stance = .walk; $0.phase = Double(i) * Double.pi / 4; $0.tail = Double(i) * 0.12 } }
+        for i in 0..<4 { add("SPOOK \(i)", .rat) { $0.stance = .crouch; $0.eyes = .wide; $0.earsFlat = true; $0.wiggle = i % 2 == 0 ? 1 : -1 } }
+        add("REAR SCARED", .rat) { $0.stance = .upright; $0.eyes = .wide }
+        add("FLEE", .rat) { $0.stance = .walk; $0.phase = 1.2; $0.eyes = .wide; $0.earsFlat = true }
+    }
     if only == "caps" {                // every pet asleep in its nightcap
         for sp in Species.lineup {
             add(sanitize(sp.title), sp) { $0.nightcap = true; $0.stance = .curl; $0.eyes = .closed; $0.tailUp = false }
@@ -99,7 +117,7 @@ func renderSheet(_ path: String, only: String? = nil) {
             add("HAPPY", sp) { $0.eyes = .happy; $0.mouth = sp.family == .dog ? .tongue : .open; $0.blush = true; if !sp.isBird { $0.stance = .sit } }
         }
     }
-    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" {
+    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" && only != "ratlook" {
         add(sanitize(sp.title), sp) { _ in }
         add("WALK", sp) { $0.stance = .walk; $0.phase = 1.2 }
         add("SIT", sp) { $0.stance = .sit; $0.tailUp = false }
