@@ -74,6 +74,8 @@ struct Anchors {
     var profile: Bool          // side-view bird head: one eye, beak to the right
     var neck: (Int, Int)
     var hatDX = 0              // hats sit further forward (the goose's head-down poses)
+    var hatFit = true          // slide the hat to sit centred on the head under it (the rat's would slide back onto its ear)
+    var upright = true         // false: the head pokes forward off the body, so a collar is an upright band round its neck
 }
 
 // MARK: - Species
@@ -2422,15 +2424,19 @@ private let ratEat2 = [
     "......PPP.PPP.......",
 ]
 private let ratCrouch = [
-    ".........................",
-    "......BBBBBB...KKKK......",
-    "...BBBBBBBBBBBKEIIEK.....",
-    "..BBBBBBBBBBBBBKKKKBBB...",
-    ".BBBBBBBBBBBBBBBBBBOOBB..",
-    ".BBBBBBBBBBBBBBBBBBOOBBBN",
-    ".BBBBBBBBBBBBBBBBBBBBBB..",
-    "..SSSSSSSSSSSSSSSSSSSS...",
-    "..PP..PP.........PP.PP...",
+    ".......BBBBBB..........",
+    ".....BBBBBBBBBKKKKK....",
+    "....BBBBBBBBBKEIIIEK...",
+    "...BBBBBBBBBBBKEEEKBB..",
+    "..BBBBBBBBBBBBBKKKBBBB.",
+    "..BBBBBBBBBBBBBBBBOOBB.",
+    ".BBBBBBBBBBBBBBBBBOOBBB",
+    ".BBBBBBBBBBBBBBBBBBBBBN",
+    ".BBBBBBBBBBBBBBBBRRBBB.",
+    ".SBBBBBBBBBBBBBBBBPPB..",
+    "..SBBBBBBBBBBBBBBPPS...",
+    "...SSSSSSSSSSSSSSS.....",
+    "....PP........PP.......",
 ]
 private let ratCurl = [
     "...........KKK........",
@@ -2467,11 +2473,13 @@ private let ratHang = [
     "...PP....PP...",
 ]
 private let ratLegs: [[String]] = [
-    ["...PP.SS.....SSPP........", "...PP..........PP........"],
-    ["..PP..SS......SSPP.......", ".PP..............PP......"],
-    ["...PP.SS.....SSPP........", "....PP........PP........."],
-    ["....PPSS....SSPP.........", "....PP.......PP.........."],
+    ["..PPS..........SPP.......", ".PP..............PP......", "PP.................PP...."],   // stretched out
+    ["...PPS.........SPP.......", "....PP.........PP........", "....PPP.......PP........."],   // gathering
+    ["....PS.......SPP.........", "....PP.......PP..........", "...PPP......PP..........."],   // bunched up, back arched
+    ["...PPS........SPP........", "..PP...........PP........", ".PP..............PP......"],   // pushing off
 ]
+/// Standing still: all four little feet flat under it.
+private let ratStandLegs = ["....PS.........SP........", "....PP.........PP........", "...PPP........PPP........"]
 private let ratMap: [Character: Col] = ["B": .body, "S": .bodyShade, "E": .mark, "I": .inner, "N": .nose, "P": .feet,
                                         "O": .eye, "R": .blush, "K": .outline, "C": .cheese, "c": .cheeseDark, "T": .accent]
 
@@ -2491,7 +2499,7 @@ private func ratEye(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
     switch e {
     case .closed, .half: k(-1, 0); k(0, 1); k(1, 1)                              // shut, curved down
     case .happy: k(-1, 1); k(0, 0); k(1, 0); k(2, 1)                            // ^
-    case .wide: for dy in 0...2 { k(0, dy); k(1, dy) }                          // startled: big and round
+    case .wide: for dy in 0...2 { k(0, dy); k(1, dy) }; c.set(x, y, .white)    // startled: big and round, with a shine
     case .up: k(0, -1); k(1, -1); k(0, 0); k(1, 0)
     case .angry: k(0, 1); k(1, 1); k(1, 0); k(-1, -1); k(0, -1)                  // narrowed under a cross brow
     case .sad: for dy in 0...1 { k(0, dy); k(1, dy) }; k(0, -1); k(1, -2)       // a worried brow
@@ -2571,18 +2579,32 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         art = ratStand
         ox = cx - 13
         let walking = st == .walk
-        let frame = walking ? Int(floor(p.phase / (Double.pi / 2))) & 3 : (st == .lie || st == .stand ? 0 : 1)
+        let frame = walking ? Int(floor(p.phase / (Double.pi / 2))) & 3 : 0
         let lie = st == .lie
-        oy = g - art.count - 1 - (walking && frame % 2 == 1 ? 1 : 0) + p.bob + (lie ? 2 : 0)
+        oy = g - art.count - 2 + p.bob + (lie ? 3 : 0)
         tail(ox + 1, oy + 10, droop: lie ? 0.12 : 0.25, amp: walking ? 1.4 : 0.8, lift: st == .leap || st == .fly ? 0.6 : 0)
         put(art, ox, oy)
-        if lie { c.sprite(ox, oy + art.count - 1, ["...PP........PP"], ratMap) } else { put(ratLegs[frame], ox, oy + art.count) }
+        if walking {                            // a scurry: its back humps up as its feet bunch together under it
+            let hump = [0, 1, 2, 1][frame]
+            for x in (ox + 3)...(ox + 13) {
+                let up = min(hump, (min(x - ox - 3, ox + 13 - x) + 1) / 2)
+                guard up > 0, let top = (0..<c.h).first(where: { c.get(x, $0) != 0 }) else { continue }
+                for d in 1...up { c.set(x, top - d, .body) }
+            }
+        }
+        if lie { c.sprite(ox, oy + art.count - 1, ["...PP........PP"], ratMap) }
+        else { put(walking ? ratLegs[frame] : st == .stand ? ratStandLegs : ratLegs[0], ox, oy + art.count) }
     case .crouch, .squash:
-        // flattened to the floor, ears pinned back
+        // scared stiff: hunched up into a little ball, ears pressed back, paws tucked under its chin, trembling
         art = ratCrouch
-        ox = cx - 12 + p.wiggle; oy = g - art.count + 1
-        tail(ox + 1, oy + 6, n: 8, droop: 0.1, amp: 0.3)
+        ox = cx - 11 + p.wiggle; oy = g - art.count + 1
+        tail(ox + 2, g - 1, n: 8, droop: 0, amp: 0.2)
         put(art, ox, oy)
+        if p.eyes == .wide {                    // little shivers coming off its back
+            let k = p.wiggle > 0 ? 0 : 1
+            c.set(ox + 3 - k, oy + 1, .whisker); c.set(ox + 2 - k, oy + 2, .whisker)
+            c.set(ox + 8, oy - 2 + k, .whisker); c.set(ox + 9, oy - 3 + k, .whisker)
+        }
     case .curl:
         // asleep, curled up in a ball with its tail wrapped round in front
         art = ratCurl
@@ -2624,7 +2646,9 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     if p.prop == .glass { drawGlass(&c, x: cx + 11, y: oy + 7) }
     if p.prop == .book { drawBook(&c, x: cx - 1, y: g - 5, turn: p.turn) }
     // hats sit on top of its head, between its ear and its nose
-    return Anchors(headX: e.0 + 1, headTop: e.1 - 4, headW: 8, eyes: [e], profile: true, neck: (e.0 - 4, e.1 + 2))
+    let lowHead = [.stand, .walk, .leap, .fly, .stretch, .lie, .crouch, .squash].contains(st)
+    return Anchors(headX: e.0 + 2, headTop: e.1 - 3, headW: 8, eyes: [e], profile: true,
+                   neck: lowHead ? (e.0 - (art == ratCrouch ? 6 : 5), e.1 - 2) : (e.0 - 4, e.1 + 2), hatFit: false, upright: !lowHead)
 }
 
 // MARK: - Outfits & extras
@@ -2780,7 +2804,7 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     seat()
     if o.hat != .bow && o.hat != .flower {
         let yb = y0 + art.count, mid = x0 + w / 2
-        if c.get(mid, yb) != 0 {
+        if a.hatFit && c.get(mid, yb) != 0 {
             var l = mid, r = mid
             while l > mid - 12 && c.get(l - 1, yb) != 0 { l -= 1 }
             while r < mid + 12 && c.get(r + 1, yb) != 0 { r += 1 }
@@ -2899,7 +2923,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     }
     if let b = lastBook { lineBook(&c, b, inFront: !p.onBook) }
     if sp == .turtle && !a.profile { p.phones = false }          // sitting up, it wears its own big headphones
-    if sp == .turtle && a.profile && p.outfit.neck != .none {
+    if (sp == .turtle || (sp == .rat && !a.upright)) && a.profile && p.outfit.neck != .none {
         drawTortoiseNeck(&c, p.outfit.neck, a.neck)               // its neck sticks out sideways: wrap it round
         p.outfit.neck = .none
     }
