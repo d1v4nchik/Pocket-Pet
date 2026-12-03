@@ -1645,7 +1645,9 @@ private func drawParrot(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         let sx = Int((Double(dx * k) / Double(n)).rounded()), sy = Int((Double(dy * k) / Double(n)).rounded())
         c.sprite(ox + sx, oy + 7 + sy, neck, macawMap)
     }
-    c.sprite(ox + dx, oy + dy, macawHead, macawMap)
+    // under a hat its little crest tuft is tucked away, so the hat sits down on its crown instead of perching on the tuft
+    let tucked = p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower && !p.nightcap
+    c.sprite(ox + dx, oy + dy, tucked ? [String(repeating: ".", count: macawHead[0].count)] + Array(macawHead.dropFirst()) : macawHead, macawMap)
     let hx = ox + dx, hy = oy + dy
     profileEye(&c, p.eyes, hx + 8, hy + 5)
     if p.mouth != .closed {
@@ -2180,13 +2182,14 @@ private func drawShark(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     }
     if p.blush { let b = at(15, 9); c.hline(b.0, b.0 + 1, b.1, .blush) }
     if p.phones {
-        // headphones fitted to its head: the pad behind its eye, the band over the top of its head
+        // headphones seen side on: the cup on the side of its head behind its eye, the band rising from it and arching
+        // over the top of its head (not lying along it)
         if p.outfit.hat == .none || p.nightcap {
-            for (x, y) in [(14, 3), (15, 2), (16, 2), (17, 1), (18, 1), (19, 0), (20, 0), (21, -1), (22, -1), (23, -1), (24, -1)] {
+            for (x, y) in [(13, 5), (13, 4), (12, 3), (13, 2), (14, 2), (15, 2), (16, 3)] {
                 let q = at(x, y); c.set(q.0, q.1, .phones)
             }
         }
-        let pad = at(13, 4)
+        let pad = at(12, 6)
         c.rect(pad.0, pad.1, 2, 3, .phonesPad)
     }
     sharkSideOutfit(&c, p.outfit, shut ? sharkArtShut : sharkArt, at)

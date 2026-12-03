@@ -993,7 +993,11 @@ fn draw_parrot(c: &mut Canvas, p: &Pose, cx: i32) -> Anchors {
         let (sx, sy) = (iround(f64::from(dx * k) / f64::from(n)), iround(f64::from(dy * k) / f64::from(n)));
         c.sprite(ox + sx, oy + 7 + sy, neck, MACAW_MAP);
     }
-    c.sprite(ox + dx, oy + dy, &MACAW_HEAD, MACAW_MAP);
+    // under a hat its little crest tuft is tucked away, so the hat sits down on its crown instead of perching on the tuft
+    let tucked = !matches!(p.outfit.hat, Hat::None | Hat::Bow | Hat::Flower) && !p.nightcap;
+    let mut head = MACAW_HEAD;
+    if tucked { head[0] = "..............."; }
+    c.sprite(ox + dx, oy + dy, &head, MACAW_MAP);
     let (hx, hy) = (ox + dx, oy + dy);
     profile_eye(c, p.eyes, hx + 8, hy + 5);
     if p.mouth != Mouth::Closed {
@@ -1385,11 +1389,9 @@ fn draw_shark(c: &mut Canvas, p: &Pose, cx: i32) -> Anchors {
     if p.phones {
         // headphones fitted to its head: the pad behind its eye, the band over the top of its head
         if p.outfit.hat == Hat::None || p.nightcap {
-            for (x, y) in [(14, 3), (15, 2), (16, 2), (17, 1), (18, 1), (19, 0), (20, 0), (21, -1), (22, -1), (23, -1), (24, -1)] {
-                let q = at(x, y); c.set(q.0, q.1, Col::Phones);
-            }
+            for (x, y) in [(13, 5), (13, 4), (12, 3), (13, 2), (14, 2), (15, 2), (16, 3)] { let q = at(x, y); c.set(q.0, q.1, Col::Phones); }
         }
-        let pad = at(13, 4);
+        let pad = at(12, 6);
         c.rect(pad.0, pad.1, 2, 3, Col::PhonesPad);
     }
     shark_side_outfit(c, &p.outfit, art, &at);
