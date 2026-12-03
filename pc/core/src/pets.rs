@@ -1546,8 +1546,12 @@ fn draw_extras(c: &mut Canvas, p: &Pose, a: &Anchors) {
                 Glasses::Shades => { c.rect(ex - 1, ey, 3, 2, Col::Lens); c.hline(ex - 3, ex - 2, ey, Col::Frame); }
                 Glasses::Hearts => { c.rect(ex - 1, ey, 3, 2, Col::LensPink); c.set(ex, ey + 2, Col::LensPink); c.hline(ex - 3, ex - 2, ey, Col::Frame); }
                 Glasses::Round => {
-                    c.hline(ex - 1, ex + 1, ey - 1, Col::Frame); c.set(ex - 1, ey, Col::Frame); c.set(ex + 1, ey, Col::Frame);
-                    c.hline(ex - 1, ex + 1, ey + 1, Col::Frame); c.hline(ex - 3, ex - 2, ey, Col::Frame);
+                    // big round nerdy glasses: clear glass that makes its eye look huge, with a shine
+                    c.hline(ex - 1, ex + 1, ey - 2, Col::Frame); c.hline(ex - 1, ex + 1, ey + 2, Col::Frame);
+                    for y in ey - 1..=ey + 1 { c.set(ex - 2, y, Col::Frame); c.set(ex + 2, y, Col::Frame); }
+                    c.rect(ex - 1, ey - 1, 3, 3, Col::Page);
+                    c.rect(ex, ey - 1, 2, 2, Col::Eye); c.set(ex, ey - 1, Col::White);
+                    c.hline(ex - 4, ex - 3, ey, Col::Frame);
                 }
             }
         } else {
@@ -1556,13 +1560,19 @@ fn draw_extras(c: &mut Canvas, p: &Pose, a: &Anchors) {
                 Glasses::Shades => { c.rect(ex - 1, ey, 3, 2, Col::Lens); c.rect(ex, ey, 2, 2, Col::Lens); }
                 Glasses::Hearts => { c.rect(ex - 1, ey, 3, 2, Col::LensPink); c.set(ex, ey + 2, Col::LensPink); }
                 Glasses::Round => {
-                    c.hline(ex - 1, ex + 2, ey - 1, Col::Frame); c.hline(ex - 1, ex + 2, ey + 2, Col::Frame);
-                    c.rect(ex - 1, ey, 1, 2, Col::Frame); c.rect(ex + 2, ey, 1, 2, Col::Frame);
+                    // big round nerdy glasses: clear glass that makes its eyes look huge, with a shine
+                    c.hline(ex - 1, ex + 2, ey - 2, Col::Frame); c.hline(ex - 1, ex + 2, ey + 3, Col::Frame);
+                    for y in ey - 1..=ey + 2 { c.set(ex - 2, y, Col::Frame); c.set(ex + 3, y, Col::Frame); }
+                    c.rect(ex - 1, ey - 1, 4, 4, Col::Page);
+                    c.rect(ex, ey - 1, 2, 3, Col::Eye); c.set(ex, ey - 1, Col::White);
                 }
             }
         }
     }
-    if !a.profile && o.glasses != Glasses::None && a.eyes.len() == 2 { c.hline(a.eyes[0].0 + 2, a.eyes[1].0 - 1, a.eyes[0].1, Col::Frame); }
+    if !a.profile && o.glasses != Glasses::None && a.eyes.len() == 2 {
+        let (l, r) = if o.glasses == Glasses::Round { (a.eyes[0].0 + 4, a.eyes[1].0 - 3) } else { (a.eyes[0].0 + 2, a.eyes[1].0 - 1) };
+        if l <= r { c.hline(l, r, a.eyes[0].1, Col::Frame); }
+    }
     if p.phones {
         let band = o.hat == Hat::None || p.nightcap;        // with a hat on, the band goes under it: only the pads show
         if a.profile {
