@@ -499,9 +499,9 @@ extension Pet {
             if stageT > 1.5 {
                 stage = 2; stageT = 0
                 cat.join(.startled, rat); cat.spawnBang(); cat.say(["MRRP?!"], 1.1); world.synth.play(cat.mrrp)
-                if !cat.inPlace { cat.hopV = 230 * s / 4 }
+                if !cat.inPlace { cat.hopV = 230 * s / 4; cat.leapAway(from: rat, 60) }
                 rat.join(.startled, cat); rat.say([["HEHE!", "TEE-HEE!"].randomElement()!], 1)
-                if !rat.inPlace { rat.hopV = 160 * s / 4 }
+                if !rat.inPlace { rat.hopV = 160 * s / 4; rat.leapAway(from: cat, 90) }
             }
         case 2 where plot == 2:                                       // a beat, then it's on
             if stageT > 0.55 && cat.hopY == 0 { startMouseChase(cat, rat) }
@@ -511,12 +511,13 @@ extension Pet {
                 stage = 2; stageT = 0
                 cat.faceEach(rat)
                 cat.join(.pounce, rat)
-                let travel = max(0, abs(rat.x - cat.x) - (cat.noseReach + rat.noseReach - 4 * s))
+                // it lands a whisker short: the rat's already leapt back out of the way
+                let travel = max(0, abs(rat.x - cat.x) - (cat.noseReach + rat.noseReach + 10 * s))
                 if !cat.inPlace { cat.hopV = 330 * s / 4; cat.leapV = CGFloat(cat.facing) * travel / 0.44 } else { cat.hopV = 200 * s / 4 }
                 world.synth.play(cat.mrrp); if chance(0.5) { cat.say(["MRRP!"], 1) }
                 rat.join(.startled, cat); rat.spawnBang(); rat.say([["EEK!", "SQUEAK!", "EEP!"].randomElement()!], 1.1)
                 world.synth.play("chirp")
-                if !rat.inPlace { rat.hopV = 240 * s / 4 }
+                if !rat.inPlace { rat.hopV = 240 * s / 4; rat.leapAway(from: cat, 120) }
             }
         case 2:                                                       // the cat lands where the rat just was
             if cat.hopY == 0 && stageT > 0.2 { cat.leapV = 0; startMouseChase(cat, rat) }
@@ -549,7 +550,7 @@ extension Pet {
                 rat.facing = cat.x > rat.x ? 1 : -1
                 rat.join(.boop, cat)
                 cat.join(.startled, rat); cat.spawnBang(); cat.say(["MRRP?!"], 1.1); world.synth.play(cat.mrrp)
-                if !cat.inPlace { cat.hopV = 200 * s / 4 }
+                if !cat.inPlace { cat.hopV = 200 * s / 4; cat.leapAway(from: rat, 60) }
             }
         case 6:                                                       // the cat turns round... and gives it a slow blink
             if stageT > 0.7 && cat.social == .startled && cat.hopY == 0 {
@@ -570,9 +571,19 @@ extension Pet {
         cat.join(.chase, rat); cat.socialSpeed = 150
     }
 
-    /// Ends a cat-and-rat moment with each doing its own thing next.
+    /// Ends a cat-and-rat moment with each doing its own thing next, and a good while before the next hunt
+    /// (otherwise the rat spots the cat right away and they'd go round again and again).
     func endBoth(cat c: IdleAct, rat r: IdleAct) {
+        let rat = family == .rodent ? self : pal
         if family == .cat { endSocial(c, r) } else { endSocial(r, c) }
+        if let rat { rat.nextCatCheck = t + rnd(45, 80) }
+    }
+
+    /// A startled hop backwards, away from the other pet (not when there's no floor left behind it).
+    func leapAway(from o: Pet, _ speed: CGFloat) {
+        let away: CGFloat = x >= o.x ? 1 : -1
+        let land = x + away * speed * s / 4 * 0.5
+        if floorClamp(land) == land { leapV = away * speed * s / 4 }
     }
 
     /// A dog play-bows at a cat. The cat is not impressed: it turns its back and washes.

@@ -1774,7 +1774,7 @@ final class Pet {
         guard let cat = world.pets.first(where: { $0 !== self && $0.family == .cat && !$0.isAsleep && $0.edge == 0 && !$0.inAir
                                                    && abs($0.y - y) < 40 && abs($0.x - x) < 48 * s && $0.pal == nil }) else { return false }
         // a cat that's free to play notices it too: crouches, wiggles and pounces, and the chase is on (see `mouseScene`)
-        if world.playTogether && cat.freeToPlay && !cat.inPlace && !inPlace && mode != .eating && chance(0.7) {
+        if world.playTogether && cat.freeToPlay && !cat.inPlace && !inPlace && mode != .eating && t > cat.nextSocial && chance(0.7) {
             releaseFood()
             cat.start(.mouse, with: self, plot: 3)
             return true
