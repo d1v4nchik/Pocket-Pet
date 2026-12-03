@@ -2593,10 +2593,10 @@ private let ratCurl = [
     ".SSSSSSSSSSSSSSSSSSSS.",
 ]
 private let ratHang = [
-    "....P.TP.P....",
-    "....B.TB.B....",
-    "..KKB.TB.BKK..",
-    ".KEEKB..BKEEK.",
+    "......T.......",
+    "......T.......",
+    "..KK..T...KK..",
+    ".KEEK.T..KEEK.",
     "KEIIEKBBKEIIEK",
     "KEIIIBBBBIIIEK",
     "KEIIBBBBBBIIEK",
@@ -2606,7 +2606,7 @@ private let ratHang = [
     "..BOOBBBBOOB..",
     "..RBBBNNBBBR..",
     "...BBBBBBBB...",
-    "...BBBBBBBB...",
+    "...BPPBBPPB...",
     "..BBBBBBBBBB..",
     "..BBBBBBBBBB..",
     "..BBBBBBBBBB..",
@@ -2865,29 +2865,20 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         for (r, row) in art.enumerated() { for (k, ch) in row.enumerated() where ch == "I" && (r > by || (r == by && k > bx)) { bx = k; by = r } }
         if bx >= 0 {
             let x = ox + bx - 1, y = oy + by - 1
-            c.rect(x, y, 2, 2, .phones); c.set(x, y, .white)
-            let sway = Int((sin(p.tail * 1.3) * 2).rounded())             // the wire swinging as it bops
+            // a little white bud in its pink ear, shaded underneath, so it shows
+            c.rect(x, y, 2, 2, .white); c.set(x + 1, y + 1, .glassEdge)
             if p.prop == .none, let (px, py) = ratFind(art, "P"), py < art.count - 3 {
-                // sat up: the wire loops down to a tiny music player held in its paws, swinging to the beat, and
-                // every other beat it gives the wire a little tug
+                // sat up: a pale grey cord loops down behind its cheek to a tiny music player held in its paws,
+                // swinging to the beat, and every other beat it gives the cord a little tug
+                let sway = Int((sin(p.tail * 1.3) * 2).rounded())
                 let hx = ox + px, hy = oy + py
                 let tug = Int(p.tail / 2.4) % 2 == 0
-                let neck = (x + 1, max(y + 2, e.1 + 2))                                     // straight down behind its cheek
-                let mid = ((neck.0 + hx) / 2 + sway, max(neck.1, hy) + (tug ? 1 : 3))         // the loop, sagging and swinging
-                c.polyline([(x + 1, y + 2), neck, mid, (hx - 1, hy + 2)], 1, .phones)
-                c.rect(hx - 2, hy - 1, 3, 4, .phones); c.rect(hx - 1, hy, 1, 2, .glassEdge)   // the player, its screen lit up
+                let neck = (x + 1, max(y + 2, e.1 + 2))
+                let mid = ((neck.0 + hx) / 2 + sway, max(neck.1, hy) + (tug ? 1 : 3))
+                c.polyline([(x + 1, y + 2), neck, mid, (hx - 1, hy + 2)], 1, .whisker)
+                c.rect(hx - 2, hy - 1, 3, 4, .phones); c.rect(hx - 1, hy, 1, 2, .phonesPad)   // the player, its screen lit pink
                 c.set(hx + 1, hy, .feet); c.set(hx + 1, hy + 1, .feet)                      // its paws round it
-                if tug { c.set(mid.0 + 1, mid.1, .feet) }                                    // a paw on the wire
-            } else {
-                // on all fours: down from the bud along its cheek behind its eye, the end swinging under its chin
-                var wx = x + 1, wy = y + 2
-                let tx = e.0 - 3, ty = e.1 + 4
-                while wy < ty {
-                    c.set(wx, wy, .phones); wy += 1
-                    if wx < tx && wy % 2 == 0 { wx += 1 }
-                }
-                let s = sway.signum()
-                c.set(wx, wy, .phones); c.set(wx + s, wy + 1, .phones); c.set(wx + 2 * s, wy + 2, .phones)
+                if tug { c.set(mid.0 + 1, mid.1, .feet) }                                    // a paw on the cord
             }
         }
     }
