@@ -2671,6 +2671,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             c.rect(x0 + 1, y0 + 1, x1 - x0 - 1, y1 - y0 - 1, .phonesPad)
             let bx = (x0 + x1) / 2, front = e.0 + 2
             let hat = p.outfit.hat != .none || p.nightcap            // with a hat on, the band goes under it: just the cup
+            if hat { c.rect(bx, y0 - 3, 1, 3, .phones) }             // the band going up under the hat
             if !hat {
             c.set(bx, y0 - 1, .phones)
             c.hline(bx + 1, front - 1, y0 - 2, .phones)
@@ -3022,7 +3023,7 @@ private func drawRatNeck(_ c: inout Canvas, _ n: Neckwear, _ at: (Int, Int), upr
         let l = x - 4
         switch n {
         case .none: break
-        case .scarf: c.rect(l, y, 5, 2, .scarf); c.set(l + 2, y, .scarfStripe); c.rect(l, y + 2, 2, 2, .scarf); c.set(l, y + 3, .scarfStripe)
+        case .scarf: c.rect(l, y, 5, 2, .scarf); c.set(l + 2, y, .scarfStripe); c.rect(l, y + 2, 2, 2, .scarf)
         case .bowtie: c.hline(l + 1, x, y, .ruby); c.sprite(x - 2, y - 1, ["XX.XX", "XXXXX", "XX.XX"], ["X": .ruby])
         case .bell: c.hline(l, x, y, .collar); c.rect(x - 1, y + 1, 2, 2, .gold)
         case .bandana: c.sprite(l, y, ["BBBBB", ".BBWB", "..BBB", "...B."], ["B": .bandana, "W": .white])
@@ -3038,7 +3039,7 @@ private func drawRatNeck(_ c: inout Canvas, _ n: Neckwear, _ at: (Int, Int), upr
         c.rect(x - 1, bottom - 1, 1, 3, .scarf)                                   // the end trailing back
     case .bowtie:
         c.rect(x, y, 1, bottom - y + 1, .ruby)
-        c.sprite(x - 1, bottom - 1, ["X.X", ".X.", "X.X"].map { $0 }, ["X": .ruby])
+        c.sprite(x - 2, bottom - 1, ["XX.XX", "XXXXX", "XX.XX"], ["X": .ruby])
     case .bell:
         c.rect(x, y, 1, bottom - y + 1, .collar)
         c.rect(x, bottom + 1, 2, 2, .gold)
