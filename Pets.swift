@@ -1996,10 +1996,13 @@ private func sharkFrontOutfit(_ c: inout Canvas, _ p: Pose, ox: Int, oy: Int) {
         put(4, 6, .white); put(mirror(7), 6, .white)
         for x in 8...12 { put(x, 7, .frame) }
     case .round:
-        // round frames, its eyes showing through
+        // big round frames with clear glass, its eyes looking huge behind them, each with a shine
         for (x, y) in [(4, 6), (5, 6), (6, 6), (7, 6), (3, 7), (3, 8), (3, 9), (8, 7), (8, 8), (8, 9), (4, 10), (5, 10), (6, 10), (7, 10)] {
             put(x, y, .frame); put(mirror(x), y, .frame)
         }
+        for y in 7...9 { for x in 4...7 { put(x, y, .page); put(mirror(x), y, .page) } }
+        for y in 7...9 { for x in [5, 6] { put(x, y, .outline); put(mirror(x), y, .outline) } }
+        put(5, 7, .white); put(14, 7, .white)
         for x in 9...11 { put(x, 7, .frame) }
     }
     if o.hat != .none && !p.nightcap { sharkHat(&c, o.hat, x: ox + 10, bottom: oy + 2, facing: true) }
@@ -2334,12 +2337,14 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             case .shades: c.rect(ex - 1, ey, 3, 2, .lens); c.hline(ex - 3, ex - 2, ey, .frame)
             case .hearts: c.rect(ex - 1, ey, 3, 2, .lensPink); c.set(ex, ey + 2, .lensPink); c.hline(ex - 3, ex - 2, ey, .frame)
             case .round:
-                // big round nerdy glasses: clear glass that makes its eye look huge, with a shine
-                c.hline(ex - 1, ex + 1, ey - 2, .frame); c.hline(ex - 1, ex + 1, ey + 2, .frame)
-                for y in (ey - 1)...(ey + 1) { c.set(ex - 2, y, .frame); c.set(ex + 2, y, .frame) }
-                c.rect(ex - 1, ey - 1, 3, 3, .page)
-                c.rect(ex, ey - 1, 2, 2, .eye); c.set(ex, ey - 1, .white)
-                c.hline(ex - 4, ex - 3, ey, .frame)
+                // the shark's big round nerdy glasses: a round frame of clear glass, its eye looking huge behind it
+                // with a shine, the arm running back
+                c.hline(ex - 1, ex + 1, ey - 3, .frame); c.hline(ex - 1, ex + 1, ey + 3, .frame)
+                for y in [ey - 2, ey + 2] { c.set(ex - 2, y, .frame); c.set(ex + 2, y, .frame) }
+                for y in (ey - 1)...(ey + 1) { c.set(ex - 3, y, .frame); c.set(ex + 3, y, .frame) }
+                c.rect(ex - 1, ey - 2, 3, 5, .page); c.rect(ex - 2, ey - 1, 5, 3, .page)
+                c.rect(ex, ey - 1, 2, 3, .eye); c.set(ex, ey - 1, .white)
+                c.hline(ex - 6, ex - 4, ey - 1, .frame)
             }
         } else {
             switch o.glasses {

@@ -1546,12 +1546,13 @@ fn draw_extras(c: &mut Canvas, p: &Pose, a: &Anchors) {
                 Glasses::Shades => { c.rect(ex - 1, ey, 3, 2, Col::Lens); c.hline(ex - 3, ex - 2, ey, Col::Frame); }
                 Glasses::Hearts => { c.rect(ex - 1, ey, 3, 2, Col::LensPink); c.set(ex, ey + 2, Col::LensPink); c.hline(ex - 3, ex - 2, ey, Col::Frame); }
                 Glasses::Round => {
-                    // big round nerdy glasses: clear glass that makes its eye look huge, with a shine
-                    c.hline(ex - 1, ex + 1, ey - 2, Col::Frame); c.hline(ex - 1, ex + 1, ey + 2, Col::Frame);
-                    for y in ey - 1..=ey + 1 { c.set(ex - 2, y, Col::Frame); c.set(ex + 2, y, Col::Frame); }
-                    c.rect(ex - 1, ey - 1, 3, 3, Col::Page);
-                    c.rect(ex, ey - 1, 2, 2, Col::Eye); c.set(ex, ey - 1, Col::White);
-                    c.hline(ex - 4, ex - 3, ey, Col::Frame);
+                    // the shark's big round nerdy glasses: a round frame of clear glass, its eye looking huge behind it
+                    c.hline(ex - 1, ex + 1, ey - 3, Col::Frame); c.hline(ex - 1, ex + 1, ey + 3, Col::Frame);
+                    for y in [ey - 2, ey + 2] { c.set(ex - 2, y, Col::Frame); c.set(ex + 2, y, Col::Frame); }
+                    for y in ey - 1..=ey + 1 { c.set(ex - 3, y, Col::Frame); c.set(ex + 3, y, Col::Frame); }
+                    c.rect(ex - 1, ey - 2, 3, 5, Col::Page); c.rect(ex - 2, ey - 1, 5, 3, Col::Page);
+                    c.rect(ex, ey - 1, 2, 3, Col::Eye); c.set(ex, ey - 1, Col::White);
+                    c.hline(ex - 6, ex - 4, ey - 1, Col::Frame);
                 }
             }
         } else {
