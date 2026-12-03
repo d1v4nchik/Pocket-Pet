@@ -2664,6 +2664,23 @@ private func ratRoundGlass(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
     for (dx, dy) in ring { c.set(x + dx, y + dy, .frame) }
 }
 
+/// Side on: the shark's big round glasses, frame for frame, over its eye (top-left of the 2x2 eye at x, y): a round
+/// rim seven cells across, clear glass, and its eye big and shiny behind it.
+private func ratBigGlass(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
+    func put(_ dx: Int, _ dy: Int, _ col: Col) { c.set(x + dx, y + dy, col) }
+    let shut = !(e == .open || e == .wide)
+    let saved = (-1...2).flatMap { dy in (-1...2).map { dx in (dx, dy, c.get(x + dx, y + dy)) } }
+    for dy in -1...3 { for dx in -2...2 where !((dx == -2 || dx == 2) && (dy == -1 || dy == 3)) { put(dx, dy, .page) } }
+    if shut { for (dx, dy, v) in saved where v == Col.eye.rawValue { put(dx, dy, .eye) } }   // a shut eye stays shut
+    else {
+        for dy in 0...2 { put(0, dy, .eye); put(1, dy, .eye) }
+        put(0, 0, .white)
+    }
+    for dx in -1...1 { put(dx, -2, .frame); put(dx, 4, .frame) }
+    for dy in [-1, 3] { put(-2, dy, .frame); put(2, dy, .frame) }
+    for dy in 0...2 { put(-3, dy, .frame); put(3, dy, .frame) }
+}
+
 /// Its eyes facing you (hanging under the rotor, or held up).
 private func ratFrontEye(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
     guard e != .open else { return }
@@ -2837,12 +2854,12 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     if art != ratCurl && p.outfit.glasses != .none {
         let (ex, ey) = e
         switch p.outfit.glasses {
-        case .round: ratRoundGlass(&c, ex, ey, p.eyes)
+        case .round: ratBigGlass(&c, ex, ey, p.eyes)
         case .shades: c.rect(ex - 1, ey, 4, 2, .lens); c.set(ex, ey, .white)
         case .hearts: c.sprite(ex - 1, ey - 1, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .lensPink])
         case .none: break
         }
-        c.hline(ex - 4, ex - 2, ey, .frame)                         // the arm back to its ear
+        if p.outfit.glasses == .round { c.hline(ex - 6, ex - 4, ey, .frame) } else { c.hline(ex - 4, ex - 2, ey, .frame) }   // the arm back to its ear
     }
     // hats sit on top of its head, between its ear and its nose
     let lowHead = [.stand, .walk, .leap, .fly, .stretch, .lie, .crouch, .squash].contains(st)
