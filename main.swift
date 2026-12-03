@@ -193,8 +193,11 @@ if args.contains("--social-test") {
             (.ginger, .siamese, [.boop, .groom, .fight]), (.dalmatian, .fox, [.boop, .sniff, .chase, .fight]),
             (.calico, .fox, [.wary, .hiss]), (.dalmatian, .tuxedo, [.wary, .hiss, .snub]),
             (.goose, .ginger, [.honk, .boop]), (.fox, .goose, [.honk]), (.parrot, .dalmatian, [.mimic]), (.calico, .parrot, [.mimic]),
-            (.redPanda, .ginger, [.fight, .groom]), (.redPanda, .dalmatian, [.hiss]), (.goose, .redPanda, [.honk])]
+            (.redPanda, .ginger, [.fight, .groom]), (.redPanda, .dalmatian, [.hiss]), (.goose, .redPanda, [.honk]),
+            (.ginger, .rat, [.mouse, .mouse, .mouse, .mouse]), (.rat, .tuxedo, [.mouse]), (.rat, .dalmatian, [.sniff, .chase]),
+            (.rat, .fox, [.sniff, .boop])]
         for (a, b, games) in pairs {
+            var plots = a == .ginger ? [0, 1, 3, 0] : [2]
             for c in w.companions { w.toggleCompanion(c.species) }
             w.changeSpecies(to: a); w.toggleCompanion(b)
             let p = w.pet!, f = w.companions[0]
@@ -204,7 +207,9 @@ if args.contains("--social-test") {
                 for q in w.pets { q.food = nil; q.pal = nil; q.game = nil; q.setMode(.idle); q.happiness = 90; q.energy = 90; q.fullness = 90 }
                 for _ in 0..<60 { w.t += 0.1; for q in w.pets { q.update(0.1) } }      // settle on the floor
                 for q in w.pets { q.setMode(.idle); q.nextSocial = w.t + 999 }
-                p.start(g, with: f)
+                let plot = g == .mouse ? plots.removeFirst() : 0
+                if plot == 3 { f.x = p.x + 40 * w.scale }
+                p.start(g, with: f, plot: plot)
                 var kinds: [String] = [], secs = 0.0, closest = CGFloat.infinity
                 var row: [CGImage] = [], state = "", snapAt = -1.0
                 while (p.mode == .social || f.mode == .social) && secs < 45 {
@@ -220,7 +225,7 @@ if args.contains("--social-test") {
                     closest = min(closest, abs(p.x - f.x))
                 }
                 let clean = p.pal == nil && f.pal == nil && p.mode != .social && f.mode != .social
-                print("\(a.rawValue)+\(b.rawValue) \(g): \(String(format: "%.1f", secs))s \(clean ? "ok" : "STUCK") closest \(Int(closest / w.scale)) cells -> \(kinds.joined(separator: " "))")
+                print("\(a.rawValue)+\(b.rawValue) \(g)\(g == .mouse ? " plot \(plot)" : ""): \(String(format: "%.1f", secs))s \(clean ? "ok" : "STUCK") closest \(Int(closest / w.scale)) cells -> \(kinds.joined(separator: " "))")
                 // afterwards: do they step apart instead of staying on top of each other?
                 for _ in 0..<200 { w.t += 0.1; for q in w.pets { q.update(0.1) } }
                 let gap = abs(p.x - f.x) / w.scale

@@ -8,11 +8,12 @@ import Cocoa
 /// What a pet is doing in a moment with a friend.
 enum Social {
     case greet, approach, boop, sniff, wag, groom, groomed, crouch, pounce, swat, hopBack, bow, chase, flee, tagged, pant,
-         honk, proud, startled, scurry, wary, hiss, backOff, blink, snub, confused, mimic, listen, speak
+         honk, proud, startled, scurry, wary, hiss, backOff, blink, snub, confused, mimic, listen, speak,
+         peek       // the rat up on its hind legs, looking back at the cat it just got away from
 }
 
 /// The little scene the pet that walked over runs for both of them.
-enum Game { case boop, sniff, groom, fight, chase, wary, hiss, snub, honk, mimic }
+enum Game { case boop, sniff, groom, fight, chase, wary, hiss, snub, honk, mimic, mouse }
 
 extension Pet {
     /// Ready to join in: awake, on the floor, not busy, not holding still.
@@ -89,6 +90,16 @@ extension Pet {
             g = playful && chance(0.5) ? .chase : playful && chance(0.35) ? .fight : chance(0.5) ? .sniff : .boop
         } else if (a == .cat && b == .dog) || (a == .dog && b == .cat) {
             g = a == .dog && playful && chance(0.3) ? .snub : chance(0.4) ? .hiss : .wary
+        } else if Set([a, b]) == [.cat, .rodent] {
+            // cat and rat: the cat stalks and pounces, the rat sneaks up and boops the cat, or they're friends
+            let wild = playful && !inPlace && !f.inPlace
+            start(.mouse, with: f, plot: wild && chance(0.75) ? (a == .cat ? 0 : 2) : 1)
+            return
+        } else if a == .rodent && b == .rodent {
+            g = playful && chance(0.45) ? .chase : chance(0.5) ? .groom : .boop
+        } else if a == .rodent || b == .rodent {
+            let dogPal = a == .dog || b == .dog
+            g = dogPal && playful && chance(0.4) ? .chase : (a == .dog || a == .rodent) && chance(0.6) ? .sniff : .boop
         } else {
             g = .boop
         }
@@ -103,8 +114,8 @@ extension Pet {
         setMode(.idle); act = isBird ? .stand : .sit; actT = 0; actDur = rnd(2, 3.5)
     }
 
-    func start(_ g: Game, with f: Pet) {
-        game = g; stage = 0; stageT = 0; gameT = 0; legs = 0
+    func start(_ g: Game, with f: Pet, plot: Int = 0) {
+        game = g; stage = 0; stageT = 0; gameT = 0; legs = 0; self.plot = plot
         rounds = g == .chase ? Int.random(in: 2...4) : g == .fight ? Int.random(in: 1...2) : 1
         let catFriend = f.family == .cat && (g == .wary || g == .hiss)
         join(.approach, f)
@@ -119,10 +130,26 @@ extension Pet {
         case .wary, .hiss: extra = 2
         case .honk: extra = 8
         case .mimic: extra = 6
+        case .mouse: extra = plot == 0 ? 26 : -1
         }
         let careful = g == .wary || g == .hiss
+        if g == .mouse {
+            // stalking: the cat creeps up slowly while the rat, none the wiser, washes its face; the rat sneaking up
+            // on a cat tiptoes; friends walk up as usual (the rat a bit unsure, hunched up)
+            if plot == 0 || plot == 3 { f.join(plot == 3 ? .startled : .groom, self) }
+            else if plot == 1 { f.join(f.family == .rodent ? .wary : .greet, self) }
+            else { f.join(.greet, self) }
+            if plot == 3 {                                   // they've just spotted each other: no walking over
+                f.spawnBang(); f.say([f.eek], 1.2); world.synth.play("chirp")
+                if !f.inPlace { f.hopV = 200 * s / 4 }
+                socialGoal = nil
+            } else {
+                head(to: f, gap: reach + extra * s, plot == 0 ? 16 : plot == 2 ? 20 : 30)
+            }
+        } else {
         // grooming cats sit close enough for their heads to touch; everyone else meets nose to nose (or a hop away)
         head(to: f, gap: g == .groom ? 11 * s : reach + extra * s, careful ? (family == .cat ? 18 : 26) : 36)
+        }
         world.lastPlay = t
         nextSocial = t + rnd(40, 90)
         f.nextSocial = t + rnd(30, 60)
@@ -169,7 +196,7 @@ extension Pet {
         guard mode == .social else { return }
         setMode(.idle)
         var next = a ?? (isBird ? .stand : .sit)
-        if next == .groom && family != .cat { next = .sit }
+        if next == .groom && family != .cat && family != .rodent { next = .sit }
         if next == .preen && !isBird { next = .sit }
         if isBird && [.sit, .groom, .lie].contains(next) { next = .stand }
         act = next; actT = 0; actDur = rnd(2.5, 4.5)
@@ -227,6 +254,7 @@ extension Pet {
         case .snub: snubScene(f)
         case .honk: honkScene(f)
         case .mimic: mimicScene(f)
+        case .mouse: mouseScene(f)
         }
     }
 
@@ -240,7 +268,17 @@ extension Pet {
         case (.fight, _): break                            // the fight scene handles its own steps
         case (.chase, 1):
             join(.bow, f); f.join(.greet, self)
-            world.synth.play(species.vocal.sound); if chance(0.6) { say(["RUFF!"], 1) }
+            world.synth.play(species.vocal.sound); if chance(0.6) { say([family == .dog ? "RUFF!" : species.vocal.word + "!"], 1) }
+        case (.mouse, 1):
+            let cat = family == .cat ? self : f, rat = cat === self ? f : self
+            switch plot {
+            case 0, 3:                                                // the wind-up: low, eyes wide, bum wiggling
+                cat.join(.crouch, rat); cat.wiggling = true
+                stageLen = plot == 3 ? rnd(0.8, 1.1) : rnd(1.3, 1.9)
+                if plot == 3 { rat.join(.wary, cat); cat.say(["!"], 0.9) }
+            case 1: booping(f)
+            default: rat.join(.sniff, cat); cat.join(.blink, rat)  // tiptoed right up to its nose
+            }
         case (.wary, 1), (.hiss, 1):
             let cat = family == .cat ? self : f, dog = cat === self ? f : self
             cat.join(.wary, dog); dog.join(.greet, cat)
@@ -434,6 +472,108 @@ extension Pet {
         }
     }
 
+    /// A cat and a rat. Stalking (plot 0, or 3 when they've just spotted each other): the cat crouches with a bum
+    /// wiggle and pounces, the rat leaps with a squeak and bolts, the cat gives chase but the rat's quicker; the cat
+    /// sits down and washes as if it meant that, and the rat stands up to peek back, sometimes sneaking back to boop
+    /// the cat's nose while it isn't looking. Teasing (plot 2): the rat creeps up and boops the cat, the cat jumps,
+    /// then chases it. Friends (plot 1): a boop, then the cat washes the rat's head while it leans in, blushing.
+    func mouseScene(_ f: Pet) {
+        let cat = family == .cat ? self : f, rat = cat === self ? f : self
+        switch stage {
+        case 1 where plot == 1:                                       // friends: the boop, then the cat washes it
+            if cross(0.6) { hearts(1); f.hearts(1) }
+            if stageT > 1.4 {
+                stage = 20; stageT = 0
+                cat.join(.groom, rat); rat.join(.groomed, cat); world.synth.play(cat.purr)
+            }
+        case 20:
+            if cross(1.0) || cross(2.3) { rat.hearts(1) }
+            if cross(1.6) { rat.say([rat.species.vocal.word + "!"], 1) }
+            if stageT > 3.4 {
+                happiness = min(100, happiness + 6); f.happiness = min(100, f.happiness + 6)
+                endBoth(cat: .lie, rat: .groom)
+            }
+        case 1 where plot == 2:                                       // the rat sniffs the cat's nose... and boops it
+            if cross(1.1) { rat.join(.boop, cat); rat.say([rat.species.vocal.word + "!"], 0.8) }
+            if stageT > 1.5 {
+                stage = 2; stageT = 0
+                cat.join(.startled, rat); cat.spawnBang(); cat.say(["MRRP?!"], 1.1); world.synth.play(cat.mrrp)
+                if !cat.inPlace { cat.hopV = 230 * s / 4 }
+                rat.join(.startled, cat); rat.say([["HEHE!", "TEE-HEE!"].randomElement()!], 1)
+                if !rat.inPlace { rat.hopV = 160 * s / 4 }
+            }
+        case 2 where plot == 2:                                       // a beat, then it's on
+            if stageT > 0.55 && cat.hopY == 0 { startMouseChase(cat, rat) }
+        case 1:                                                       // stalking: the wind-up
+            if plot == 0 && cross(stageLen * 0.6) { rat.join(.listen, cat); rat.say(["?"], 0.8) }   // ears up: uh oh
+            if stageT > stageLen {
+                stage = 2; stageT = 0
+                cat.faceEach(rat)
+                cat.join(.pounce, rat)
+                let travel = max(0, abs(rat.x - cat.x) - (cat.noseReach + rat.noseReach - 4 * s))
+                if !cat.inPlace { cat.hopV = 330 * s / 4; cat.leapV = CGFloat(cat.facing) * travel / 0.44 } else { cat.hopV = 200 * s / 4 }
+                world.synth.play(cat.mrrp); if chance(0.5) { cat.say(["MRRP!"], 1) }
+                rat.join(.startled, cat); rat.spawnBang(); rat.say([["EEK!", "SQUEAK!", "EEP!"].randomElement()!], 1.1)
+                world.synth.play("chirp")
+                if !rat.inPlace { rat.hopV = 240 * s / 4 }
+            }
+        case 2:                                                       // the cat lands where the rat just was
+            if cat.hopY == 0 && stageT > 0.2 { cat.leapV = 0; startMouseChase(cat, rat) }
+        case 3:                                                       // the chase: the rat's quicker
+            if cat.socialSpeed < 200 && abs(rat.x - cat.x) < 16 * s { cat.socialSpeed = 90 }   // nearly! it lets it go
+            if stageT > stageLen || abs(rat.x - cat.x) > 120 * s || (rat.socialGoal == nil && stageT > 1) {
+                stage = 4; stageT = 0
+                cat.join(.snub, rat)                                  // sits down and washes: it meant to do that
+                cat.say([["...", "HMPH.", "MEH."].randomElement()!], 1.2)
+            }
+        case 4:                                                       // safe: up on its hind legs, peeking back
+            if rat.social == .flee && (rat.socialGoal == nil || stageT > 1.2) {
+                rat.join(.peek, cat); world.synth.play("chirp")
+            }
+            if stageT > 2.6 {
+                if chance(0.45) && !rat.inPlace {                     // the cheek of it: it sneaks back
+                    stage = 5; stageT = 0
+                    rat.join(.approach, cat)
+                    rat.head(to: cat, gap: rat.noseReach + cat.noseReach + 2 * s, 34)
+                } else {
+                    happiness = min(100, happiness + 5); f.happiness = min(100, f.happiness + 5)
+                    energy = max(0, energy - 4); f.energy = max(0, f.energy - 4)
+                    endBoth(cat: .groom, rat: .rear)
+                }
+            }
+        case 5:                                                       // creeping up behind the washing cat
+            if rat.socialGoal == nil || stageT > 6 {
+                rat.socialGoal = nil
+                stage = 6; stageT = 0
+                rat.facing = cat.x > rat.x ? 1 : -1
+                rat.join(.boop, cat)
+                cat.join(.startled, rat); cat.spawnBang(); cat.say(["MRRP?!"], 1.1); world.synth.play(cat.mrrp)
+                if !cat.inPlace { cat.hopV = 200 * s / 4 }
+            }
+        case 6:                                                       // the cat turns round... and gives it a slow blink
+            if stageT > 0.7 && cat.social == .startled && cat.hopY == 0 {
+                cat.faceEach(rat); cat.join(.blink, rat); rat.join(.proud, cat)
+            }
+            if cross(1.6) { cat.hearts(1); rat.hearts(1) }
+            if stageT > 3 {
+                happiness = min(100, happiness + 7); f.happiness = min(100, f.happiness + 7)
+                endBoth(cat: .sit, rat: .sit)
+            }
+        default: endSocial()
+        }
+    }
+
+    func startMouseChase(_ cat: Pet, _ rat: Pet) {
+        stage = 3; stageT = 0; stageLen = rnd(1.8, 2.8)
+        rat.join(.flee, cat); rat.runOff(from: cat, 230)
+        cat.join(.chase, rat); cat.socialSpeed = 150
+    }
+
+    /// Ends a cat-and-rat moment with each doing its own thing next.
+    func endBoth(cat c: IdleAct, rat r: IdleAct) {
+        if family == .cat { endSocial(c, r) } else { endSocial(r, c) }
+    }
+
     /// A dog play-bows at a cat. The cat is not impressed: it turns its back and washes.
     func snubScene(_ f: Pet) {
         switch stage {
@@ -574,6 +714,7 @@ extension Pet {
             let lick = Int(k / 0.3) % 2 == 0
             p.stance = .sit; p.tailUp = false; p.eyes = .closed
             p.headDX = lick ? 1 : 0; p.headDY = lick ? 1 : 0; p.mouth = lick ? .tongue : .closed
+            if family == .rodent { p.arm = .lick; p.headDX = 0; p.headDY = 0 }        // scrubbing its face with both paws
         case .groomed:
             p.stance = .sit; p.eyes = .happy; p.blush = true; p.tailUp = true; p.tail = t * 2; p.headDY = 1
         case .crouch where species == .redPanda && wiggling:
@@ -593,6 +734,8 @@ extension Pet {
         case .hopBack:
             p.stance = hopY > 0 ? .leap : .stand; p.eyes = .wide; p.tailUp = true
             if dog { p.mouth = .tongue }
+        case .bow where family == .rodent:                 // a rat asks to play up on its hind legs, bright-eyed
+            p.stance = .upright; p.eyes = .happy; p.tailUp = true; p.tail = t * 6
         case .bow:
             p.stance = .crouch; p.tailUp = true; p.tail = t * 18; p.eyes = .happy; p.mouth = dog ? .tongue : .open
             if k < 0.35 { p.mouth = .open }
@@ -653,6 +796,9 @@ extension Pet {
         case .speak:
             p.mouth = k < 0.5 ? .open : .closed; p.eyes = k < 0.5 ? .open : .happy
             if bird { p.arm = .raised } else { p.stance = .sit; p.tailUp = true }
+        case .peek:
+            p.stance = family == .rodent ? .upright : .sit; p.tailUp = true
+            p.eyes = Int(k / 1.1) % 3 == 2 ? .closed : .wide
         }
     }
 }
