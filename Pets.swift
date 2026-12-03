@@ -2594,7 +2594,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         // on all fours: scurrying in quick little steps, stretched out mid-jump, or lying flat with its legs tucked under
         let hatted = (p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower) || p.nightcap || p.phones
         art = hatted ? ratStandHat : ratStand
-        ox = cx - 13
+        ox = cx - 13 - (p.prop == .book ? 13 : 0)
         let walking = st == .walk
         let frame = walking ? Int(floor(p.phase / (Double.pi / 2))) & 3 : 0
         let lie = st == .lie
@@ -2617,11 +2617,6 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         ox = cx - 11 + p.wiggle; oy = g - art.count + 1
         tail(ox + 2, g - 1, n: 8, droop: 0, amp: 0.2)
         put(art, ox, oy)
-        if p.eyes == .wide {                    // little shivers coming off its back
-            let k = p.wiggle > 0 ? 0 : 1
-            c.set(ox + 3 - k, oy + 1, .whisker); c.set(ox + 2 - k, oy + 2, .whisker)
-            c.set(ox + 8, oy - 2 + k, .whisker); c.set(ox + 9, oy - 3 + k, .whisker)
-        }
     case .curl:
         // asleep, curled up in a ball with its tail wrapped round in front
         art = ratCurl
@@ -2641,11 +2636,14 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             c.paint(.cheese, .popCream) { _, _ in true }; c.paint(.cheeseDark, .popYellow) { _, _ in true }
         }
         if p.prop == .laptop && (p.arm == .tap || p.arm == .forward), let (px, py) = ratFind(ratSit, "P") {
-            // reaching out onto the keys, one little paw coming down then the other
+            // its little arm reaching down onto the keys, the paw tapping
             let up = p.arm == .tap && p.headDY > 0 ? 1 : 0
-            c.set(ox + px + 2, oy + py + 1, .body); c.set(ox + px + 3, oy + py + 2, .body); c.set(ox + px + 3, oy + py + 3, .body)
-            c.hline(ox + px + 3, ox + px + 4, g - 2 - up, .feet)
-            c.set(ox + px + 6, g - 2 - (1 - up), .feet)
+            let pawY = g - 2 - up
+            for (i, yy) in ((oy + py)...(pawY - 1)).enumerated() {
+                let x = ox + px + min(i, 3)
+                c.set(x, yy, .body); c.set(x + 1, yy, .body)
+            }
+            c.hline(ox + px + 3, ox + px + 4, pawY, .feet)
         }
     }
     // its eye, and its nose: always twitching, sniffing the air, whiskers going
@@ -2661,13 +2659,21 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         }
     }
     if p.blush { c.paint(.blush, .tongue) { _, _ in true } }
-    if p.phones, art != ratCurl, let (ix, iy) = ratFind(art, "I") {
-        // the inner ear's top-left: the cup goes over the bottom of the ear, the band from it over the top of its head
-        let ex = ox + ix, ey = oy + iy
-        var right = ex + 3
-        while right < ex + 7 && c.get(right + 1, ey + 3) != 0 { right += 1 }
-        c.rect(ex - 1, ey + 1, 5, 4, .phonesPad); c.hline(ex - 1, ex + 3, ey + 1, .phones)
-        c.hline(ex + 4, min(right, ex + 6), ey + 2, .phones)
+    if p.phones, art != ratCurl {
+        // a big round cup over its whole ear, ringed dark, and the band arching from it up over its crown
+        var x0 = 99, x1 = -1, y0 = 99, y1 = -1
+        for (r, row) in art.enumerated() { for (k, ch) in row.enumerated() where ch == "E" || ch == "I" {
+            x0 = min(x0, ox + k); x1 = max(x1, ox + k); y0 = min(y0, oy + r); y1 = max(y1, oy + r)
+        } }
+        if x1 >= 0 {
+            c.rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1, .phones)
+            c.rect(x0 + 1, y0 + 1, x1 - x0 - 1, y1 - y0 - 1, .phonesPad)
+            let bx = (x0 + x1) / 2, front = e.0 + 2
+            c.set(bx, y0 - 1, .phones)
+            c.hline(bx + 1, front - 1, y0 - 2, .phones)
+            var yy = y0 - 1
+            while yy < e.1 && c.get(front, yy) == 0 { c.set(front, yy, .phones); yy += 1 }
+        }
     }
     if p.prop == .laptop {                      // pulled in close, the keyboard under its paws
         var lap = Canvas(c.w, c.h); drawLaptop(&lap, lx: cx + 6, g: g)
@@ -2677,10 +2683,22 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     if p.prop == .calendar { drawCalendar(&c, x: cx + 11, y: oy + 6) }
     if p.prop == .glass { drawGlass(&c, x: cx + 11, y: oy + 7) }
     if p.prop == .book { drawBook(&c, x: cx - 1, y: g - 5, turn: p.turn) }
+    if art != ratCurl && p.outfit.glasses != .none {
+        let (ex, ey) = e
+        switch p.outfit.glasses {
+        case .round:
+            c.hline(ex - 1, ex + 2, ey - 1, .frame); c.hline(ex - 1, ex + 2, ey + 2, .frame)
+            c.rect(ex - 1, ey, 1, 2, .frame); c.rect(ex + 2, ey, 1, 2, .frame)
+        case .shades: c.rect(ex - 1, ey, 4, 2, .lens); c.set(ex, ey, .white)
+        case .hearts: c.sprite(ex - 1, ey - 1, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .lensPink])
+        case .none: break
+        }
+        c.hline(ex - 4, ex - 2, ey, .frame)                         // the arm back to its ear
+    }
     // hats sit on top of its head, between its ear and its nose
     let lowHead = [.stand, .walk, .leap, .fly, .stretch, .lie, .crouch, .squash].contains(st)
     return Anchors(headX: e.0 + 2, headTop: e.1 - 3, headW: 8, eyes: [e], profile: true,
-                   neck: lowHead ? (e.0 - (art == ratCrouch ? 6 : 5), e.1 - 2) : (e.0 - 4, e.1 + 2), hatFit: false, upright: !lowHead)
+                   neck: lowHead ? (e.0 - (art == ratCrouch ? 2 : 5), e.1 - 2) : (e.0 - 1, e.1 + 3), hatFit: false, upright: !lowHead)
 }
 
 // MARK: - Outfits & extras
@@ -2955,7 +2973,12 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     }
     if let b = lastBook { lineBook(&c, b, inFront: !p.onBook) }
     if sp == .turtle && !a.profile { p.phones = false }          // sitting up, it wears its own big headphones
-    if (sp == .turtle || (sp == .rat && !a.upright)) && a.profile && p.outfit.neck != .none {
+    if sp == .rat && a.profile && p.outfit.glasses != .none { p.outfit.glasses = .none }       // drawn round its eye already
+    if sp == .rat && a.profile && p.outfit.neck != .none {
+        drawRatNeck(&c, p.outfit.neck, a.neck, upright: a.upright)
+        p.outfit.neck = .none
+    }
+    if sp == .turtle && a.profile && p.outfit.neck != .none {
         drawTortoiseNeck(&c, p.outfit.neck, a.neck)               // its neck sticks out sideways: wrap it round
         p.outfit.neck = .none
     }
@@ -2981,6 +3004,40 @@ private func drawTortoiseNeck(_ c: inout Canvas, _ n: Neckwear, _ top: (Int, Int
         c.rect(x, y + 4, 2, 2, .gold); c.set(x, y + 5, .outline)
     case .bandana:
         c.sprite(x, y, ["BB.", "BW.", "BB.", "BBB", "BWB", ".B."], ["B": .bandana, "W": .white])
+    }
+}
+
+/// Neckwear on the rat side on. Sitting up, a short collar under its chin from `n` (the front of its throat) back four
+/// cells; on all fours, an upright band behind its cheek from `n` down to its throat. The bow, bell or knot at the front.
+private func drawRatNeck(_ c: inout Canvas, _ n: Neckwear, _ at: (Int, Int), upright: Bool) {
+    let (x, y) = at
+    if upright {
+        let l = x - 4
+        switch n {
+        case .none: break
+        case .scarf: c.rect(l, y, 5, 2, .scarf); c.set(l + 2, y, .scarfStripe); c.rect(l, y + 2, 2, 2, .scarf); c.set(l, y + 3, .scarfStripe)
+        case .bowtie: c.hline(l, x, y, .ruby); c.sprite(x - 1, y - 1, ["XX.", "XXX", "XX."], ["X": .ruby])
+        case .bell: c.hline(l, x, y, .collar); c.rect(x - 1, y + 1, 2, 2, .gold)
+        case .bandana: c.sprite(l, y, ["BBBBB", ".BBWB", "..BBB", "...B."], ["B": .bandana, "W": .white])
+        }
+        return
+    }
+    var bottom = y + 1
+    while bottom < y + 7 && c.get(x, bottom + 1) != 0 && c.get(x, bottom + 1) != Col.outline.rawValue { bottom += 1 }
+    switch n {
+    case .none: break
+    case .scarf:
+        c.rect(x, y, 2, bottom - y + 1, .scarf); c.set(x + 1, y + 1, .scarfStripe)
+        c.rect(x - 1, bottom - 1, 1, 3, .scarf)                                   // the end trailing back
+    case .bowtie:
+        c.rect(x, y, 1, bottom - y + 1, .ruby)
+        c.sprite(x - 1, bottom - 1, ["X.X", ".X.", "X.X"].map { $0 }, ["X": .ruby])
+    case .bell:
+        c.rect(x, y, 1, bottom - y + 1, .collar)
+        c.rect(x, bottom + 1, 2, 2, .gold)
+    case .bandana:
+        c.rect(x, y, 2, bottom - y + 1, .bandana); c.set(x, y + 1, .white)
+        c.sprite(x, bottom + 1, ["BB", "B."], ["B": .bandana])
     }
 }
 
