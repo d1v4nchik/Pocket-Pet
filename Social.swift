@@ -567,7 +567,7 @@ extension Pet {
 
     func startMouseChase(_ cat: Pet, _ rat: Pet) {
         stage = 3; stageT = 0; stageLen = rnd(1.8, 2.8)
-        rat.join(.flee, cat); rat.runOff(from: cat, 230)
+        rat.join(.flee, cat); rat.runOff(from: cat, 300)              // (it's small: quick little legs)
         cat.join(.chase, rat); cat.socialSpeed = 150
     }
 
@@ -576,7 +576,10 @@ extension Pet {
     func endBoth(cat c: IdleAct, rat r: IdleAct) {
         let rat = family == .rodent ? self : pal
         if family == .cat { endSocial(c, r) } else { endSocial(r, c) }
-        if let rat { rat.nextCatCheck = t + rnd(45, 80) }
+        if let rat {
+            rat.nextCatCheck = t + rnd(45, 80)
+            for q in [self, rat] { q.nextSocial = max(q.nextSocial, t + rnd(45, 80)) }   // nor straight off to play again
+        }
     }
 
     /// A startled hop backwards, away from the other pet (not when there's no floor left behind it).

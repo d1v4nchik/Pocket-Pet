@@ -172,7 +172,8 @@ if args.contains("--social-test") {
             ctx.interpolationQuality = .none
             for q in ps { if let im = q.spriteImage() {
                 let cxp = (q.x - mid) / w.scale * 2 + CGFloat(W) / 2
-                ctx.draw(im, in: CGRect(x: cxp - CGFloat(im.width) / 2, y: 4 + q.hopY / w.scale * 2 - 2, width: CGFloat(im.width), height: CGFloat(im.height)))
+                let k = q.s / w.scale                                   // drawn at its own size (the rat is smaller)
+                ctx.draw(im, in: CGRect(x: cxp - CGFloat(im.width) * k / 2, y: 4 + q.hopY / w.scale * 2 - 2, width: CGFloat(im.width) * k, height: CGFloat(im.height) * k))
             } }
             return ctx.makeImage()
         }

@@ -696,7 +696,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         synth.play("poof")
         guard pet.edge == 0 else { return }
         let o = pet.cellToScreen(0, 0)
-        let cx = Double((pt.x - o.x) / scale), cy = Double((o.y - pt.y) / scale)
+        let cx = Double((pt.x - o.x) / pet.s), cy = Double((o.y - pt.y) / pet.s)     // the rat is drawn smaller
         guard cx > 0, cx < Double(canvasW), cy > 0, cy < Double(canvasH) else { return }
         for _ in 0..<4 { pet.spawn(.puff, cx + rnd(-3, 3), cy + rnd(-3, 1), vx: rnd(-3, 3), vy: rnd(-4, -1), life: 0.6) }
     }
