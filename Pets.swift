@@ -2639,6 +2639,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             // its little arm reaching down onto the keys, the paw tapping
             let up = p.arm == .tap && p.headDY > 0 ? 1 : 0
             let pawY = g - 2 - up
+            c.set(ox + px, oy + py + 1, .body)                     // the paw is up on the keys, not on its chest
             for (i, yy) in ((oy + py)...(pawY - 1)).enumerated() {
                 let x = ox + px + min(i, 3)
                 c.set(x, yy, .body); c.set(x + 1, yy, .body)
@@ -2669,10 +2670,13 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             c.rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1, .phones)
             c.rect(x0 + 1, y0 + 1, x1 - x0 - 1, y1 - y0 - 1, .phonesPad)
             let bx = (x0 + x1) / 2, front = e.0 + 2
+            let hat = p.outfit.hat != .none || p.nightcap            // with a hat on, the band goes under it: just the cup
+            if !hat {
             c.set(bx, y0 - 1, .phones)
             c.hline(bx + 1, front - 1, y0 - 2, .phones)
             var yy = y0 - 1
             while yy < e.1 && c.get(front, yy) == 0 { c.set(front, yy, .phones); yy += 1 }
+            }
         }
     }
     if p.prop == .laptop {                      // pulled in close, the keyboard under its paws
@@ -2686,9 +2690,10 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     if art != ratCurl && p.outfit.glasses != .none {
         let (ex, ey) = e
         switch p.outfit.glasses {
-        case .round:
-            c.hline(ex - 1, ex + 2, ey - 1, .frame); c.hline(ex - 1, ex + 2, ey + 2, .frame)
-            c.rect(ex - 1, ey, 1, 2, .frame); c.rect(ex + 2, ey, 1, 2, .frame)
+        case .round:                                            // a ring with a clear lens round the eye
+            c.hline(ex - 1, ex + 3, ey - 1, .frame); c.hline(ex - 1, ex + 3, ey + 2, .frame)
+            c.rect(ex - 1, ey, 1, 2, .frame); c.rect(ex + 3, ey, 1, 2, .frame)
+            c.rect(ex + 2, ey, 1, 2, .white)
         case .shades: c.rect(ex - 1, ey, 4, 2, .lens); c.set(ex, ey, .white)
         case .hearts: c.sprite(ex - 1, ey - 1, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .lensPink])
         case .none: break
@@ -2698,7 +2703,8 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     // hats sit on top of its head, between its ear and its nose
     let lowHead = [.stand, .walk, .leap, .fly, .stretch, .lie, .crouch, .squash].contains(st)
     return Anchors(headX: e.0 + 2, headTop: e.1 - 3, headW: 8, eyes: [e], profile: true,
-                   neck: lowHead ? (e.0 - (art == ratCrouch ? 2 : 5), e.1 - 2) : (e.0 - 1, e.1 + 3), hatFit: false, upright: !lowHead)
+                   neck: art == ratCurl ? (-1, -1) : lowHead ? (e.0 - (art == ratCrouch ? 2 : 5), e.1 - 2) : (e.0 - 1, e.1 + 3),
+                   hatFit: false, upright: !lowHead)
 }
 
 // MARK: - Outfits & extras
@@ -3011,19 +3017,20 @@ private func drawTortoiseNeck(_ c: inout Canvas, _ n: Neckwear, _ top: (Int, Int
 /// cells; on all fours, an upright band behind its cheek from `n` down to its throat. The bow, bell or knot at the front.
 private func drawRatNeck(_ c: inout Canvas, _ n: Neckwear, _ at: (Int, Int), upright: Bool) {
     let (x, y) = at
+    guard x >= 0 else { return }                                 // curled up asleep: tucked away under its chin
     if upright {
         let l = x - 4
         switch n {
         case .none: break
         case .scarf: c.rect(l, y, 5, 2, .scarf); c.set(l + 2, y, .scarfStripe); c.rect(l, y + 2, 2, 2, .scarf); c.set(l, y + 3, .scarfStripe)
-        case .bowtie: c.hline(l, x, y, .ruby); c.sprite(x - 1, y - 1, ["XX.", "XXX", "XX."], ["X": .ruby])
+        case .bowtie: c.hline(l + 1, x, y, .ruby); c.sprite(x - 2, y - 1, ["XX.XX", "XXXXX", "XX.XX"], ["X": .ruby])
         case .bell: c.hline(l, x, y, .collar); c.rect(x - 1, y + 1, 2, 2, .gold)
         case .bandana: c.sprite(l, y, ["BBBBB", ".BBWB", "..BBB", "...B."], ["B": .bandana, "W": .white])
         }
         return
     }
-    var bottom = y + 1
-    while bottom < y + 7 && c.get(x, bottom + 1) != 0 && c.get(x, bottom + 1) != Col.outline.rawValue { bottom += 1 }
+    guard x >= 0 else { return }
+    let bottom = y + 3                                           // just round its neck, not down its front
     switch n {
     case .none: break
     case .scarf:
