@@ -2671,7 +2671,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             c.rect(x0 + 1, y0 + 1, x1 - x0 - 1, y1 - y0 - 1, .phonesPad)
             let bx = (x0 + x1) / 2, front = e.0 + 2
             let hat = p.outfit.hat != .none || p.nightcap            // with a hat on, the band goes under it: just the cup
-            if hat { c.rect(bx, y0 - 3, 1, 3, .phones) }             // the band going up under the hat
+            if hat { c.polyline([(x1, y0 + 1), (e.0 + 1, e.1 - 3)], 1, .phones) }   // the band running in under the hat's brim
             if !hat {
             c.set(bx, y0 - 1, .phones)
             c.hline(bx + 1, front - 1, y0 - 2, .phones)
