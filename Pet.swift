@@ -121,7 +121,8 @@ final class Pet {
 
     let cw = canvasW, chh = canvasH, cx = canvasW / 2
     var g: Int { chh - 2 }
-    var s: CGFloat { world.scale }
+    /// Points per pixel: the rat is drawn smaller than the others, so it's a little thing next to a cat or a dog.
+    var s: CGFloat { world.scale * species.bodySize }
     var t: Double { world.t }
     var panel: Panel!
     var view: PetView!
@@ -411,7 +412,8 @@ final class Pet {
         let d = trackDelta(target)
         if abs(d) < 3 { return true }
         facing = d > 0 ? 1 : -1
-        let v = speed * s / 4 * (fullness < 15 ? 0.7 : 1) * CGFloat(dt)
+        // over the ground at the usual pace whatever its size (a little rat just scurries along on quicker legs)
+        let v = speed * world.scale / 4 * (fullness < 15 ? 0.7 : 1) * CGFloat(dt)
         if wallMode { p += CGFloat(facing) * min(abs(d), v) } else { x += CGFloat(facing) * min(abs(d), v) }
         moving = true
         running = run
@@ -1630,6 +1632,7 @@ final class Pet {
     }
 
     func transformed() {
+        buildWindow()                                // a rat is smaller than the rest: its window changes size
         for _ in 0..<6 { spawn(.puff, Double(cx) + rnd(-10, 10), Double(chh - 10) - rnd(0, 14), vx: rnd(-4, 4), vy: rnd(-4, 0), life: 0.7) }
         stars(6)
         say(["TA-DA!"], 1.6)

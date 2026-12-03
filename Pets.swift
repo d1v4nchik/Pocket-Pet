@@ -143,6 +143,9 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// How big it's drawn next to the others (a rat is a little thing: clearly smaller than a cat).
+    var bodySize: CGFloat { self == .rat ? 0.7 : 1 }
+
     var defaultName: String {
         switch self {
         case .goose: return "Honk"
