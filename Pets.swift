@@ -2334,8 +2334,12 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             case .shades: c.rect(ex - 1, ey, 3, 2, .lens); c.hline(ex - 3, ex - 2, ey, .frame)
             case .hearts: c.rect(ex - 1, ey, 3, 2, .lensPink); c.set(ex, ey + 2, .lensPink); c.hline(ex - 3, ex - 2, ey, .frame)
             case .round:
-                c.hline(ex - 1, ex + 1, ey - 1, .frame); c.set(ex - 1, ey, .frame); c.set(ex + 1, ey, .frame)
-                c.hline(ex - 1, ex + 1, ey + 1, .frame); c.hline(ex - 3, ex - 2, ey, .frame)
+                // big round nerdy glasses: clear glass that makes its eye look huge, with a shine
+                c.hline(ex - 1, ex + 1, ey - 2, .frame); c.hline(ex - 1, ex + 1, ey + 2, .frame)
+                for y in (ey - 1)...(ey + 1) { c.set(ex - 2, y, .frame); c.set(ex + 2, y, .frame) }
+                c.rect(ex - 1, ey - 1, 3, 3, .page)
+                c.rect(ex, ey - 1, 2, 2, .eye); c.set(ex, ey - 1, .white)
+                c.hline(ex - 4, ex - 3, ey, .frame)
             }
         } else {
             switch o.glasses {
@@ -2343,12 +2347,18 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             case .shades: c.rect(ex - 1, ey, 3, 2, .lens); c.rect(ex, ey, 2, 2, .lens)
             case .hearts: c.rect(ex - 1, ey, 3, 2, .lensPink); c.set(ex, ey + 2, .lensPink)
             case .round:
-                c.hline(ex - 1, ex + 2, ey - 1, .frame); c.hline(ex - 1, ex + 2, ey + 2, .frame)
-                c.rect(ex - 1, ey, 1, 2, .frame); c.rect(ex + 2, ey, 1, 2, .frame)
+                // big round nerdy glasses: clear glass that makes its eyes look huge, with a shine
+                c.hline(ex - 1, ex + 2, ey - 2, .frame); c.hline(ex - 1, ex + 2, ey + 3, .frame)
+                for y in (ey - 1)...(ey + 2) { c.set(ex - 2, y, .frame); c.set(ex + 3, y, .frame) }
+                c.rect(ex - 1, ey - 1, 4, 4, .page)
+                c.rect(ex, ey - 1, 2, 3, .eye); c.set(ex, ey - 1, .white)
             }
         }
     }
-    if !a.profile && o.glasses != .none, a.eyes.count == 2 { c.hline(a.eyes[0].0 + 2, a.eyes[1].0 - 1, a.eyes[0].1, .frame) }
+    if !a.profile && o.glasses != .none, a.eyes.count == 2 {
+        let round = o.glasses == .round, l = a.eyes[0].0 + (round ? 4 : 2), r = a.eyes[1].0 - (round ? 3 : 1)
+        if l <= r { c.hline(l, r, a.eyes[0].1, .frame) }                    // the bridge, when there's a gap for one
+    }
     if p.phones {
         let band = o.hat == .none || p.nightcap        // with a hat on, the band goes under it: only the pads show
         if a.profile {
