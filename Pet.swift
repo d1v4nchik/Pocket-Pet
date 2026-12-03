@@ -437,6 +437,26 @@ final class Pet {
         return d < 6
     }
 
+    /// The shark cruising: it keeps a steady speed and turns in smooth wide arcs towards where it's heading, the way a
+    /// shark glides, instead of braking at each spot and darting off to the next. Returns true once it's close.
+    @discardableResult
+    func cruiseTo(_ tp: CGPoint, speed: CGFloat, turn: Double, _ dt: Double) -> Bool {
+        let dx = tp.x - x, dy = tp.y - y, d = hypot(dx, dy)
+        var heading = hypot(vx, vy) > 5 ? atan2(Double(vy), Double(vx)) : (facing > 0 ? 0 : Double.pi)
+        var diff = atan2(Double(dy), Double(dx)) - heading
+        while diff > Double.pi { diff -= 2 * Double.pi }
+        while diff < -Double.pi { diff += 2 * Double.pi }
+        heading += clamp(diff, -turn * dt, turn * dt)
+        let cur = hypot(vx, vy), cruise = speed * s / 4
+        let sp = cur + (cruise - cur) * CGFloat(min(1, dt * 1.5))      // eases up to speed, never stops
+        vx = CGFloat(cos(heading)) * sp; vy = CGFloat(sin(heading)) * sp
+        let b = flyBounds()
+        x = clamp(x + vx * CGFloat(dt), b.minX, b.maxX); y = clamp(y + vy * CGFloat(dt), b.minY, b.maxY)
+        if abs(vx) > 30 { facing = vx > 0 ? 1 : -1 }
+        flapT += dt
+        return d < 40 * s
+    }
+
     func flyBounds() -> CGRect {
         let a = area()
         return CGRect(x: a.minX + margin, y: a.minY + 10, width: max(1, a.width - 2 * margin), height: max(1, a.height - CGFloat(chh) * s - 20))
@@ -1129,7 +1149,11 @@ final class Pet {
                 }
                 nextFlyPick = t + (family == .bat ? rnd(1.2, 3) : species == .shark ? rnd(2.5, 5) : rnd(3, 7))       // a bat flits about
             }
-            if flyTo(flyTarget!, speed: family == .bat ? 115 : species == .shark ? 80 : 95, dt) && species == .shark { nextFlyPick = t }   // straight on to the next spot
+            if species == .shark {
+                if cruiseTo(flyTarget!, speed: 80, turn: 0.8, dt) { nextFlyPick = t }    // nearly there: on to the next spot without slowing
+            } else {
+                flyTo(flyTarget!, speed: family == .bat ? 115 : 95, dt)
+            }
             return
         }
         if family == .bat {
@@ -1668,8 +1692,8 @@ final class Pet {
             }
             circleA += dt * 0.9
             let b = flyBounds()                                  // round it, but never off the screen
-            flyTo(CGPoint(x: clamp(f.x + CGFloat(cos(circleA)) * 34 * s, b.minX, b.maxX),
-                          y: clamp(f.y + CGFloat(sin(circleA)) * 22 * s, b.minY, b.maxY)), speed: 130, dt)
+            cruiseTo(CGPoint(x: clamp(f.x + CGFloat(cos(circleA)) * 34 * s, b.minX, b.maxX),
+                             y: clamp(f.y + CGFloat(sin(circleA)) * 22 * s, b.minY, b.maxY)), speed: 120, turn: 1.6, dt)
             return true
         }
         guard t > nextCircle else { return false }
