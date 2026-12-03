@@ -2865,7 +2865,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     let lowHead = [.stand, .walk, .leap, .fly, .stretch, .lie, .crouch, .squash].contains(st)
     let crown = ratFind(art, "h").map { (ox + $0.0 + 1, oy + $0.1) } ?? (e.0 + 2, e.1 - 3)     // where a hat sits
     return Anchors(headX: crown.0, headTop: crown.1, headW: 8, eyes: [e], profile: true,
-                   neck: art == ratCurl ? (-1, -1) : lowHead ? (e.0 - (art == ratCrouch ? 2 : 5), e.1 - 2) : (e.0 - 1, e.1 + 3),
+                   neck: art == ratCurl ? (-1, -1) : lowHead ? (e.0 - (art == ratCrouch || art == ratStandHat ? 2 : 5), e.1 - 2) : (e.0 - 1, e.1 + 3),
                    hatFit: false, upright: !lowHead)
 }
 
