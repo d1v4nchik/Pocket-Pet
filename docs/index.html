@@ -200,13 +200,13 @@
       <div class="card glass"><div class="art"><img src="img/water.gif" alt="The parrot with a glass of water"></div>
         <h3>Looks after you</h3><p>Water reminders that keep pace with your day, your own habits, calendar nudges and homework that's due soon.</p></div>
       <div class="card glass"><div class="art"><img src="img/umbrella.gif" alt="A Siamese cat floating down on an umbrella"></div>
-        <h3>Pick it up and throw it</h3><p>Cats float down on a little umbrella. The bat just flies back up.</p></div>
+        <h3>Pick it up and throw it</h3><p>Cats float down on a little umbrella, Pip on its spinning tail. The bat just flies back up.</p></div>
     </div>
   </section>
 
   <section id="pets">
     <h2><span class="pixel">Meet the pets</span>Choose your buddy</h2>
-    <p class="sub">Click one to take it along: it follows your cursor along the bottom of this page. In the app you can bring up to five at once.</p>
+    <p class="sub">Click one to take it along: it follows your cursor along the bottom of this page. In the app you can bring up to five at once, and they play together: cats chase Pip the rat, and Pip sneaks back to boop them.</p>
     <div class="pets" id="pet-tiles"></div>
     <div class="wide glass">
       <img src="img/closet.gif" alt="Pets trying on hats, glasses, scarves and bow ties">
@@ -274,6 +274,7 @@
     { id: 'turtle', name: 'Tortoise', likes: 'Strawberries, slow strolls', w: 32, h: 18, slow: true },
     { id: 'bat', name: 'Bat', likes: 'Hanging upside down, fruit', w: 40, h: 30, flies: true },
     { id: 'shark', name: 'Bubbles', likes: 'Swimming anywhere, crawling on land', w: 30, h: 25 },
+    { id: 'rat', name: 'Pip', likes: 'Cheese, its propeller tail, teasing cats', w: 37, h: 22, size: .7 },
   ];
   const byId = Object.fromEntries(PETS.map(p => [p.id, p]));
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -293,6 +294,7 @@
   // Nothing here is random: pets walk to where they're told, sit, face whoever they're told to, and hop.
   class Pet {
     constructor(parent, def, scale, opts = {}) {
+      scale = Math.max(1, Math.round(scale * (def.size ?? 1)));    // Pip is a little thing next to the others
       this.def = def; this.s = scale; this.parent = parent; this.opts = opts;
       const el = this.el = document.createElement('div');
       el.className = 'pet';
@@ -360,8 +362,8 @@
   const scale = narrow ? 2 : 3;
   const HOMES = narrow
     ? { goose: .1, ginger: .36, calico: .6, shark: .86 }
-    : { goose: .08, ginger: .23, calico: .37, dalmatian: .52, parrot: .66, shark: .8, turtle: .93 };
-  const SPEED = { goose: 30, ginger: 36, calico: 34, dalmatian: 44, parrot: 26, shark: 24, turtle: 10, bat: 70 };
+    : { goose: .08, ginger: .23, rat: .3, calico: .37, dalmatian: .52, parrot: .66, shark: .8, turtle: .93 };
+  const SPEED = { goose: 30, ginger: 36, rat: 40, calico: 34, dalmatian: 44, parrot: 26, shark: 24, turtle: 10, bat: 70 };
   const cast = {};
   Object.keys(HOMES).forEach(id => {
     const p = new Pet(stage, byId[id], scale, { speed: SPEED[id], onClick: q => pat(q), phase: Object.keys(cast).length * .41 });
@@ -420,6 +422,14 @@
     [22.4, 'parrot', 'hop'], [22.8, 'dalmatian', 'heart', 'parrot'], [24.2, 'dalmatian', 'home'],
     // the bat comes back the other way, over the goose
     [21.0, 'bat', 'to', .08], [23.4, 'goose', 'face', 'bat'], [23.7, 'goose', 'hop'], [25.0, 'bat', 'to', -.25],
+    // calico spots Pip and pounces, Pip squeaks and scurries off, calico gives up
+    [9.0, 'calico', 'face', 'rat'], [9.3, 'rat', 'face', 'calico'], [9.6, 'calico', 'hop'], [9.7, 'rat', 'hop'],
+    [10.0, 'rat', 'speed', 3], [10.0, 'rat', 'to', .15], [10.1, 'calico', 'speed', 1.8], [10.1, 'calico', 'to', .3],
+    [11.3, 'calico', 'speed', 1], [11.3, 'calico', 'home'], [11.8, 'rat', 'face', 'calico'],
+    [12.6, 'rat', 'speed', 1], [12.6, 'rat', 'home'],
+    // ...and later sneaks back to boop it on the nose
+    [25.6, 'rat', 'visit', 'calico'], [27.0, 'rat', 'face', 'calico'], [27.1, 'calico', 'face', 'rat'], [27.2, 'rat', 'heart', 'calico'],
+    [27.4, 'calico', 'hop'], [28.6, 'rat', 'home'],
     // Bubbles visits the tortoise
     [24.6, 'shark', 'visit', 'turtle'], [26.6, 'turtle', 'face', 'shark'], [26.8, 'shark', 'heart', 'turtle'], [27.2, 'turtle', 'hop'],
     [28.0, 'shark', 'home'],

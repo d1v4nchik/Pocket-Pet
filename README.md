@@ -71,6 +71,7 @@ screen with you and reacts to what you do.
 <td align="center"><img src="assets/readme/pets/turtle.gif" width="112" alt="Tortoise"><br><sub>strawberries, slow strolls, its nightcap</sub></td>
 <td align="center"><img src="assets/readme/pets/bat.gif" width="112" alt="Bat"><br><sub>hanging upside down, swooping, fruit</sub></td>
 <td align="center"><img src="assets/readme/pets/shark.gif" width="112" alt="Bubbles the shark"><br><sub>swimming anywhere, crawling about on land</sub></td>
+<td align="center"><img src="assets/readme/pets/rat.gif" width="112" alt="Pip the white rat"><br><sub>cheese, its propeller tail, teasing the cats</sub></td>
 </tr>
 </table>
 
@@ -83,13 +84,16 @@ Dress any of them up from the **Closet**: hats (including a Santa hat), glasses 
 Want more than one? Switch on **Several pets at once** in Settings and bring up to five along, each with its own name.
 They get along like real animals: cats touch noses, groom each other and play-fight, dogs and foxes play-bow and chase,
 a cat and a dog are careful with each other, the goose honks everyone off, and the parrot copies whoever it meets.
+Pip the rat is tiny next to them: a cat stalks it, wiggles and pounces, Pip squeaks and gets away, then sneaks back to
+boop the cat on the nose (or they just make friends, and the cat washes its head).
 
 ## ✨ How It Plays
 
 1. Open Pocket Pet. Your pet drops in and starts exploring.
 2. Keep it happy: the three meters in its menu are **food**, **happiness** and **energy**.
 3. Feed it a fish, a bone or a cookie, throw it a toy, let a butterfly out (no two look alike), or stroke it with the cursor.
-4. Pick it up and throw it. With gravity on, cats float down on a little umbrella; the bat just flies back up.
+4. Pick it up and throw it. With gravity on, cats float down on a little umbrella, Pip floats down on its spinning tail,
+   and the bat just flies back up.
 5. Leave it alone for a while and it settles down for a nap.
 
 ![The menu with every pet, today's calendar, the music card and a water break](docs/menu.png)
