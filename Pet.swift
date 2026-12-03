@@ -432,34 +432,27 @@ final class Pet {
         vy += (tvy - vy) * k
         x += vx * CGFloat(dt)
         y += vy * CGFloat(dt)
-        if abs(vx) > (species == .shark ? 30 : 8) { facing = vx > 0 ? 1 : -1 }   // the shark only turns round when it's really heading the other way
+        if abs(vx) > 8 { facing = vx > 0 ? 1 : -1 }
         flapT += dt * (vy > 20 || abs(vx) > 60 ? 1.6 : 1)
         return d < 6
     }
 
-    /// The shark cruising: it keeps a steady speed and always swims nose first, tilting at most a little up or down
-    /// (seen from above it can't point up the screen). To head back the other way it slows, flicks round and speeds
-    /// up again, instead of crabbing sideways. Returns true once it's close.
+    /// The shark cruising: it keeps a steady speed and turns in smooth wide arcs towards where it's heading, the way a
+    /// shark glides, instead of braking at each spot and darting off to the next. Returns true once it's close.
     @discardableResult
     func cruiseTo(_ tp: CGPoint, speed: CGFloat, turn: Double, _ dt: Double) -> Bool {
         let dx = tp.x - x, dy = tp.y - y, d = hypot(dx, dy)
-        let dir: CGFloat = facing > 0 ? 1 : -1, cruise = speed * s / 4, maxTilt = 0.6
-        var a = hypot(vx, vy) > 5 ? clamp(atan2(Double(vy), Double(abs(vx))), -maxTilt, maxTilt) : 0
-        var sp = hypot(vx, vy)
-        let behind = dx * dir < 0 && abs(dx) > 12 * s
-        if behind {
-            sp += (cruise * 0.2 - sp) * CGFloat(min(1, dt * 3))          // slow down to turn round
-            a += clamp(-a, -turn * dt, turn * dt)
-            if sp < cruise * 0.35 { facing = -facing }                     // flick round
-        } else {
-            let want = clamp(atan2(Double(dy), Double(max(abs(dx), 1))), -maxTilt, maxTilt)
-            a += clamp(want - a, -turn * dt, turn * dt)
-            sp += (cruise - sp) * CGFloat(min(1, dt * 1.5))               // eases up to speed, never stops
-        }
-        let nd: CGFloat = facing > 0 ? 1 : -1
-        vx = nd * CGFloat(cos(a)) * sp; vy = CGFloat(sin(a)) * sp
-        let bnd = flyBounds()
-        x = clamp(x + vx * CGFloat(dt), bnd.minX, bnd.maxX); y = clamp(y + vy * CGFloat(dt), bnd.minY, bnd.maxY)
+        var heading = hypot(vx, vy) > 5 ? atan2(Double(vy), Double(vx)) : (facing > 0 ? 0 : Double.pi)
+        var diff = atan2(Double(dy), Double(dx)) - heading
+        while diff > Double.pi { diff -= 2 * Double.pi }
+        while diff < -Double.pi { diff += 2 * Double.pi }
+        heading += clamp(diff, -turn * dt, turn * dt)
+        let cur = hypot(vx, vy), cruise = speed * s / 4
+        let sp = cur + (cruise - cur) * CGFloat(min(1, dt * 1.5))      // eases up to speed, never stops
+        vx = CGFloat(cos(heading)) * sp; vy = CGFloat(sin(heading)) * sp
+        let b = flyBounds()
+        x = clamp(x + vx * CGFloat(dt), b.minX, b.maxX); y = clamp(y + vy * CGFloat(dt), b.minY, b.maxY)
+        if abs(vx) > 5 { facing = vx > 0 ? 1 : -1 }
         flapT += dt
         return d < 40 * s
     }
@@ -1999,8 +1992,17 @@ final class Pet {
             p.bob = 0; p.headDX = 0
             if species == .shark {
                 p.phase = t * 3.2                                     // swimming: slow, strong strokes of its tail
-                // its nose points the way it's going: up or down the screen as well as along it
-                if hypot(vx, vy) > 12 { sharkPitch += (clamp(atan2(Double(vy), Double(abs(vx))), -0.6, 0.6) - sharkPitch) * 0.15 }   // seen from above it only tilts a little, never stands on its nose or tail
+                // one rule for which way the swimming shark points, whatever else turned it: seen from above, it simply
+                // turns its whole body to point its nose the way it's moving, any way round, easing round smoothly.
+                // It's never mirrored (see `render`), so it can't flip over or look warped
+                if abs(vx) > 5 { facing = vx > 0 ? 1 : -1 }
+                if hypot(vx, vy) > 12 {
+                    var d = atan2(Double(vy), Double(vx)) - sharkPitch
+                    while d > Double.pi { d -= 2 * Double.pi }
+                    while d < -Double.pi { d += 2 * Double.pi }
+                    sharkPitch += d * 0.15
+                    if sharkPitch > Double.pi { sharkPitch -= 2 * Double.pi } else if sharkPitch < -Double.pi { sharkPitch += 2 * Double.pi }
+                }
                 p.pitch = sharkPitch
             }
         }
@@ -2460,11 +2462,15 @@ final class Pet {
             if tucked && tuck < 0.95 && pose.stance != .held && pose.stance != .umbrella { pose.stance = .stand }   // still pulling in
         }
         if family == .bat && !(mode == .idle && act == .press) { pose.phase = t * 13 }      // wing beats (held open to say hi)
+        // the shark swimming, seen from above, is turned to its heading instead of mirrored
+        let topView = species == .shark && [.fly, .leap].contains(pose.stance)
+        if topView && !inAir { pose.pitch = facing < 0 ? .pi : 0 }
+        let mirrored = facing < 0 && !topView
         var c = Canvas(cw, chh)
         let a = drawPet(&c, species, pose, cx: cx)
         danceFrame(&c, a, cx: cx, pose)                                     // dancing to the music
-        if facing < 0 { c.mirror(around: cx) }
-        head = (facing < 0 ? 2 * cx - a.headX : a.headX, a.headTop)
+        if mirrored { c.mirror(around: cx) }
+        head = (mirrored ? 2 * cx - a.headX : a.headX, a.headTop)
         hitCells = c.bounds()
         if mode == .dizzy {
             for i in 0..<3 {
