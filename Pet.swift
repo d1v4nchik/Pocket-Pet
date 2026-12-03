@@ -437,22 +437,29 @@ final class Pet {
         return d < 6
     }
 
-    /// The shark cruising: it keeps a steady speed and turns in smooth wide arcs towards where it's heading, the way a
-    /// shark glides, instead of braking at each spot and darting off to the next. Returns true once it's close.
+    /// The shark cruising: it keeps a steady speed and always swims nose first, tilting at most a little up or down
+    /// (seen from above it can't point up the screen). To head back the other way it slows, flicks round and speeds
+    /// up again, instead of crabbing sideways. Returns true once it's close.
     @discardableResult
     func cruiseTo(_ tp: CGPoint, speed: CGFloat, turn: Double, _ dt: Double) -> Bool {
         let dx = tp.x - x, dy = tp.y - y, d = hypot(dx, dy)
-        var heading = hypot(vx, vy) > 5 ? atan2(Double(vy), Double(vx)) : (facing > 0 ? 0 : Double.pi)
-        var diff = atan2(Double(dy), Double(dx)) - heading
-        while diff > Double.pi { diff -= 2 * Double.pi }
-        while diff < -Double.pi { diff += 2 * Double.pi }
-        heading += clamp(diff, -turn * dt, turn * dt)
-        let cur = hypot(vx, vy), cruise = speed * s / 4
-        let sp = cur + (cruise - cur) * CGFloat(min(1, dt * 1.5))      // eases up to speed, never stops
-        vx = CGFloat(cos(heading)) * sp; vy = CGFloat(sin(heading)) * sp
-        let b = flyBounds()
-        x = clamp(x + vx * CGFloat(dt), b.minX, b.maxX); y = clamp(y + vy * CGFloat(dt), b.minY, b.maxY)
-        if abs(vx) > 30 { facing = vx > 0 ? 1 : -1 }
+        let dir: CGFloat = facing > 0 ? 1 : -1, cruise = speed * s / 4, maxTilt = 0.6
+        var a = hypot(vx, vy) > 5 ? clamp(atan2(Double(vy), Double(abs(vx))), -maxTilt, maxTilt) : 0
+        var sp = hypot(vx, vy)
+        let behind = dx * dir < 0 && abs(dx) > 12 * s
+        if behind {
+            sp += (cruise * 0.2 - sp) * CGFloat(min(1, dt * 3))          // slow down to turn round
+            a += clamp(-a, -turn * dt, turn * dt)
+            if sp < cruise * 0.35 { facing = -facing }                     // flick round
+        } else {
+            let want = clamp(atan2(Double(dy), Double(max(abs(dx), 1))), -maxTilt, maxTilt)
+            a += clamp(want - a, -turn * dt, turn * dt)
+            sp += (cruise - sp) * CGFloat(min(1, dt * 1.5))               // eases up to speed, never stops
+        }
+        let nd: CGFloat = facing > 0 ? 1 : -1
+        vx = nd * CGFloat(cos(a)) * sp; vy = CGFloat(sin(a)) * sp
+        let bnd = flyBounds()
+        x = clamp(x + vx * CGFloat(dt), bnd.minX, bnd.maxX); y = clamp(y + vy * CGFloat(dt), bnd.minY, bnd.maxY)
         flapT += dt
         return d < 40 * s
     }
