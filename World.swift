@@ -902,27 +902,66 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
                 players.contains { (app.bundleIdentifier ?? "").hasPrefix($0) }
             }
         }
-        guard musicAppRunning == true else { musicPlaying = false; notifiedPlaying = nil; heard = nil; tellPlayer(); return }
-        if t > nextAudioScan && !audioScanning {
-            // Core Audio is asked off the main thread (a busy sound system can't freeze the app); the answer comes back here
-            nextAudioScan = t + 6
-            audioScanning = true
-            DispatchQueue.global(qos: .utility).async { [weak self] in
-                let sounding = Self.soundingApps()
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.audioScanning = false
-                    self.heard = self.musicPlayingIn(sounding)
-                    if let h = self.heard, self.pausedPlayers.contains(h) { self.heard = nil }   // the player itself says it's paused
-                    // with the bell's tab check off, tabs are only looked at while a browser makes sound (no bell, no questions)
-                    if self.browserSound && !(self.bellOn && self.bellTabs) { self.tabWatcher.poll(ring: false) }
-                }
-            }
-        }
-        let notified = notifiedPlaying == true          // Spotify and Apple Music say so themselves, instantly
-        musicPlaying = notified || heard != nil
-        if !notified, let h = heard { musicApp = h }
+        guard musicAppRunning == true else { musicPlaying = false; musicQuietSince = nil; notifiedPlaying = nil; heard = nil; heardOnce = false; tellPlayer(); return }
+        if t > nextAudioScan { scanAudio() }
+        settleMusic()
         tellPlayer()
+    }
+
+    /// Core Audio is asked off the main thread (a busy sound system can't freeze the app); the answer comes back here.
+    private func scanAudio() {
+        guard !audioScanning, musicAppRunning == true else { return }
+        nextAudioScan = t + 6
+        audioScanning = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let sounding = Self.soundingApps()
+            DispatchQueue.main.async { self?.heardAudio(sounding) }
+        }
+    }
+
+    private func heardAudio(_ sounding: [String]) {
+        audioScanning = false
+        var h = musicPlayingIn(sounding)
+        if let x = h, pausedPlayers.contains(x) { h = nil }      // the player itself says it's paused
+        // with the bell's tab check off, tabs are only looked at while a browser makes sound (no bell, no questions)
+        if browserSound && !(bellOn && bellTabs) { tabWatcher.poll(ring: false) }
+        // a new sound only counts as music if it's still there a moment later: a ping, an ad's first second or a
+        // short preview doesn't put the headphones on
+        if h != nil && heard == nil && !musicPlaying && notifiedPlaying != true && !heardOnce {
+            heardOnce = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.scanAudio() }
+            return
+        }
+        heardOnce = false
+        heard = h
+        if notifiedPlaying != true, let h { musicApp = h }
+        settleMusic()
+        tellPlayer()
+    }
+
+    /// What the players and Core Audio say this very moment.
+    private var musicNow: Bool { notifiedPlaying == true || heard != nil }
+    private var heardOnce = false, quietTick = false
+    private var musicQuietSince: Double?
+
+    /// Music starts at once, but only stops once it's stayed quiet for a few seconds: skipping a song, the gap between
+    /// two songs, a quiet intro or Spotify briefly saying "paused" mid-skip no longer take the headphones off and put
+    /// them back on. Pressing pause is believed sooner than Core Audio going quiet.
+    private func settleMusic() {
+        if musicNow { musicQuietSince = nil; if !musicPlaying { musicPlaying = true }; return }
+        guard musicPlaying else { musicQuietSince = nil; return }
+        let since = musicQuietSince ?? t
+        musicQuietSince = since
+        let grace = notifiedPlaying == false ? 4.0 : 9.0
+        if t - since >= grace { musicPlaying = false; musicQuietSince = nil; return }
+        // while it's quiet, listen again every couple of seconds so it picks up again (or lets go) on time
+        guard !quietTick else { return }
+        quietTick = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self else { return }
+            self.quietTick = false
+            if self.musicAppRunning == true && !self.audioScanning { self.scanAudio() } else { self.settleMusic() }
+        }
     }
 
     /// Lets the music player know when something it can't ask directly (another app, a browser) is playing.
@@ -985,7 +1024,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         let title = info?["Name"] as? String ?? ""
         let playing = state == "Playing"
         notifiedPlaying = playing
-        if playing { pausedPlayers.remove(app) } else { pausedPlayers.insert(app) }
+        if playing { pausedPlayers.remove(app) } else { pausedPlayers.insert(app); if heard == app { heard = nil } }
         if playing && (title != musicTitle || !musicPlaying) && !title.isEmpty {
             let shown = sanitize(title)
             if !shown.isEmpty { pet.say(["♪ " + String(shown.prefix(22))], 3) }
@@ -1000,7 +1039,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             // Spotify can report the new title a moment before its cover: look again shortly
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.player.refresh(quiet: !shown) }
         }
-        musicPlaying = playing
+        settleMusic()
+        tellPlayer()
         musicTitle = title
         musicApp = app
     }
