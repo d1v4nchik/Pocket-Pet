@@ -2839,29 +2839,6 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     }
     if p.blush { c.paint(.blush, .tongue) { _, _ in true } }
     if art != ratCurl { ratNeckwear(&c, p.outfit.neck, art, ox, oy, lie: st == .lie) }
-    if p.phones, art != ratCurl {
-        // a big round cup over its whole ear, ringed dark, and the band arching from it up over its crown
-        var x0 = 99, x1 = -1, y0 = 99, y1 = -1
-        for (r, row) in art.enumerated() { for (k, ch) in row.enumerated() where ch == "E" || ch == "I" {
-            x0 = min(x0, ox + k); x1 = max(x1, ox + k); y0 = min(y0, oy + r); y1 = max(y1, oy + r)
-        } }
-        if x1 >= 0 {
-            // a round cup over the base of its ear, the tip of its ear poking up out of it, the band arching from the
-            // top of the cup forward over its crown
-            let ux = (x0 + x1) / 2, uy = y1 - 1
-            c.sprite(ux - 2, uy - 2, [".KKK.", "KPPPK", "KPPPK", "KPPPK", ".KKK."], ["K": .phones, "P": .phonesPad])
-            c.set(ux - 1, uy - 1, .white)
-            let hat = p.outfit.hat != .none || p.nightcap            // with a hat on, the band runs in under its brim
-            if hat { c.polyline([(ux + 2, uy - 2), (e.0 + 1, e.1 - 3)], 1, .phones) }
-            else {
-                let front = e.0 + 1
-                c.set(ux + 2, uy - 3, .phones)
-                c.hline(ux + 3, front, uy - 4, .phones)
-                var yy = uy - 3
-                while yy < e.1 - 1 && c.get(front, yy) == 0 { c.set(front, yy, .phones); yy += 1 }
-            }
-        }
-    }
     if p.prop == .laptop {                      // pulled in close, the keyboard under its paws
         var lap = Canvas(c.w, c.h); drawLaptop(&lap, lx: cx + 6, g: g)
         for y in 0..<c.h { for x in 0..<c.w where lap.get(x, y) != 0 && (c.get(x, y) == 0 || y >= g - 1) { c.set(x, y, Col(rawValue: lap.get(x, y))!) } }
@@ -2881,6 +2858,16 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         }
         if p.outfit.glasses == .round { if onFours { c.hline(ex - 5, ex - 3, ey, .frame) } else { c.hline(ex - 6, ex - 4, ey, .frame) } }
         else { c.hline(ex - 4, ex - 2, ey, .frame) }                                                        // the arm back to its ear
+    }
+    if p.phones, art != ratCurl {
+        // little earbuds: a dark bud tucked into the bottom of its ear, a shine on it, its stem hanging down
+        var bx = -1, by = -1
+        for (r, row) in art.enumerated() { for (k, ch) in row.enumerated() where ch == "I" && (r > by || (r == by && k > bx)) { bx = k; by = r } }
+        if bx >= 0 {
+            let x = ox + bx - 1, y = oy + by - 1
+            c.rect(x, y, 2, 2, .phones); c.set(x + 1, y + 2, .phones); c.set(x + 1, y + 3, .phones)
+            c.set(x, y, .white)
+        }
     }
     // hats sit on top of its head, between its ear and its nose
     let lowHead = [.stand, .walk, .leap, .fly, .stretch, .lie, .crouch, .squash].contains(st)
@@ -3209,7 +3196,7 @@ private func ratNeckwear(_ c: inout Canvas, _ n: Neckwear, _ art: [String], _ ox
     let bow = ["XX.XX", "XXXXX", "XX.XX"]
     // (first row, the band's left edge on each row going down, where the ends hang from)
     let path: (Int, [Int], (Int, Int))?
-    if art == ratStand || art == ratStandHat { path = (5, [11, 11, 12, 12, 12, 13, 13], (13, 12)) }
+    if art == ratStand || art == ratStandHat { path = (6, [11, 12, 12, 12, 13, 13], (13, 12)) }
     else if art == ratCrouch { path = (6, [12, 13, 13, 13, 13], (14, 10)) }
     else { path = nil }
     if let (top, xs, end) = path {
@@ -3218,9 +3205,10 @@ private func ratNeckwear(_ c: inout Canvas, _ n: Neckwear, _ art: [String], _ ox
         switch n {
         case .scarf where hang:
             // a snug knitted band right behind its head, its back edge shaded, a knot under its chin, the ends hanging
-            let band: [(Int, Int, Int)] = [(5, 12, 14), (6, 12, 15), (7, 13, 15), (8, 13, 15), (9, 13, 15), (10, 13, 15), (11, 13, 15)]
-            for (y, l, r) in band { for x in l...r where fur(x, y) { put(x, y, x == l ? .ruby : .scarf) } }
-            for (x, y, col) in [(14, 12, Col.scarf), (15, 12, .ruby), (14, 13, .scarf), (15, 13, .scarf), (14, 14, .ruby), (16, 14, .scarf)] {
+            let band: [(Int, Int, Int)] = [(6, 12, 15), (7, 13, 15), (8, 13, 15), (9, 13, 15), (10, 13, 15), (11, 13, 15)]
+            for (y, l, r) in band { for x in l...r where fur(x, y) { put(x, y, x == l ? .berryDark : .scarf) } }
+            // the knot under its chin and two short ends, shaded dark so they don't melt into its pink paws
+            for (x, y, col) in [(15, 12, Col.scarf), (16, 12, .berryDark), (15, 13, .berryDark), (17, 13, .berryDark)] {
                 put(x, y, col)
             }
         case .scarf:
