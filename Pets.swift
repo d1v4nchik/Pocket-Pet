@@ -2287,6 +2287,16 @@ private let hatArtProfile: [Hat: ([String], [Character: Col])] = [
     .topHat: ([".KKH.", ".KKH.", ".KKH.", ".RRR.", "HKKKH"], ["K": .hatBlack, "H": .hatShine, "R": .hatBand]),
 ]
 
+/// Round nerdy glasses the way the shark wears them: a small round frame of clear glass hugging the eye, the pupil
+/// big and dark behind it with a shine, so each lens reads as one big googly eye and the face still shows round it.
+/// `x0` is the glass's left column, `px` the pupil's.
+private func roundLens(_ c: inout Canvas, _ x0: Int, _ px: Int, _ ey: Int) {
+    c.hline(x0, x0 + 2, ey - 3, .frame); c.hline(x0, x0 + 2, ey + 2, .frame)
+    for y in (ey - 2)...(ey + 1) { c.set(x0 - 1, y, .frame); c.set(x0 + 3, y, .frame) }
+    c.rect(x0, ey - 2, 3, 4, .page)
+    c.rect(px, ey - 1, 2, 2, .eye); c.set(px, ey - 1, .white)
+}
+
 private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     defer { if p.thinking { drawThinking(&c, p, a) } }
     let o = p.outfit
@@ -2336,15 +2346,7 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             case .none: break
             case .shades: c.rect(ex - 1, ey, 3, 2, .lens); c.hline(ex - 3, ex - 2, ey, .frame)
             case .hearts: c.rect(ex - 1, ey, 3, 2, .lensPink); c.set(ex, ey + 2, .lensPink); c.hline(ex - 3, ex - 2, ey, .frame)
-            case .round:
-                // the shark's big round nerdy glasses: a round frame of clear glass, its eye looking huge behind it
-                // with a shine, the arm running back
-                c.hline(ex - 1, ex + 1, ey - 3, .frame); c.hline(ex - 1, ex + 1, ey + 3, .frame)
-                for y in [ey - 2, ey + 2] { c.set(ex - 2, y, .frame); c.set(ex + 2, y, .frame) }
-                for y in (ey - 1)...(ey + 1) { c.set(ex - 3, y, .frame); c.set(ex + 3, y, .frame) }
-                c.rect(ex - 1, ey - 2, 3, 5, .page); c.rect(ex - 2, ey - 1, 5, 3, .page)
-                c.rect(ex, ey - 1, 2, 3, .eye); c.set(ex, ey - 1, .white)
-                c.hline(ex - 6, ex - 4, ey - 1, .frame)
+            case .round: roundLens(&c, ex, ex + 1, ey + 1); c.hline(ex - 4, ex - 2, ey, .frame)
             }
         } else {
             switch o.glasses {
@@ -2352,11 +2354,9 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             case .shades: c.rect(ex - 1, ey, 3, 2, .lens); c.rect(ex, ey, 2, 2, .lens)
             case .hearts: c.rect(ex - 1, ey, 3, 2, .lensPink); c.set(ex, ey + 2, .lensPink)
             case .round:
-                // big round nerdy glasses: clear glass that makes its eyes look huge, with a shine
-                c.hline(ex - 1, ex + 2, ey - 2, .frame); c.hline(ex - 1, ex + 2, ey + 3, .frame)
-                for y in (ey - 1)...(ey + 2) { c.set(ex - 2, y, .frame); c.set(ex + 3, y, .frame) }
-                c.rect(ex - 1, ey - 1, 4, 4, .page)
-                c.rect(ex, ey - 1, 2, 3, .eye); c.set(ex, ey - 1, .white)
+                // the left lens's glass starts at its eye, the right one's a cell before, so they meet in the middle,
+                // and both pupils look in towards its nose
+                if (a.eyes.first?.0 ?? ex) == ex { roundLens(&c, ex, ex + 1, ey) } else { roundLens(&c, ex - 1, ex - 1, ey) }
             }
         }
     }
