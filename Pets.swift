@@ -2298,17 +2298,17 @@ private let ratStand = [
     ".BBBBBBBBBBBBBBBBBSSSS...",
     "..SSSSSSSSSSSSSSSS.......",
 ]
-/// The same, its ear laid back a little so a hat sits on its crown in front of it.
+/// Standing under a hat: its ear laid back along its neck, the hat on the top of its head (h).
 private let ratStandHat = [
-    "..............KKK........",
-    ".............KEEEK.......",
-    "............KEIIIEK......",
-    "............KEIIIEK......",
-    "........BBB.KEIIEKBBB....",
-    ".....BBBBBBBKEEKBBBBBB...",
-    "...BBBBBBBBBBKKBBBBBBBB..",
-    "..BBBBBBBBBBBBBBBBBBBBBB.",
-    ".BBBBBBBBBBBBBBBBBBBOOBBB",
+    ".........................",
+    ".........................",
+    ".........................",
+    ".........................",
+    "........BBB...KKK........",
+    ".....BBBBBBBBKEIIKBhBB...",
+    "...BBBBBBBBBKEIIIEBBBBB..",
+    "..BBBBBBBBBBBKEIEKBBBBBB.",
+    ".BBBBBBBBBBBBBKKKBBBOOBBB",
     ".BBBBBBBBBBBBBBBBBBBOOBBN",
     ".BBBBBBBBBBBBBBBBBRRBBBB.",
     ".BBBBBBBBBBBBBBBBBSSSS...",
@@ -2439,6 +2439,132 @@ private let ratEat2 = [
     ".....SSSSSSSSS......",
     "......PPP.PPP.......",
 ]
+/// Under a hat (h: the top of its head, where the hat sits) its ear lies back behind its head, out from under the brim.
+private let ratSitHat = [
+    "...................",
+    "...................",
+    "...................",
+    "..........BhBB.....",
+    "....KKK.BBBBBBB....",
+    "...KEIIKBBBBBBBB...",
+    "..KEIIIIEBBBBBBBB..",
+    "...KEIEKBBBBBBBBBB.",
+    "....KKKBBBBBBOOBBBB",
+    "......BBBBBBBOOBBBN",
+    "......BBBBBBBBRRBB.",
+    "......BBBBBBBBBSS..",
+    ".....BBBBBBBBBPP...",
+    ".....BBBBBBBBBPP...",
+    "....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB....",
+    ".....SSSSSSSSS.....",
+    "......PPP.PPP......",
+]
+private let ratEatHat = [
+    "....................",
+    "....................",
+    "....................",
+    "..........BhBB......",
+    "....KKK.BBBBBBB.....",
+    "...KEIIKBBBBBBBB....",
+    "..KEIIIIEBBBBBBBB...",
+    "...KEIEKBBBBBBBBBB..",
+    "....KKKBBBBBBOOBBBB.",
+    "......BBBBBBBOOBBBN.",
+    "......BBBBBBBBBBBB..",
+    "......BBBBBBBBBBKCC.",
+    ".....BBBBBBBBBBKPCc.",
+    ".....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    ".....SSSSSSSSS......",
+    "......PPP.PPP.......",
+]
+private let ratEat2Hat = [
+    "....................",
+    "....................",
+    "....................",
+    "..........BhBB......",
+    "....KKK.BBBBBBB.....",
+    "...KEIIKBBBBBBBB....",
+    "..KEIIIIEBBBBBBBB...",
+    "...KEIEKBBBBBBBBBB..",
+    "....KKKBBBBBBOOBBBB.",
+    "......BBBBBBBOOBBBN.",
+    "......BBBBBBBBBBBCC.",
+    "......BBBBBBBBBBKPc.",
+    ".....BBBBBBBBBBBK...",
+    ".....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    ".....SSSSSSSSS......",
+    "......PPP.PPP.......",
+]
+private let ratGroomHat = [
+    "....................",
+    "....................",
+    "....................",
+    "..........BhBB......",
+    "....KKK.BBBBBBB.....",
+    "...KEIIKBBBBBBBB....",
+    "..KEIIIIEBBBBBBBB...",
+    "...KEIEKBBBBBBBBBB..",
+    "....KKKBBBBBBKKBBPP.",
+    "......BBBBBBBBBBBPPN",
+    "......BBBBBBBBBRBBB.",
+    "......BBBBBBBBBBB...",
+    ".....BBBBBBBBBBB....",
+    ".....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    ".....SSSSSSSSS......",
+    "......PPP.PPP.......",
+]
+private let ratGroom2Hat = [
+    "....................",
+    "....................",
+    "....................",
+    "..........BhBB......",
+    "....KKK.BBBBBBB.....",
+    "...KEIIKBBBBBBBB....",
+    "..KEIIIIEBBBBBBBB...",
+    "...KEIEKBBBBBBBBBB..",
+    "....KKKBBBBBBKKBBBB.",
+    "......BBBBBBBBBBBBBN",
+    "......BBBBBBBBBRBPP.",
+    "......BBBBBBBBBBBPP.",
+    ".....BBBBBBBBBBB....",
+    ".....BBBBBBBBBBB....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    "....BBBBBBBBBBB.....",
+    ".....SSSSSSSSS......",
+    "......PPP.PPP.......",
+]
+private let ratRearHat = [
+    ".................",
+    "..........BhBB...",
+    "....KKK..BBBBBB..",
+    "...KEIIKBBBBBBBB.",
+    "..KEIIIIEBBBOOBBN",
+    "...KEIEKBBBBOOBB.",
+    "....KKKBBBBBBBB..",
+    "......BBBBBBBB...",
+    "......BBBBBBBBP..",
+    "......BBBBBBBPP..",
+    ".....BBBBBBBB....",
+    ".....BBBBBBBB....",
+    ".....BBBBBBBB....",
+    "....BBBBBBBBB....",
+    "....BBBBBBBBB....",
+    "....BBBBBBBBB....",
+    ".....SSSSSSS.....",
+    ".....PPP..PPP....",
+]
 private let ratCrouch = [
     ".......BBBBBB..........",
     ".....BBBBKKKKKB........",
@@ -2497,7 +2623,7 @@ private let ratLegs: [[String]] = [
 /// Standing still: all four little feet flat under it.
 private let ratStandLegs = ["....PS.........SP........", "....PP.........PP........", "...PPP........PPP........"]
 private let ratMap: [Character: Col] = ["B": .body, "S": .bodyShade, "E": .mark, "I": .inner, "N": .nose, "P": .feet,
-                                        "O": .eye, "R": .blush, "K": .outline, "C": .cheese, "c": .cheeseDark, "T": .accent]
+                                        "O": .eye, "R": .blush, "K": .outline, "C": .cheese, "c": .cheeseDark, "T": .accent, "h": .body]
 
 /// Top-left cell of the first `ch` in a sprite.
 private func ratFind(_ art: [String], _ ch: Character) -> (Int, Int)? {
@@ -2552,7 +2678,9 @@ private func drawTailProp(_ c: inout Canvas, x: Int, ox: Int, oy: Int, frame: In
 
 private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     let g = c.h - 2
-    let st = p.stance
+    // reading or dozing over its book, it sits up behind it (lying flat it would vanish behind the pages)
+    let st = p.prop == .book && p.stance == .lie ? .sit : p.stance
+    let hatted = (p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower) || p.nightcap
     // its long tail, from the rump: trailing along behind (drooping, lifted, swaying gently) or hanging straight down
     func tail(_ x: Int, _ y: Int, n: Int = 10, droop: Double = 0.25, amp: Double = 1, lift: Double = 0, down: Bool = false) {
         var pts: [(Int, Int)] = []
@@ -2592,9 +2720,8 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
                        neck: (ox + 7, oy + 12))
     case .stand, .walk, .leap, .fly, .stretch, .lie:
         // on all fours: scurrying in quick little steps, stretched out mid-jump, or lying flat with its legs tucked under
-        let hatted = (p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower) || p.nightcap || p.phones
         art = hatted ? ratStandHat : ratStand
-        ox = cx - 13 - (p.prop == .book ? 13 : 0)
+        ox = cx - 13
         let walking = st == .walk
         let frame = walking ? Int(floor(p.phase / (Double.pi / 2))) & 3 : 0
         let lie = st == .lie
@@ -2625,10 +2752,11 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         put(art, ox, oy)
     default:
         // sitting up on its haunches: up on tiptoe for a sniff, scrubbing its face, nibbling something held in both paws
-        if st == .upright { art = ratRear }
-        else if st == .eat || (p.prop == .popcorn && (p.arm == .toMouth || p.arm == .scoop)) { art = p.mouth == .open ? ratEat2 : ratEat }
-        else if p.arm == .lick { art = p.mouth == .tongue ? ratGroom : ratGroom2 }
-        else { art = ratSit }
+        if st == .upright { art = hatted ? ratRearHat : ratRear }
+        else if st == .eat || (p.prop == .popcorn && (p.arm == .toMouth || p.arm == .scoop)) {
+            art = p.mouth == .open ? (hatted ? ratEat2Hat : ratEat2) : (hatted ? ratEatHat : ratEat)
+        } else if p.arm == .lick { art = p.mouth == .tongue ? (hatted ? ratGroomHat : ratGroom) : (hatted ? ratGroom2Hat : ratGroom2) }
+        else { art = hatted ? ratSitHat : ratSit }
         ox = cx - 9; oy = g - art.count + 1 + p.bob
         tail(ox + 4, g, n: 8, droop: 0, amp: 0.5)
         put(art, ox, oy)
@@ -2703,7 +2831,8 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     }
     // hats sit on top of its head, between its ear and its nose
     let lowHead = [.stand, .walk, .leap, .fly, .stretch, .lie, .crouch, .squash].contains(st)
-    return Anchors(headX: e.0 + 2, headTop: e.1 - 3, headW: 8, eyes: [e], profile: true,
+    let crown = ratFind(art, "h").map { (ox + $0.0 + 1, oy + $0.1) } ?? (e.0 + 2, e.1 - 3)     // where a hat sits
+    return Anchors(headX: crown.0, headTop: crown.1, headW: 8, eyes: [e], profile: true,
                    neck: art == ratCurl ? (-1, -1) : lowHead ? (e.0 - (art == ratCrouch ? 2 : 5), e.1 - 2) : (e.0 - 1, e.1 + 3),
                    hatFit: false, upright: !lowHead)
 }
