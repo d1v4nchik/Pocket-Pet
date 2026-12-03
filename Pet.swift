@@ -2070,6 +2070,7 @@ final class Pet {
         if moving {
             p.stance = .walk
             p.phase = walkT * (running ? 16 : 9)
+            p.running = running
             if isBird { p.bob = sin(p.phase * 2) > 0.3 ? 1 : 0; p.headDX = sin(p.phase * 2) > 0 ? 1 : 0 }
         }
         if inAir {
@@ -2423,12 +2424,17 @@ final class Pet {
             // up on its hind legs, bobbing its head to the beat, a wiggle, and a spin
             p.tailUp = true
             switch bar {
-            case 0: p.stance = .upright; p.hop = nod ? 1 : 0
-            case 1: p.stance = .sit; p.slide = (b * 2).truncatingRemainder(dividingBy: 1) < 0.5 ? 1 : -1
-            case 3: p.stance = .upright; p.hop = Int((abs(sin(beatT * 2 * pi)) * 1.5).rounded()); p.lean = Int((1.4 * sway).rounded())
+            case 0: p.stance = .upright; p.hop = nod ? 2 : 0; p.lean = Int((1.6 * sway).rounded())   // bouncing on its toes
+            case 1:                                                                                    // a wiggle, head bobbing
+                p.stance = .sit; p.slide = (b * 2).truncatingRemainder(dividingBy: 1) < 0.5 ? 2 : -2; p.headDY = nod ? 1 : 0
+            case 3: p.stance = .upright; p.hop = Int((abs(sin(beatT * 2 * pi)) * 2.4).rounded()); p.lean = Int((2.2 * sway).rounded())
             default:
                 p.stance = .upright
-                if bigMove { spin() } else { p.eyes = .happy; p.blush = true; p.hop = inBar < 3 ? bounce : 0 }
+                if bigMove {
+                    // its big move: two happy hops, wiggling side to side (a spin seen side on goes paper thin)
+                    p.hop = Int((abs(sin(inBar * pi)) * 4).rounded()); p.slide = Int(inBar * 4) % 2 == 0 ? 2 : -2
+                    p.eyes = .happy; p.blush = true; p.mouth = .open
+                } else { p.eyes = .happy; p.blush = true; p.hop = inBar < 3 ? bounce : 0 }
             }
         case .turtle:
             // slow and steady: a gentle rock at half speed, and a twirl

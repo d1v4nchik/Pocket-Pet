@@ -62,6 +62,7 @@ struct Pose {
     var chomp = false        // the shark: its jaws follow `mouth` (chattering, cross, wriggling, munching), not just asleep
     var asleep = false       // settled down to sleep (the shark lies flat on its belly for it)
     var lean = 0, hop = 0, slide = 0     // dancing: sway (cells the top leans over), bounce up, step sideways
+    var running = false      // walking fast: the rat bounds instead of trotting
     var turn = -1.0          // study mode: a page turning over, 0 (lifting on the right) to 1 (landed on the left); -1 none
 }
 
@@ -2617,8 +2618,15 @@ private let ratHang = [
 private let ratLegs: [[String]] = [
     ["....PS.......SPP.........", "....PP.......PP..........", "...PPP......PP..........."],   // bunched up, back arched
     ["...PPS.........SPP.......", "..PP............PP.......", "PP................PP....."],   // pushing off with its back feet
-    ["..PPS...........SPP......", "PP..................PP...", "........................."],   // in the air, stretched out long
+    ["..PPS...........SPP......", "PPP................PPP...", "........................."],   // in the air, stretched out long, paws out
     ["...PPS.........SPP.......", "....PP...........PP......", ".....PP...........PPP...."],   // landing on its front paws
+]
+/// Trotting along at an easy pace: quick little steps, its feet always on the ground.
+private let ratTrotLegs: [[String]] = [
+    ["..PPS..........SPP.......", ".PP..............PP......", "PP.................PP...."],   // stretched out
+    ["...PPS.........SPP.......", "....PP.........PP........", "....PPP.......PP........."],   // gathering
+    ["....PS.......SPP.........", "....PP.......PP..........", "...PPP......PP..........."],   // bunched up, back arched
+    ["...PPS........SPP........", "..PP...........PP........", ".PP..............PP......"],   // pushing off
 ]
 /// Standing still: all four little feet flat under it.
 private let ratStandLegs = ["....PS.........SP........", "....PP.........PP........", "...PPP........PPP........"]
@@ -2714,7 +2722,8 @@ private func ratFrontEye(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
 private func drawTailProp(_ c: inout Canvas, x: Int, ox: Int, oy: Int, frame: Int) {
     // short and sweet: just a little stalk between its ears and small blades whirling right over its head
     let (half, curl) = [(6, 1), (4, 1), (1, 0), (4, -1)][frame & 3]
-    let by = oy
+    let by = oy - 3
+    c.set(x, oy - 1, .accent); c.set(x, oy - 2, .accent)            // a little stalk up from between its ears
     c.hline(x - half, x + half, by, .accent)
     if half > 2 { c.set(x + half * curl, by - 1, .accent); c.set(x - half * curl, by + 1, .accent) }
     for dx in -7...7 where abs(dx) > half + 1 && (dx + frame) % 3 != 0 { c.set(x + dx, by - 1, .whisker) }
@@ -2776,14 +2785,15 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         let lie = st == .lie
         // running, it bounds like a real little rat: bunched up with its back arched, pushing off with its back feet
         // (a puff of dust), all four paws off the ground stretched out long, then landing on its front paws
-        let bound = walking ? [0, 1, 2, 1][frame] : 0
+        let bounding = walking && p.running
+        let bound = bounding ? [0, 1, 2, 1][frame] : 0
         oy = g - art.count - 2 + p.bob + (lie ? 3 : 0) - bound
         tail(ox + 1, oy + 10, droop: lie ? 0.12 : 0.25, amp: walking ? 1.4 : 0.8,
-             lift: st == .leap || st == .fly ? 0.6 : walking ? [0.2, 0.4, 0.9, 0.5][frame] : 0)
+             lift: st == .leap || st == .fly ? 0.6 : bounding ? [0.2, 0.4, 0.9, 0.5][frame] : walking ? 0.15 : 0)
         put(art, ox, oy)
-        if walking && frame == 1 { c.set(ox - 1, g - 1, .whisker); c.set(ox - 3, g - 2, .whisker); c.set(ox - 2, g, .whisker) }
+        if bounding && frame == 1 { c.set(ox - 1, g - 1, .whisker); c.set(ox - 3, g - 2, .whisker); c.set(ox - 2, g, .whisker) }
         if walking {                            // its back arches up as its feet bunch together under it
-            let hump = [2, 1, 0, 1][frame]
+            let hump = bounding ? [2, 1, 0, 1][frame] : [0, 1, 1, 0][frame]   // trotting: just a little bob
             for x in (ox + 3)...(ox + 13) {
                 let up = min(hump, (min(x - ox - 3, ox + 13 - x) + 1) / 2)
                 guard up > 0, let top = (0..<c.h).first(where: { c.get(x, $0) != 0 }) else { continue }
@@ -2791,7 +2801,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             }
         }
         if lie { c.sprite(ox, oy + art.count - 1, ["...PP........PP"], ratMap) }
-        else { put(walking ? ratLegs[frame] : st == .stand ? ratStandLegs : ratLegs[2], ox, oy + art.count) }
+        else { put(bounding ? ratLegs[frame] : walking ? ratTrotLegs[frame] : st == .stand ? ratStandLegs : ratLegs[2], ox, oy + art.count) }
     case .crouch, .squash:
         // scared stiff: hunched up into a little ball, ears pressed back, paws tucked under its chin, trembling
         art = ratCrouch
@@ -2802,14 +2812,18 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         // asleep, curled up in a ball with its tail wrapped round in front
         art = ratCurl
         ox = cx - 11; oy = g - art.count + 1 + p.bob
-        c.polyline([(ox, g - 2), (ox - 2, g - 1), (ox - 1, g), (ox + 8, g), (ox + 13, g)], 1, .accent)
         put(art, ox, oy)
+        // its tail wrapped round in front of it, the tip curled up by its nose
+        c.polyline([(ox + 1, g - 2), (ox, g - 1), (ox + 2, g), (ox + 16, g), (ox + 18, g - 1)], 1, .accent)
     default:
         // sitting up on its haunches: up on tiptoe for a sniff, scrubbing its face, nibbling something held in both paws
         if st == .upright { art = hatted ? ratRearHat : ratRear }
         else if st == .eat || (p.prop == .popcorn && (p.arm == .toMouth || p.arm == .scoop)) {
             art = p.mouth == .open ? (hatted ? ratEat2Hat : ratEat2) : (hatted ? ratEatHat : ratEat)
-        } else if p.arm == .lick { art = p.mouth == .tongue ? (hatted ? ratGroomHat : ratGroom) : (hatted ? ratGroom2Hat : ratGroom2) }
+        } else if p.arm == .lick || (p.arm == .toMouth && st == .sit && p.prop == .none) {
+            // washing: both paws scrubbing up over its nose, then down at its chin, never out of sight
+            art = p.arm == .lick && p.mouth == .tongue ? (hatted ? ratGroomHat : ratGroom) : (hatted ? ratGroom2Hat : ratGroom2)
+        }
         else { art = hatted ? ratSitHat : ratSit }
         ox = cx - 9; oy = g - art.count + 1 + p.bob
         tail(ox + 4, g, n: 8, droop: 0, amp: 0.5)
@@ -2872,11 +2886,11 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             let ux = (x0 + x1) / 2, uy = (y0 + y1) / 2
             let hat = (p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower) || p.nightcap
             if !hat, let (hx, hy) = ratFind(art, "h") {
-                // an arch with a gap under it, not lying on its head: up from the cup, over, and down in front
-                let top = oy + hy - 2
-                c.hline(ux + 1, ox + hx + 1, top, .phones)
-                for yy in (top + 1)..<max(top + 2, uy - 1) { c.set(ux, yy, .phones) }
-                c.set(ox + hx + 2, top + 1, .phones)
+                // seen side on, the band goes straight up from the cup and over the top of its head (across it, away
+                // from you), so it shows as a short upright strap rising from the cup, rounding over its crown
+                let top = oy + hy - 1
+                for yy in top..<(uy - 2) { c.set(ux + 1, yy, .phones) }
+                c.set(ux + 2, top - 1, .phones); c.set(ux + 3, top - 1, .phones)
             }
             c.sprite(ux - 2, uy - 2, [".KKK.", "KPPPK", "KPPPK", "KPPPK", ".KKK."], ["K": .phones, "P": .phonesPad])
         }

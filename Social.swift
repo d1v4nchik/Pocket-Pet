@@ -484,6 +484,7 @@ extension Pet {
             if cross(0.6) { hearts(1); f.hearts(1) }
             if stageT > 1.4 {
                 stage = 20; stageT = 0
+                cat.faceEach(rat)                                     // turned to it, to wash its head
                 cat.join(.groom, rat); rat.join(.groomed, cat); world.synth.play(cat.purr)
             }
         case 20:
