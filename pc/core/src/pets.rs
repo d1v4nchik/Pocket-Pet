@@ -1387,11 +1387,11 @@ fn draw_shark(c: &mut Canvas, p: &Pose, cx: i32) -> Anchors {
     }
     if p.blush { let b = at(15, 9); c.hline(b.0, b.0 + 1, b.1, Col::Blush); }
     if p.phones {
-        // headphones fitted to its head: the pad behind its eye, the band over the top of its head
+        // headphones: the cup behind its eye, the band arching up from it over the top of its head (not along it)
         if p.outfit.hat == Hat::None || p.nightcap {
-            for (x, y) in [(13, 5), (13, 4), (12, 3), (13, 2), (14, 2), (15, 2), (16, 3)] { let q = at(x, y); c.set(q.0, q.1, Col::Phones); }
+            for (x, y) in [(13, 3), (13, 2), (14, 1), (15, 1), (16, 1), (17, 2)] { let q = at(x, y); c.set(q.0, q.1, Col::Phones); }
         }
-        let pad = at(12, 6);
+        let pad = at(13, 4);
         c.rect(pad.0, pad.1, 2, 3, Col::PhonesPad);
     }
     shark_side_outfit(c, &p.outfit, art, &at);

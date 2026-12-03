@@ -2182,14 +2182,13 @@ private func drawShark(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     }
     if p.blush { let b = at(15, 9); c.hline(b.0, b.0 + 1, b.1, .blush) }
     if p.phones {
-        // headphones seen side on: the cup on the side of its head behind its eye, the band rising from it and arching
-        // over the top of its head (not lying along it)
+        // headphones: the cup behind its eye, the band arching up from it over the top of its head (not lying along it)
         if p.outfit.hat == .none || p.nightcap {
-            for (x, y) in [(13, 5), (13, 4), (12, 3), (13, 2), (14, 2), (15, 2), (16, 3)] {
+            for (x, y) in [(13, 3), (13, 2), (14, 1), (15, 1), (16, 1), (17, 2)] {
                 let q = at(x, y); c.set(q.0, q.1, .phones)
             }
         }
-        let pad = at(12, 6)
+        let pad = at(13, 4)
         c.rect(pad.0, pad.1, 2, 3, .phonesPad)
     }
     sharkSideOutfit(&c, p.outfit, shut ? sharkArtShut : sharkArt, at)
