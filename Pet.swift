@@ -161,7 +161,7 @@ final class Pet {
     let nameTag: FloatingCard = { let c = FloatingCard(); c.clickThrough = true; return c }()
     var tagShows = ""
     var socialGoal: CGFloat?, socialSpeed: CGFloat = 36, socialRun = false
-    var game: Game?, stage = 0, stageT = 0.0, stageLen = 0.0, gameT = 0.0, lastDT = 0.0, legs = 0, rounds = 1
+    var game: Game?, stage = 0, stageT = 0.0, stageLen = 0.0, gameT = 0.0, lastDT = 0.0, legs = 0, rounds = 1, plot = 0
     var seated = false, popT = 0.0
     var nextReact = 0.0, nextBeg = 90.0, nextPeck = 0.0, peckStart = -10.0
     var nextKick = 0.0, kickUntil = 0.0, kicks = 0
@@ -247,7 +247,7 @@ final class Pet {
     var petIndex: Int { world.pets.firstIndex { $0 === self } ?? 0 }
     /// A red panda is cat-like in this app, but it twitters instead of mrrping, never purrs, and squeaks instead of shrieking.
     var mrrp: String { species == .redPanda ? "chirp" : "mrrp" }
-    var purr: String { species == .redPanda ? "chirp" : "purr" }
+    var purr: String { species == .redPanda || family == .rodent ? "chirp" : "purr" }
     var eek: String { species == .redPanda ? "EEP!" : "EEK!" }
     var isBird: Bool { species.isBird }
     /// What a bird says when startled, picked up or told off (the shark blows a bubble).
@@ -1747,7 +1747,7 @@ final class Pet {
               fullness > 20 else { return false }
         nextSocial = t + rnd(30, 75)
         let friends = world.pets.filter { $0 !== self && ($0.freeToPlay || $0.isAsleep) && !$0.inAir && $0.edge == 0 && !$0.wallMode
-                                          && abs($0.y - y) < 40 && !Set([family, $0.family]).isSuperset(of: [.cat, .rodent]) }
+                                          && abs($0.y - y) < 40 }
         guard let friend = friends.randomElement() else { return false }
         let gap = 24 * s
         let side: CGFloat = x < friend.x ? -1 : 1
@@ -1770,10 +1770,17 @@ final class Pet {
     func ratWatch() -> Bool {
         guard family == .rodent, t > nextCatCheck, fleeFrom == nil, !fleeing, edge == 0, !inAir, !wallMode, !following else { return false }
         nextCatCheck = t + 0.4
-        guard [.idle, .walk, .eating, .ball, .butterfly, .social, .listening].contains(mode) else { return false }
+        guard [.idle, .walk, .eating, .ball, .butterfly, .social, .listening].contains(mode), pal == nil else { return false }
         guard let cat = world.pets.first(where: { $0 !== self && $0.family == .cat && !$0.isAsleep && $0.edge == 0 && !$0.inAir
-                                                   && abs($0.y - y) < 40 && abs($0.x - x) < 48 * s }) else { return false }
+                                                   && abs($0.y - y) < 40 && abs($0.x - x) < 48 * s && $0.pal == nil }) else { return false }
+        // a cat that's free to play notices it too: crouches, wiggles and pounces, and the chase is on (see `mouseScene`)
+        if world.playTogether && cat.freeToPlay && !cat.inPlace && !inPlace && mode != .eating && chance(0.7) {
+            releaseFood()
+            cat.start(.mouse, with: self, plot: 3)
+            return true
+        }
         panic(from: cat)
+        cat.noticeRat(self)
         return true
     }
 
@@ -1788,6 +1795,14 @@ final class Pet {
         scaredUntil = t + rnd(0.6, 1.0)
         fleeFrom = inPlace ? nil : cat           // staying put: it just cowers
         setMode(.idle); act = .stand; actT = 0; actDur = 2
+    }
+
+    /// A busy cat still looks over when the rat squeaks at it.
+    func noticeRat(_ r: Pet) {
+        guard mode == .idle, !isAsleep else { return }
+        if abs(r.x - x) > 2 { facing = r.x > x ? 1 : -1 }
+        say([["?", "MRRP?", "!"].randomElement()!], 1.2)
+        world.synth.play(mrrp)
     }
 
     /// Runs for it, away from the cat (or past it, back the other way, when there's no room left behind it).
