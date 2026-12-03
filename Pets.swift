@@ -2655,7 +2655,7 @@ private func ratEye(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
 private func ratRoundGlass(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
     let ring: [(Int, Int)] = [(-1, -2), (0, -2), (1, -2), (2, -2), (-2, -1), (3, -1), (-2, 0), (3, 0), (-2, 1), (3, 1), (-2, 2), (3, 2),
                               (-1, 3), (0, 3), (1, 3), (2, 3)]
-    for dy in -1...2 { for dx in -1...2 where c.get(x + dx, y + dy) != Col.eye.rawValue { c.set(x + dx, y + dy, .page) } }
+    for dy in -1...2 { for dx in -1...2 where c.get(x + dx, y + dy) != Col.eye.rawValue { c.set(x + dx, y + dy, .glassEdge) } }
     if e == .open || e == .wide {
         for dy in -1...1 { c.set(x, y + dy, .eye); c.set(x + 1, y + dy, .eye) }
         c.set(x + 1, y + 2, .eye)
@@ -2670,11 +2670,12 @@ private func ratBigGlass(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
     func put(_ dx: Int, _ dy: Int, _ col: Col) { c.set(x + dx, y + dy, col) }
     let shut = !(e == .open || e == .wide)
     let saved = (-1...2).flatMap { dy in (-1...2).map { dx in (dx, dy, c.get(x + dx, y + dy)) } }
-    for dy in -1...3 { for dx in -2...2 where !((dx == -2 || dx == 2) && (dy == -1 || dy == 3)) { put(dx, dy, .page) } }
+    for dy in -1...3 { for dx in -2...2 where !((dx == -2 || dx == 2) && (dy == -1 || dy == 3)) { put(dx, dy, .glassEdge) } }
     if shut { for (dx, dy, v) in saved where v == Col.eye.rawValue { put(dx, dy, .eye) } }   // a shut eye stays shut
     else {
-        for dy in 0...2 { put(0, dy, .eye); put(1, dy, .eye) }
-        put(0, 0, .white)
+        for dy in 0...2 { for dx in -1...1 { put(dx, dy, .eye) } }
+        put(-1, 0, .white)
+        put(1, -1, .white)
     }
     for dx in -1...1 { put(dx, -2, .frame); put(dx, 4, .frame) }
     for dy in [-1, 3] { put(-2, dy, .frame); put(2, dy, .frame) }
@@ -3189,9 +3190,8 @@ private func ratNeckwear(_ c: inout Canvas, _ n: Neckwear, _ art: [String], _ ox
     let bow = ["XX.XX", "XXXXX", "XX.XX"]
     // (first row, the band's left edge on each row going down, where the ends hang from)
     let path: (Int, [Int], (Int, Int))?
-    if art == ratStand { path = (6, [13, 14, 14, 15, 15, 16], (17, 12)) }
-    else if art == ratStandHat { path = (6, [17, 17, 17, 17, 17, 17], (17, 12)) }
-    else if art == ratCrouch { path = (2, [15, 14, 14, 14, 15, 15, 15, 15], (16, 10)) }    // hunched up: tucked in tight
+    if art == ratStand || art == ratStandHat { path = (5, [11, 11, 12, 12, 12, 13, 13], (13, 12)) }
+    else if art == ratCrouch { path = (6, [12, 13, 13, 13, 13], (14, 10)) }
     else { path = nil }
     if let (top, xs, end) = path {
         let (ex, ey) = end
@@ -3199,16 +3199,16 @@ private func ratNeckwear(_ c: inout Canvas, _ n: Neckwear, _ art: [String], _ ox
         switch n {
         case .scarf:
             for (i, x0) in xs.enumerated() {
-                for x in x0...(x0 + 2) where fur(x, top + i) { put(x, top + i, i % 2 == 1 ? .scarfStripe : .scarf) }
+                for x in x0...(x0 + 2) where fur(x, top + i) { put(x, top + i, i % 2 == 1 ? .ruby : .scarf) }
             }
             if hang {
                 put(ex, ey, .scarf); put(ex + 1, ey, .scarf)
-                put(ex, ey + 1, .scarfStripe); put(ex + 1, ey + 1, .scarfStripe)
+                put(ex, ey + 1, .ruby); put(ex + 1, ey + 1, .ruby)
                 put(ex, ey + 2, .scarf)
             }
         case .bandana:
             for (i, x0) in xs.enumerated() {
-                for x in (x0 + 1)...(x0 + 2) where fur(x, top + i) { put(x, top + i, i % 3 == 1 && x == x0 + 1 ? .white : .bandana) }
+                for x in (x0 + 1)...(x0 + 2) where fur(x, top + i) { put(x, top + i, .bandana) }
             }
             if hang { put(ex, ey, .bandana); put(ex + 1, ey, .bandana); put(ex, ey + 1, .bandana) }
         case .bowtie, .bell:
@@ -3231,7 +3231,7 @@ private func ratNeckwear(_ c: inout Canvas, _ n: Neckwear, _ art: [String], _ ox
         while fur(x, r) {
             let col: Col
             switch n {
-            case .scarf: col = (x - l) % 3 == 2 ? .scarfStripe : .scarf
+            case .scarf: col = (x - l) % 3 == 2 ? .ruby : .scarf
             case .bandana: col = (x - l) % 4 == 2 && r == ny ? .white : .bandana
             case .bowtie: col = .ruby
             default: col = .collar
@@ -3243,7 +3243,7 @@ private func ratNeckwear(_ c: inout Canvas, _ n: Neckwear, _ art: [String], _ ox
     guard lx < 99, rx >= 0 else { return }
     switch n {
     case .scarf:                                                     // its ends fluttering out behind
-        put(lx - 1, ny, .scarf); put(lx - 1, ny + 1, .scarf); put(lx - 2, ny + 1, .scarfStripe)
+        put(lx - 1, ny, .scarf); put(lx - 1, ny + 1, .scarf); put(lx - 2, ny + 1, .ruby)
         put(lx - 2, ny + 2, .scarf); put(lx - 3, ny + 2, .scarf); put(lx - 3, ny + 3, .scarf)
     case .bandana:                                                   // its point down its chest
         for x in (rx - 4)...(rx - 2) { put(x, ny + 2, .bandana) }
