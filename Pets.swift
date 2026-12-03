@@ -2682,6 +2682,20 @@ private func ratBigGlass(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
     for dy in 0...2 { put(-3, dy, .frame); put(3, dy, .frame) }
 }
 
+/// On all fours (running about), a smaller round lens sized to its little head: six cells across with rounded
+/// corners, blue-tinted glass, its eye dark with a shine behind it.
+private func ratMidGlass(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
+    func put(_ dx: Int, _ dy: Int, _ col: Col) { c.set(x + dx, y + dy, col) }
+    let shut = !(e == .open || e == .wide)
+    let saved = (-1...2).flatMap { dy in (-1...2).map { dx in (dx, dy, c.get(x + dx, y + dy)) } }
+    for dy in -1...2 { for dx in -1...2 where !((dx == -1 || dx == 2) && (dy == -1 || dy == 2)) { put(dx, dy, .glassEdge) } }
+    if shut { for (dx, dy, v) in saved where v == Col.eye.rawValue { put(dx, dy, .eye) } }
+    else { for dy in 0...1 { put(0, dy, .eye); put(1, dy, .eye) }; put(0, 0, .white) }
+    for dx in 0...1 { put(dx, -2, .frame); put(dx, 3, .frame) }
+    for dy in 0...1 { put(-2, dy, .frame); put(3, dy, .frame) }
+    for (dx, dy) in [(-1, -1), (2, -1), (-1, 2), (2, 2)] { put(dx, dy, .frame) }
+}
+
 /// Its eyes facing you (hanging under the rotor, or held up).
 private func ratFrontEye(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
     guard e != .open else { return }
@@ -2832,16 +2846,19 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             x0 = min(x0, ox + k); x1 = max(x1, ox + k); y0 = min(y0, oy + r); y1 = max(y1, oy + r)
         } }
         if x1 >= 0 {
-            c.rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1, .phones)
-            c.rect(x0 + 1, y0 + 1, x1 - x0 - 1, y1 - y0 - 1, .phonesPad)
-            let bx = (x0 + x1) / 2, front = e.0 + 2
-            let hat = p.outfit.hat != .none || p.nightcap            // with a hat on, the band goes under it: just the cup
-            if hat { c.polyline([(x1, y0 + 1), (e.0 + 1, e.1 - 3)], 1, .phones) }   // the band running in under the hat's brim
-            if !hat {
-            c.set(bx, y0 - 1, .phones)
-            c.hline(bx + 1, front - 1, y0 - 2, .phones)
-            var yy = y0 - 1
-            while yy < e.1 && c.get(front, yy) == 0 { c.set(front, yy, .phones); yy += 1 }
+            // a round cup over the base of its ear, the tip of its ear poking up out of it, the band arching from the
+            // top of the cup forward over its crown
+            let ux = (x0 + x1) / 2, uy = y1 - 1
+            c.sprite(ux - 2, uy - 2, [".KKK.", "KPPPK", "KPPPK", "KPPPK", ".KKK."], ["K": .phones, "P": .phonesPad])
+            c.set(ux - 1, uy - 1, .white)
+            let hat = p.outfit.hat != .none || p.nightcap            // with a hat on, the band runs in under its brim
+            if hat { c.polyline([(ux + 2, uy - 2), (e.0 + 1, e.1 - 3)], 1, .phones) }
+            else {
+                let front = e.0 + 1
+                c.set(ux + 2, uy - 3, .phones)
+                c.hline(ux + 3, front, uy - 4, .phones)
+                var yy = uy - 3
+                while yy < e.1 - 1 && c.get(front, yy) == 0 { c.set(front, yy, .phones); yy += 1 }
             }
         }
     }
@@ -2855,13 +2872,15 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     if p.prop == .book { drawBook(&c, x: cx - 1, y: g - 5, turn: p.turn) }
     if art != ratCurl && p.outfit.glasses != .none {
         let (ex, ey) = e
+        let onFours = art == ratStand || art == ratStandHat || art == ratCrouch
         switch p.outfit.glasses {
-        case .round: ratBigGlass(&c, ex, ey, p.eyes)
+        case .round: if onFours { ratMidGlass(&c, ex, ey, p.eyes) } else { ratBigGlass(&c, ex, ey, p.eyes) }
         case .shades: c.rect(ex - 1, ey, 4, 2, .lens); c.set(ex, ey, .white)
         case .hearts: c.sprite(ex - 1, ey - 1, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .lensPink])
         case .none: break
         }
-        if p.outfit.glasses == .round { c.hline(ex - 6, ex - 4, ey, .frame) } else { c.hline(ex - 4, ex - 2, ey, .frame) }   // the arm back to its ear
+        if p.outfit.glasses == .round { if onFours { c.hline(ex - 5, ex - 3, ey, .frame) } else { c.hline(ex - 6, ex - 4, ey, .frame) } }
+        else { c.hline(ex - 4, ex - 2, ey, .frame) }                                                        // the arm back to its ear
     }
     // hats sit on top of its head, between its ear and its nose
     let lowHead = [.stand, .walk, .leap, .fly, .stretch, .lie, .crouch, .squash].contains(st)
@@ -3197,14 +3216,16 @@ private func ratNeckwear(_ c: inout Canvas, _ n: Neckwear, _ art: [String], _ ox
         let (ex, ey) = end
         let hang = !lie && art != ratCrouch                          // room under its chin for the ends to hang
         switch n {
+        case .scarf where hang:
+            // a snug knitted band right behind its head, its back edge shaded, a knot under its chin, the ends hanging
+            let band: [(Int, Int, Int)] = [(5, 12, 14), (6, 12, 15), (7, 13, 15), (8, 13, 15), (9, 13, 15), (10, 13, 15), (11, 13, 15)]
+            for (y, l, r) in band { for x in l...r where fur(x, y) { put(x, y, x == l ? .ruby : .scarf) } }
+            for (x, y, col) in [(14, 12, Col.scarf), (15, 12, .ruby), (14, 13, .scarf), (15, 13, .scarf), (14, 14, .ruby), (16, 14, .scarf)] {
+                put(x, y, col)
+            }
         case .scarf:
             for (i, x0) in xs.enumerated() {
                 for x in x0...(x0 + 2) where fur(x, top + i) { put(x, top + i, i % 2 == 1 ? .ruby : .scarf) }
-            }
-            if hang {
-                put(ex, ey, .scarf); put(ex + 1, ey, .scarf)
-                put(ex, ey + 1, .ruby); put(ex + 1, ey + 1, .ruby)
-                put(ex, ey + 2, .scarf)
             }
         case .bandana:
             for (i, x0) in xs.enumerated() {
