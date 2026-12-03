@@ -2650,6 +2650,20 @@ private func ratEye(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
     }
 }
 
+/// A big round frame with clear glass over its eye (top-left of the 2x2 eye at x, y), the eye magnified behind it
+/// with a shine, like the shark's. Shut or squinting eyes keep their look, just behind the glass.
+private func ratRoundGlass(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
+    let ring: [(Int, Int)] = [(-1, -2), (0, -2), (1, -2), (2, -2), (-2, -1), (3, -1), (-2, 0), (3, 0), (-2, 1), (3, 1), (-2, 2), (3, 2),
+                              (-1, 3), (0, 3), (1, 3), (2, 3)]
+    for dy in -1...2 { for dx in -1...2 where c.get(x + dx, y + dy) != Col.eye.rawValue { c.set(x + dx, y + dy, .page) } }
+    if e == .open || e == .wide {
+        for dy in -1...1 { c.set(x, y + dy, .eye); c.set(x + 1, y + dy, .eye) }
+        c.set(x + 1, y + 2, .eye)
+        c.set(x, y - 1, .white)
+    }
+    for (dx, dy) in ring { c.set(x + dx, y + dy, .frame) }
+}
+
 /// Its eyes facing you (hanging under the rotor, or held up).
 private func ratFrontEye(_ c: inout Canvas, _ x: Int, _ y: Int, _ e: Eyes) {
     guard e != .open else { return }
@@ -2715,6 +2729,10 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             c.hline(ox + 3, ox + 4, b + k, .feet); c.hline(ox + 9, ox + 10, b + 1 - k, .feet)
         }
         for (ex, ey) in [(2, 9), (9, 9)] { ratFrontEye(&c, ox + ex, oy + ey, p.eyes) }
+        if p.outfit.glasses == .round {                     // big round glasses, its eyes magnified behind them
+            for (ex, ey) in [(2, 9), (9, 9)] { ratRoundGlass(&c, ox + ex, oy + ey, p.eyes) }
+            c.hline(ox + 6, ox + 7, oy + 9, .frame)
+        }
         if p.blush { c.paint(.blush, .tongue) { _, _ in true } }
         return Anchors(headX: ox + 7, headTop: oy + 4, headW: 10, eyes: [(ox + 2, oy + 9), (ox + 9, oy + 9)], profile: false,
                        neck: (ox + 7, oy + 12))
@@ -2819,10 +2837,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     if art != ratCurl && p.outfit.glasses != .none {
         let (ex, ey) = e
         switch p.outfit.glasses {
-        case .round:                                            // a ring with a clear lens round the eye
-            c.hline(ex - 1, ex + 3, ey - 1, .frame); c.hline(ex - 1, ex + 3, ey + 2, .frame)
-            c.rect(ex - 1, ey, 1, 2, .frame); c.rect(ex + 3, ey, 1, 2, .frame)
-            c.rect(ex + 2, ey, 1, 2, .white)
+        case .round: ratRoundGlass(&c, ex, ey, p.eyes)
         case .shades: c.rect(ex - 1, ey, 4, 2, .lens); c.set(ex, ey, .white)
         case .hearts: c.sprite(ex - 1, ey - 1, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .lensPink])
         case .none: break
@@ -3109,7 +3124,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     }
     if let b = lastBook { lineBook(&c, b, inFront: !p.onBook) }
     if sp == .turtle && !a.profile { p.phones = false }          // sitting up, it wears its own big headphones
-    if sp == .rat && a.profile && p.outfit.glasses != .none { p.outfit.glasses = .none }       // drawn round its eye already
+    if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
     if sp == .rat && a.profile && p.outfit.neck != .none {
         drawRatNeck(&c, p.outfit.neck, a.neck, upright: a.upright)
         p.outfit.neck = .none
