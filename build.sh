@@ -45,6 +45,18 @@ if [[ -f "$GOOGLE_CLIENT" ]]; then
     GOOGLE_SECRET="$(plutil -extract installed.client_secret raw -o - "$GOOGLE_CLIENT" 2>/dev/null || true)"
     [[ -n "$GOOGLE_ID" ]] || echo "warning: $GOOGLE_CLIENT isn't a Desktop app client, building without Google sign-in"
 fi
+# The newest macOS SDK the compiler can actually use. A Command Line Tools update can bring an SDK whose SwiftUI needs
+# a macro plugin the tools don't ship (@State then fails to build), so step back to the newest SDK that works.
+SDK_DIR="$(dirname "$(xcrun --show-sdk-path)")"
+PROBE="$(mktemp -d)"; printf 'import SwiftUI\nstruct V: View { @State var a = 0; var body: some View { Text("") } }\n' > "$PROBE/p.swift"
+SDK=""
+for s in $(ls -d "$SDK_DIR"/MacOSX[0-9]*.sdk 2>/dev/null | sort -V -r) "$(xcrun --show-sdk-path)"; do
+    if swiftc -typecheck -target arm64-apple-macos13 -sdk "$s" "$PROBE/p.swift" >/dev/null 2>&1; then SDK="$s"; break; fi
+done
+rm -rf "$PROBE"
+[[ -n "$SDK" ]] || { echo "No macOS SDK here can build SwiftUI; install Xcode or reinstall the Command Line Tools"; exit 1; }
+export SDKROOT="$SDK"
+
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
@@ -55,7 +67,10 @@ if [[ "${1:-}" == "--universal" ]]; then
     lipo -create -output "$APP/Contents/MacOS/PocketPet" "$TMP/arm64" "$TMP/x86_64"
     rm -rf "$TMP"
 else
-    swiftc -O -swift-version 5 -o "$APP/Contents/MacOS/PocketPet" "${SOURCES[@]}"
+    # The target pins the lowest macOS the app asks for (LSMinimumSystemVersion below). Left out, swiftc stamps the
+    # toolchain's own default, which can be newer than the macOS that's running: macOS then refuses to open the app
+    # (crossed-out icon, error -10825), so it can't be started from Finder, Spotlight or Open at login.
+    swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos13" -o "$APP/Contents/MacOS/PocketPet" "${SOURCES[@]}"
 fi
 
 # The app icon is drawn by the app itself, from the same pixel art as the pets.
