@@ -15,7 +15,7 @@ final class Synth {
     static let categories: [(key: String, name: String)] = [("voice", "Voice"), ("purr", "Purring"), ("chime", "Reminders and bell"),
                                                             ("eating", "Eating"), ("toys", "Toys and bumps")]
     private static let category: [String: String] = [
-        "honk": "voice", "squawk": "voice", "quack": "voice", "meow": "voice", "mrrp": "voice", "woof": "voice", "dook": "voice",
+        "honk": "voice", "squawk": "voice", "quack": "voice", "meow": "voice", "mrrp": "voice", "woof": "voice", "dook": "voice", "baa": "voice",
         "chirp": "voice", "hiss": "voice", "yawn": "voice", "purr": "purr", "chime": "chime", "chomp": "eating",
         "pop": "toys", "boing": "toys", "kick": "toys", "poof": "toys", "whoosh": "toys"]
 
@@ -52,6 +52,14 @@ final class Synth {
             lpw += (Double.random(in: -1...1) - lpw) * 0.3
             let x = (ph < 0.45 ? 1.0 : -1.0) * 0.55 + lpw * 0.6
             return x * min(1, t / 0.008) * (1 - p) * (1 - p) * 0.3
+        }
+        ph = 0
+        bufs["baa"] = make(0.5) { t, p in
+            // a lamb's bleat: a nasal, wobbly "meeh" that slides down a little at the end
+            ph += (390 - 70 * p + 16 * sin(tau * 9 * t)) / 44100
+            ph -= floor(ph)
+            let x = 0.45 * sin(tau * ph) + 0.25 * (2 * ph - 1) + 0.12 * sin(2 * tau * ph)
+            return x * (0.65 + 0.35 * sin(tau * 9 * t)) * min(1, t / 0.03) * pow(1 - p, 1.5) * 0.25
         }
         ph = 0
         bufs["dook"] = make(0.3) { t, p in

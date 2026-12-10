@@ -77,6 +77,7 @@ struct Anchors {
     var hatDX = 0              // hats sit further forward (the goose's head-down poses)
     var hatFit = true          // slide the hat to sit centred on the head under it (the rat's would slide back onto its ear)
     var upright = true         // false: the head pokes forward off the body, so a collar is an upright band round its neck
+    var backFace: Col? = nil   // spun round so its back is to you, what its eyes and mouth turn into (the fur by default)
 }
 
 // MARK: - Species
@@ -96,7 +97,7 @@ struct QuadSpec {
 }
 
 enum Species: String, CaseIterable, Identifiable, Codable {
-    case goose, parrot, ginger, siamese, tuxedo, calico, dalmatian, fox, turtle, redPanda, bat, shark, rat
+    case goose, parrot, ginger, siamese, tuxedo, calico, dalmatian, fox, turtle, redPanda, bat, shark, rat, sheep
     /// The pets you can pick (the red panda is shelved for now).
     static var lineup: [Species] { allCases.filter { $0 != .redPanda } }
     var id: String { rawValue }
@@ -116,7 +117,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
     var family: Family {
         switch self {
         case .goose, .parrot, .shark: return .bird          // the shark swims where birds fly
-        case .dalmatian, .fox: return .dog
+        case .dalmatian, .fox, .sheep: return .dog          // the sheep hops about with its tongue out, like a puppy
         case .bat: return .bat
         case .turtle: return .turtle
         case .rat: return .rodent
@@ -140,6 +141,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .bat: return "Bat"
         case .shark: return "Shark"
         case .rat: return "Rat"
+        case .sheep: return "Sheep"
         }
     }
 
@@ -161,12 +163,14 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .bat: return "Luna"
         case .shark: return "Bubbles"
         case .rat: return "Pip"
+        case .sheep: return "Puff"
         }
     }
 
     var vocal: (word: String, sound: String) {
         if self == .parrot { return (["HELLO!", "SQUAWK!", "HI THERE", "PRETTY BIRD"].randomElement()!, "squawk") }
         if self == .fox { return ("YIP", "woof") }
+        if self == .sheep { return (["BAA!", "MEEH", "BAA BAA"].randomElement()!, "baa") }
         if self == .shark { return (["CHOMP!", "BLUB", "NOM NOM"].randomElement()!, "pop") }
         if self == .redPanda { return ("EEP", "chirp") }          // a red panda's twitter
         switch family {
@@ -184,6 +188,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         if self == .parrot { return [.berry, .cookie] }
         if self == .shark { return [.fish, .sausage] }
         if self == .fox { return [.berry, .sausage, .bone] }
+        if self == .sheep { return [.bread, .cookie, .berry] }      // grass would do, but treats are better
         if self == .redPanda { return [.bamboo, .berry, .cookie] }   // bamboo is nearly all a red panda eats
         switch family {
         case .bird: return [.bread, .cookie, .berry]
@@ -242,6 +247,11 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .rat:          // a white rat: snowy fur, pink ears, nose, paws and tail, dark shiny eyes
             return [.body: 0xfbf8f4, .bodyShade: 0xe6ddd8, .mark: 0xf7d9dc, .inner: 0xf3a3b0, .nose: 0xf07f95, .feet: 0xf4aab6,
                     .accent: 0xf2b3bc, .eye: 0x2e2230, .blush: 0xffc4cb, .tongue: 0xff98aa, .whisker: 0xb4a8b2, .outline: 0x3a2f3c]
+        case .sheep:        // a Valais Blacknose: creamy white wool with a warm shadow underneath, a black face, tan horns
+            return [.body: 0xfffbf2, .bodyShade: 0xf1e2c8, .bodyLight: 0xffffff, .belly: 0xfffbf2, .bellyShade: 0xe2c89e,
+                    .mark2: 0x4a3c40, .markShade: 0x3a2f33, .eye: 0x17111a, .eyeHi: 0xffffff, .inner: 0xb8a8b0,
+                    .blush: 0xec8ea6, .mouth: 0x8a3b52, .tongue: 0xff8fa6, .accent: 0xe8d2a8, .feet: 0xc4a274,
+                    .outline: 0x3a2e32]
         case .calico:
             return [.body: 0xffffff, .bodyShade: 0xdfe0e8, .mark: 0xf4a24a, .mark2: 0x3b3645, .belly: 0xffffff]
         case .dalmatian:
@@ -2932,6 +2942,212 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
                    hatFit: false, upright: !lowHead)
 }
 
+// MARK: - Sheep
+
+// Puff, a Valais Blacknose lamb, drawn like a plush toy: a round cloud of creamy wool (plain inside, a soft shadow along
+// the bottom), a big round black face with large shiny eyes set low and wide, pink cheeks, ears out to the sides, curly
+// bangs over its forehead and little curled horns. W wool, c its shadow and the bangs' curl tips, K the black face,
+// H/n horns, B cheeks, O the line where its head's wool meets its body's. Eyes and tongue are drawn on top per pose.
+
+/// Sat facing you (also held up, under the umbrella, holding things): one round puff. Face at (5, 6). 23 wide.
+private let sheepSit = [
+    "..........WWWW.........",
+    "......WWWWWWWWWWW......",
+    "....WWWWWWWWWWWWWWW....",
+    "....WWWWWWWWWWWWWWW....",
+    "..WHHWWWWWWWWWWWWWHH...",
+    ".WWnWWWWWWWWWWWWWWWnWW.",
+    ".WWWWKWWWKWWWKWWWKWWWW.",
+    ".WWWWKKcKKKcKKKcKKWWWWW",
+    ".WKKKKKKKKKKKKKKKKKKKW.",
+    "WKKKWKKKKKKKKKKKKKWKKK.",
+    "WWWWWKKKKKKKKKKKKKWWWWW",
+    "WWWWWKKKKKKKKKKKKKWWWWW",
+    "WWWWWKBBKKKKKKKBBKWWWWW",
+    ".WWWWWKKKKKKKKKKKWWWWWW",
+    ".WWWWWWKKKKKKKKKWWWWWW.",
+    "cWWWWWWWWKKKKKWWWWWWWW.",
+    ".WWWWWWWWWWWWWWWWWWWWW.",
+    ".ccWWWWWWWWWWWWWWWWWWc.",
+    "...cWWWWWWWWWWWWWWWcc..",
+    "....WWWWWWWWWWWWWWW....",
+    "....ccWWWWWWWWWWWcc....",
+    "......cccWWWWcccc......",
+    ".........cccc..........",
+]
+
+/// Standing side on, facing right, its head turned to you: the fleece and the head's own puff. Face at (14, 5).
+private let sheepStand = [
+    "..................WWWWW........",
+    "...............WWWWWWWWWWW.....",
+    "..............WWWWWWWWWWWWWW...",
+    "............HHWWWWWWWWWWWWWHH..",
+    "............nWWWWWWWWWWWWWWWn..",
+    "............WWKWWWKWWWKWWWKWW..",
+    ".......WWWW.WWKKcKKKcKKKcKKWW..",
+    "......WWWWWKKKKKKKKKKKKKKKKKKK.",
+    "...WWWWWWWKKKWKKKKKKKKKKKKKWKKK",
+    "..WWWWWWWWWOWWKKKKKKKKKKKKKWW..",
+    ".WWWWWWWWWWWOWKKKKKKKKKKKKKW...",
+    "..WWWWWWWWWWOWKBBKKKKKKKBBKW...",
+    "WWWWWWWWWWWWOWWKKKKKKKKKKKW....",
+    "WWWWWWWWWWWWWOOWKKKKKKKKKW.....",
+    "WWWWWWWWWWWWWWWOOOKKKKK........",
+    "..WWWWWWWWWWWWWWWWOOO..........",
+    ".cWWWWWWWWWWWWWWWWWWWc.........",
+    "..cWWWWWWWWWWWWWWWWWc..........",
+    "...cccWWWWWWWWWWWccc...........",
+    "......cWWWWcWWWWc..............",
+    ".......cccc.cccc...............",
+]
+
+/// Lying down, legs tucked away, its head resting at the front. Face at (15, 5).
+private let sheepLie = [
+    "...................WWWWW........",
+    "................WWWWWWWWWWW.....",
+    "...............WWWWWWWWWWWWWW...",
+    "......WWWWWWWHHWWWWWWWWWWWWWHH..",
+    ".....WWWWWWWWnWWWWWWWWWWWWWWWn..",
+    "..WWWWWWWWWWOWWKWWWKWWWKWWWKWW..",
+    ".WWWWWWWWWWWOWWKKcKKKcKKKcKKWW..",
+    ".WWWWWWWWWWWKKKKKKKKKKKKKKKKKKK.",
+    ".WWWWWWWWWWKKKWKKKKKKKKKKKKKWKKK",
+    "WWWWWWWWWWWWOWWKKKKKKKKKKKKKWc..",
+    "WWWWWWWWWWWWWOWKKKKKKKKKKKKKW...",
+    "WWWWWWWWWWWWWOWKBBKKKKKKKBBKc...",
+    ".WWWWWWWWWWWWOWWKKKKKKKKKKKc....",
+    ".WWWWWWWWWWWWWOOWKKKKKKKKKc.....",
+    ".cWWWWWWWWWWWWWWOOOKKKKK........",
+    "..cccWWWWWWWWWWWWWcOO...........",
+    ".....cWWWWWWWWWWWc..............",
+    "......ccccccccccc...............",
+]
+
+private let sheepMap: [Character: Col] = ["W": .body, "c": .bodyShade, "K": .mark2, "k": .markShade, "H": .accent, "n": .feet,
+                                          "B": .blush, "O": .outline]
+
+/// Eyes, tongue and headphones on the face whose top-left is (fx, fy).
+private func sheepFace(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top: Int) {
+    for (i, x) in [fx + 2, fx + 9].enumerated() {
+        let y = fy + 3, inner = i == 0 ? x + 1 : x
+        switch p.eyes {
+        case .open: c.rect(x, y, 2, 3, .eye); c.set(x, y, .eyeHi)
+        case .wide: c.rect(x, y - 1, 2, 4, .eye); c.set(x, y - 1, .eyeHi)
+        case .up: c.rect(x, y - 1, 2, 3, .eye); c.set(x + 1, y - 1, .eyeHi)
+        case .half: c.rect(x, y + 1, 2, 2, .eye); c.hline(x, x + 1, y + 1, .inner)
+        case .closed: c.hline(x, x + 1, y + 2, .inner)
+        case .happy: c.set(x - 1, y + 2, .inner); c.hline(x, x + 1, y + 1, .inner); c.set(x + 2, y + 2, .inner)
+        case .angry: c.rect(x, y, 2, 3, .eye); c.set(inner, y, .mark2); c.set(x + 1 - (inner - x), y, .eyeHi)
+        case .sad: c.rect(x, y, 2, 3, .eye); c.set(x + 1 - (inner - x), y, .mark2); c.set(inner, y, .eyeHi)
+        case .dizzy: for (dx, dy) in [(-1, 0), (1, 0), (0, 1), (-1, 2), (1, 2)] { c.set(x + dx + 1, y + dy, .inner) }
+        }
+    }
+    if p.blush { c.set(fx, fy + 6, .blush); c.set(fx + 12, fy + 6, .blush) }      // rosier still
+    // the mouth stays shut (nothing shows); a little "bleh" of tongue now and then; a small open mouth to bleat
+    switch p.mouth {
+    case .closed: break
+    case .tongue: c.set(fx + 6, fy + 9, .tongue); c.set(fx + 6, fy + 10, .tongue)
+    case .open: c.hline(fx + 5, fx + 7, fy + 8, .mouth); c.set(fx + 6, fy + 9, .mouth)
+    }
+    if p.phones {
+        // its own headphones: the band arched over its wool, a pad on each ear
+        if p.outfit.hat == .none || p.nightcap {
+            for y in (top + 1)...(fy + 1) { c.set(fx - 3, y, .phones); c.set(fx + 15, y, .phones) }
+            c.set(fx - 2, top, .phones); c.set(fx + 14, top, .phones)
+            c.hline(fx - 1, fx + 13, top - 1, .phones)
+        }
+        c.rect(fx - 4, fy + 1, 2, 3, .phonesPad); c.rect(fx + 15, fy + 1, 2, 3, .phonesPad)
+    }
+}
+
+private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
+    let g = c.h - 2
+    let st = p.stance
+    let restingProp = p.prop == .laptop || p.prop == .popcorn || p.prop == .book
+    var fx = 0, fy = 0, top = 0
+
+    if [.sit, .held, .umbrella, .front, .upright].contains(st) && !restingProp {
+        // facing you: sat for its picture, held up, gliding down under the umbrella, up against the glass, holding
+        // the calendar or a glass of water
+        let ox = cx - 11
+        let lifted = st == .held || st == .umbrella
+        let oy = g - 23 + p.bob - (lifted ? 3 : 0)
+        if lifted {                                                // its little legs dangle
+            let k = sin(p.phase) > 0 ? 1 : 0
+            c.rect(ox + 6, oy + 20, 2, 5 + k, .mark2); c.rect(ox + 15, oy + 20, 2, 6 - k, .mark2)
+        } else {
+            c.rect(ox + 5, g - 1, 3, 2, .mark2); c.rect(ox + 14, g - 1, 3, 2, .mark2)
+        }
+        if st == .umbrella { drawUmbrella(&c, ux: cx + 12, top: oy - 9, handleTo: (cx + 12, oy + 14)) }
+        c.sprite(ox, oy, sheepSit, sheepMap)
+        fx = ox + 5; fy = oy + 6; top = oy
+        sheepFace(&c, p, fx, fy, top: top)
+        // a front leg: up against the glass, holding the umbrella, the calendar or a glass of water, or waving
+        var hoof: (Int, Int)?
+        if st == .front { hoof = (ox + 19, oy + 9) }
+        if st == .umbrella { hoof = (cx + 11, oy + 13) }
+        if p.prop == .calendar { drawCalendar(&c, x: ox + 15, y: oy + 13); hoof = (ox + 15, oy + 17) }
+        if p.prop == .glass {
+            let up = p.arm == .toMouth
+            drawGlass(&c, x: up ? fx + 8 : ox + 16, y: up ? fy + 6 : oy + 13)
+            hoof = up ? (fx + 8, fy + 11) : (ox + 16, oy + 18)
+        }
+        if p.arm == .raised && hoof == nil { hoof = (ox + 20, oy + 9) }       // a wave
+        if let h = hoof {
+            c.thick(ox + 16, oy + 19, h.0, h.1 + 1, 2, .mark2)
+            c.hline(h.0, h.0 + 1, h.1, .markShade)
+        }
+    } else if st == .lie || st == .curl || restingProp {
+        // lying down (asleep, reading, typing, watching): its head resting at the front
+        let ox = cx - 15, oy = g - 18 + (p.bob > 0 ? 1 : 0)
+        c.sprite(ox, oy, sheepLie, sheepMap)
+        fx = ox + 15; fy = oy + 5; top = oy
+        sheepFace(&c, p, fx, fy, top: top)
+        if p.prop == .book { drawBook(&c, x: fx - 2, y: g - 5, turn: p.turn) }        // open in front of its chin
+        if p.prop == .laptop {
+            drawLaptop(&c, lx: ox + 31, g: g)
+            let tip = (ox + 34 - (p.arm == .tap ? 1 : 0), g - (p.arm == .tap ? 2 : 3))
+            c.thick(ox + 27, g - 2, tip.0, tip.1, 2, .mark2)
+        }
+        if p.prop == .popcorn {
+            drawPopcorn(&c, bx: ox + 32, g: g)
+            if p.arm == .scoop { c.thick(ox + 27, g - 2, ox + 33, g - 9, 2, .mark2) }
+            if p.arm == .toMouth { c.thick(ox + 27, g - 2, fx + 9, fy + 9, 2, .mark2) }
+        }
+    } else {
+        // standing, walking (hopping: every step a little bounce, landing squashed), crouched, leaping, eating
+        var up = 0, squash = 0, tuck = false, low = 0
+        switch st {
+        case .walk:
+            let s = abs(sin(p.phase * 0.55))
+            up = Int((4 * s).rounded()); tuck = up >= 2; squash = s < 0.2 ? 1 : 0
+        case .leap, .fly: up = 5; tuck = true
+        case .crouch: low = 2
+        case .squash: low = 2; squash = 1
+        case .eat: low = 1
+        default: break
+        }
+        let ox = cx - 14 + (st == .crouch ? p.wiggle : 0)
+        let oy = g - 23 - up + low + squash + p.bob
+        let legTop = oy + 17, len = g - legTop + 1 - (tuck ? 1 : 0) - up
+        for x in [cx - 10, cx + 1] { c.rect(x + 2, legTop, 1, len, .markShade) }          // the far legs
+        for (i, x) in [cx - 10, cx + 1].enumerated() {
+            let dx = tuck ? (i == 0 ? -1 : 1) : 0              // in the air: back legs kick back, front legs reach forward
+            c.rect(x + dx, legTop, 2, len, .mark2)
+        }
+        if squash > 0 {
+            c.sprite(ox, oy, Array(sheepStand.prefix(12)), sheepMap)
+            c.sprite(ox, oy + 12, Array(sheepStand.suffix(from: 13)), sheepMap)
+        } else {
+            c.sprite(ox, oy, sheepStand, sheepMap)
+        }
+        fx = ox + 14; fy = oy + 5; top = oy
+        sheepFace(&c, p, fx, fy, top: top)
+    }
+    return Anchors(headX: fx + 6, headTop: top, headW: 17, eyes: [(fx + 2, fy + 3), (fx + 9, fy + 3)],
+                   profile: false, neck: (fx + 6, fy + 10), backFace: .mark2)
+}
+
 // MARK: - Outfits & extras
 
 private let hatArt: [Hat: ([String], [Character: Col])] = [
@@ -3199,6 +3415,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         if p.stance == .fly || p.stance == .leap { p.outfit = Outfit(); p.nightcap = false }   // drawn from above already
     case .bat: a = drawBat(&c, p, cx: cx)
     case .rat: a = drawRat(&c, p, cx: cx); if a.profile { p.phones = false }       // side on, it wears its own over its ear
+    case .sheep: a = drawSheep(&c, p, cx: cx); p.phones = false          // it wears its own, on its ears
     case .turtle: a = drawTurtle(&c, p, cx: cx)
     default: a = drawQuad(&c, sp, p, cx: cx)
     }
@@ -3375,7 +3592,7 @@ func turnFrame(_ c: inout Canvas, _ a: Anchors, cx: Int, angle: Double, hop: Int
             for x in 0..<f.w {
                 var v = f.px[y * f.w + x]
                 guard v != 0 else { continue }
-                if hide.contains(v) { v = Col.body.rawValue }
+                if hide.contains(v) { v = (a.backFace ?? .body).rawValue }
                 // from behind, the white face and chest are fur too (a white tail tip and paws stay)
                 if back && (!a.profile || edgeOn) && v == Col.belly.rawValue && inFace(x, y) { v = Col.body.rawValue }
                 // the side turned away from you is in shadow

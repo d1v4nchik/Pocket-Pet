@@ -9,11 +9,13 @@ import Cocoa
 enum Social {
     case greet, approach, boop, sniff, wag, groom, groomed, crouch, pounce, swat, hopBack, bow, chase, flee, tagged, pant,
          honk, proud, startled, scurry, wary, hiss, backOff, blink, snub, confused, mimic, listen, speak,
-         peek       // the rat up on its hind legs, looking back at the cat it just got away from
+         peek,      // the rat up on its hind legs, looking back at the cat it just got away from
+         ride,      // the rat sitting up on the sheep's head, in its curly bangs
+         carry      // the sheep holding very still (and very pleased) with the rat on its head
 }
 
 /// The little scene the pet that walked over runs for both of them.
-enum Game { case boop, sniff, groom, fight, chase, wary, hiss, snub, honk, mimic, mouse }
+enum Game { case boop, sniff, groom, fight, chase, wary, hiss, snub, honk, mimic, mouse, ride }
 
 extension Pet {
     /// Ready to join in: awake, on the floor, not busy, not holding still.
@@ -23,10 +25,10 @@ extension Pet {
     }
 
     /// From its middle to the tip of its nose, so two pets can meet nose to nose.
-    var noseReach: CGFloat { CGFloat(isBird ? (species == .goose ? 14 : 9) : 12) * s }
+    var noseReach: CGFloat { CGFloat(isBird ? (species == .goose ? 14 : 9) : species == .sheep ? 17 : 12) * s }
 
     /// Half its body (without nose and tail): closer than two of these, two pets look stacked on top of each other.
-    var bodyHalf: CGFloat { CGFloat(isBird ? (species == .goose ? 8 : 6) : 9) * s }
+    var bodyHalf: CGFloat { CGFloat(isBird ? (species == .goose ? 8 : 6) : species == .sheep ? 14 : 9) * s }   // the sheep's a big puff
 
     /// Another pet standing right on top of this one (napping together and playing together are meant to be close).
     func crowding() -> Pet? {
@@ -90,6 +92,9 @@ extension Pet {
             g = playful && chance(0.5) ? .chase : playful && chance(0.35) ? .fight : chance(0.5) ? .sniff : .boop
         } else if (a == .cat && b == .dog) || (a == .dog && b == .cat) {
             g = a == .dog && playful && chance(0.3) ? .snub : chance(0.4) ? .hiss : .wary
+        } else if Set([species, f.species]) == [.sheep, .rat] {
+            // the rat and the sheep: mostly the rat scrambles up and sits on the sheep's head
+            g = chance(0.65) ? .ride : chance(0.5) ? .sniff : .boop
         } else if Set([a, b]) == [.cat, .rodent] {
             // cat and rat: the cat stalks and pounces, the rat sneaks up and boops the cat, or they're friends
             let wild = playful && !inPlace && !f.inPlace
@@ -131,6 +136,7 @@ extension Pet {
         case .honk: extra = 8
         case .mimic: extra = 6
         case .mouse: extra = plot == 0 ? 26 : -1
+        case .ride: extra = -1
         }
         let careful = g == .wary || g == .hiss
         if g == .mouse {
@@ -226,6 +232,8 @@ extension Pet {
                 if go(g, speed: speed, dt, run: socialRun) { socialGoal = nil; moving = false }
             } else if social == .snub {
                 if abs(f.x - x) > 1 { facing = f.x > x ? -1 : 1 }          // turns its back
+            } else if social == .ride || social == .carry {
+                // the rat's facing is set by the ride scene; the sheep looks where it likes
             } else if social != .wag && social != .pounce && social != .hopBack && abs(f.x - x) > 2 {
                 facing = f.x > x ? 1 : -1
             }
@@ -255,13 +263,14 @@ extension Pet {
         case .honk: honkScene(f)
         case .mimic: mimicScene(f)
         case .mouse: mouseScene(f)
+        case .ride: rideScene(f)
         }
     }
 
     func enter(_ g: Game, _ f: Pet, _ st: Int) {
         stage = st; stageT = 0
         switch (g, st) {
-        case (.boop, 1), (.sniff, 1), (.wary, 2), (.hiss, 13):
+        case (.boop, 1), (.sniff, 1), (.wary, 2), (.hiss, 13), (.ride, 1):
             booping(f)
         case (.groom, 1): join(.groom, f); f.join(.groomed, self); world.synth.play(f.purr)
         case (.groom, 2): f.join(.groom, self); join(.groomed, f); world.synth.play(purr)
@@ -565,6 +574,74 @@ extension Pet {
         }
     }
 
+    /// The rat and the sheep: a boop, then the rat scrambles up and sits on the sheep's head among its curly bangs.
+    /// The sheep holds very still and looks very pleased (sometimes it takes the rat for a slow little stroll), the
+    /// rat sits up for a look around from up there, then hops down in front of it.
+    func rideScene(_ f: Pet) {
+        let sheep = species == .sheep ? self : f, rat = sheep === self ? f : self
+        switch stage {
+        case 1:                                                       // the boop
+            if stageT > 1.1 {
+                stage = 2; stageT = 0
+                sheep.join(.carry, rat); rat.join(.ride, sheep)
+                rat.riding = sheep; rat.rideHop = 0; rat.rideStart = rat.x
+                rat.facing = sheep.x > rat.x ? 1 : -1
+                rat.panel.orderFrontRegardless()                     // drawn in front of the sheep
+                world.synth.play("chirp"); rat.say(["HUP!"], 0.8)
+            }
+        case 2:                                                       // scrambling up
+            rat.rideHop = min(1, stageT / 0.5)
+            if stageT >= 0.5 {
+                stage = 3; stageT = 0; stageLen = rnd(8, 12)
+                rat.facing = sheep.facing
+                sheep.hearts(1); rat.hearts(1)
+                world.synth.play("baa"); sheep.say(["BAA~"], 1.2)
+            }
+        case 3:                                                       // up there
+            if sheep.socialGoal == nil { rat.facing = sheep.facing }
+            if cross(2.0) || cross(6.5) { sheep.hearts(1); rat.hearts(1) }
+            if cross(3.2) && !sheep.inPlace && chance(0.6) {          // a slow stroll, carrying it like a little hat
+                let dir: CGFloat = Bool.random() ? 1 : -1
+                var goal = sheep.floorClamp(sheep.x + dir * CGFloat(rnd(35, 70)) * s)
+                if abs(goal - sheep.x) < 15 * s { goal = sheep.floorClamp(sheep.x - dir * CGFloat(rnd(35, 70)) * s) }
+                sheep.socialGoal = goal; sheep.socialSpeed = 14
+                rat.facing = goal > sheep.x ? 1 : -1
+            }
+            if cross(4.6) { rat.say([["WHEE!", "TALL!", "HI UP HERE!"].randomElement()!], 1.2); world.synth.play("chirp") }
+            if stageT > stageLen && sheep.socialGoal == nil {
+                stage = 4; stageT = 0
+                let side: CGFloat = CGFloat(sheep.facing)
+                var land = rat.floorClamp(sheep.x + side * (sheep.bodyHalf + rat.bodyHalf + 6 * s))
+                if abs(land - sheep.x) < sheep.bodyHalf { land = rat.floorClamp(sheep.x - side * (sheep.bodyHalf + rat.bodyHalf + 6 * s)) }
+                rat.rideStart = land
+                rat.facing = land > sheep.x ? 1 : -1
+                world.synth.play("chirp")
+            }
+        case 4:                                                       // hops down in front
+            rat.rideHop = max(0, 1 - stageT / 0.45)
+            if stageT >= 0.45 {
+                rat.riding = nil; rat.rideHop = 0; rat.hopY = 0; rat.hopV = 0; rat.x = rat.rideStart
+                rat.facing = sheep.x > rat.x ? 1 : -1
+                rat.hearts(1); sheep.hearts(1)
+                happiness = min(100, happiness + 7); f.happiness = min(100, f.happiness + 7)
+                if self === sheep { endSocial(.sit, .groom) } else { endSocial(.groom, .sit) }
+            }
+        default: endSocial()
+        }
+    }
+
+    /// Riding on another pet's head: follows it about (the hop up and down is an arc between the floor and its head).
+    func ride(on h: Pet) {
+        let lift: CGFloat = h.outfit.hat != .none ? 5 : 0           // sits on top of its hat
+        let topX = h.x + CGFloat(h.head.x - cx) * h.s
+        let topY = (CGFloat(chh - 1 - h.head.y) - 2 + lift) * h.s   // nestled into the bangs a little
+        let k = CGFloat(rideHop)
+        x = rideStart + (topX - rideStart) * k
+        y = h.y
+        hopY = topY * k + sin(.pi * k) * 10 * s
+        hopV = 0; leapV = 0; edge = 0
+    }
+
     func startMouseChase(_ cat: Pet, _ rat: Pet) {
         stage = 3; stageT = 0; stageLen = rnd(1.8, 2.8)
         rat.join(.flee, cat); rat.runOff(from: cat, 300)              // (it's small: quick little legs)
@@ -616,7 +693,7 @@ extension Pet {
                 other.join(.startled, goose); other.spawnBang()
                 if !other.inPlace && other.family != .turtle { other.hopV = 250 * s / 4 }      // a turtle just pulls in
                 world.synth.play(other.species.vocal.sound)
-                other.say([other.family == .cat ? other.eek : other.family == .dog ? "YIP!" : "SQUAWK!"], 1)
+                other.say([other.family == .cat ? other.eek : other.species == .sheep ? "BAA!" : other.family == .dog ? "YIP!" : "SQUAWK!"], 1)
             }
             if cross(0.55) { world.synth.play("honk") }
             if stageT > 0.8 {
@@ -814,6 +891,13 @@ extension Pet {
         case .peek:
             p.stance = family == .rodent ? .upright : .sit; p.tailUp = true
             p.eyes = Int(k / 1.1) % 3 == 2 ? .closed : .wide
+        case .ride:
+            let up = rideHop >= 1
+            p.stance = !up ? .leap : (k > 4.6 && k < 6.2) ? .upright : .sit   // sits up tall for a look round
+            p.eyes = up ? .happy : .wide; p.blush = up; p.tailUp = true; p.tail = t * 2
+            if up && k > 4.6 && k < 5.4 { p.mouth = .open }
+        case .carry:
+            p.stance = .sit; p.eyes = .happy; p.blush = true; p.mouth = .closed; p.bob = 0
         }
     }
 }
