@@ -270,6 +270,7 @@ extension Pet {
     func enter(_ g: Game, _ f: Pet, _ st: Int) {
         stage = st; stageT = 0
         switch (g, st) {
+        case (.ride, 1) where plot == 1: break                   // no time for a boop: it's hiding from a cat
         case (.boop, 1), (.sniff, 1), (.wary, 2), (.hiss, 13), (.ride, 1):
             booping(f)
         case (.groom, 1): join(.groom, f); f.join(.groomed, self); world.synth.play(f.purr)
@@ -580,34 +581,41 @@ extension Pet {
     func rideScene(_ f: Pet) {
         let sheep = species == .sheep ? self : f, rat = sheep === self ? f : self
         switch stage {
-        case 1:                                                       // the boop
-            if stageT > 1.1 {
+        case 1:                                                       // the boop (or straight up, when it's hiding)
+            if stageT > (plot == 1 ? 0.1 : 1.1) {
                 stage = 2; stageT = 0
                 sheep.join(.carry, rat); rat.join(.ride, sheep)
                 rat.riding = sheep; rat.rideHop = 0; rat.rideStart = rat.x
                 rat.facing = sheep.x > rat.x ? 1 : -1
                 rat.panel.orderFrontRegardless()                     // drawn in front of the sheep
-                world.synth.play("chirp"); rat.say(["HUP!"], 0.8)
+                world.synth.play("chirp"); rat.say([plot == 1 ? "HIDE ME!" : "HUP!"], 0.8)
             }
         case 2:                                                       // scrambling up
             rat.rideHop = min(1, stageT / 0.5)
             if stageT >= 0.5 {
-                stage = 3; stageT = 0; stageLen = rnd(8, 12)
+                stage = 3; stageT = 0; stageLen = plot == 1 ? rnd(12, 16) : rnd(8, 12)
                 rat.facing = sheep.facing
-                sheep.hearts(1); rat.hearts(1)
-                world.synth.play("baa"); sheep.say(["BAA~"], 1.2)
+                if plot == 1 {                                        // safe up there; the sheep doesn't mind a bit
+                    world.synth.play("baa"); sheep.say(["BAA?"], 1.2)
+                } else {
+                    sheep.hearts(1); rat.hearts(1)
+                    world.synth.play("baa"); sheep.say(["BAA~"], 1.2)
+                }
             }
         case 3:                                                       // up there
             if sheep.socialGoal == nil { rat.facing = sheep.facing }
             if cross(2.0) || cross(6.5) { sheep.hearts(1); rat.hearts(1) }
-            if cross(3.2) && !sheep.inPlace && chance(0.6) {          // a slow stroll, carrying it like a little hat
+            if cross(3.2) && plot == 0 && !sheep.inPlace && chance(0.6) {          // a slow stroll, carrying it like a little hat
                 let dir: CGFloat = Bool.random() ? 1 : -1
                 var goal = sheep.floorClamp(sheep.x + dir * CGFloat(rnd(35, 70)) * s)
                 if abs(goal - sheep.x) < 15 * s { goal = sheep.floorClamp(sheep.x - dir * CGFloat(rnd(35, 70)) * s) }
                 sheep.socialGoal = goal; sheep.socialSpeed = 14
                 rat.facing = goal > sheep.x ? 1 : -1
             }
-            if cross(4.6) { rat.say([["WHEE!", "TALL!", "HI UP HERE!"].randomElement()!], 1.2); world.synth.play("chirp") }
+            if cross(4.6) {
+                rat.say([plot == 1 ? ["SAFE!", "PHEW!", "CAN'T GET ME!"].randomElement()! : ["WHEE!", "TALL!", "HI UP HERE!"].randomElement()!], 1.2)
+                world.synth.play("chirp")
+            }
             if stageT > stageLen && sheep.socialGoal == nil {
                 stage = 4; stageT = 0
                 let side: CGFloat = CGFloat(sheep.facing)
