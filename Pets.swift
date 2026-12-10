@@ -101,8 +101,8 @@ struct QuadSpec {
 
 enum Species: String, CaseIterable, Identifiable, Codable {
     case goose, parrot, ginger, siamese, tuxedo, calico, dalmatian, fox, turtle, redPanda, bat, shark, rat, sheep
-    /// The pets you can pick (the red panda is shelved for now).
-    static var lineup: [Species] { allCases.filter { $0 != .redPanda } }
+    /// The pets you can pick.
+    static var lineup: [Species] { allCases }
     var id: String { rawValue }
 
     init(from decoder: Decoder) throws {

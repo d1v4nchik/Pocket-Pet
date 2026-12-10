@@ -123,6 +123,43 @@ func renderSheet(_ path: String, only: String? = nil) {
         add("REAR SCARED", .rat) { $0.stance = .upright; $0.eyes = .wide }
         add("FLEE", .rat) { $0.stance = .walk; $0.phase = 1.2; $0.eyes = .wide; $0.earsFlat = true }
     }
+    if only == "pandalook" {           // Maple in every outfit, pose by pose, plus its picker face, the glass and dancing
+        let outfits: [Outfit] = [Outfit(), Outfit(hat: .topHat, glasses: .none, neck: .bowtie), Outfit(hat: .crown, glasses: .hearts, neck: .bell),
+                                 Outfit(hat: .party, glasses: .round, neck: .scarf), Outfit(hat: .witch, glasses: .shades, neck: .bandana),
+                                 Outfit(hat: .bow, glasses: .none, neck: .none), Outfit(hat: .flower, glasses: .round, neck: .none),
+                                 Outfit(hat: .cowboy, glasses: .none, neck: .scarf), Outfit(hat: .santa, glasses: .none, neck: .bell)]
+        for o in outfits {
+            add("STAND", .redPanda) { $0.outfit = o }
+            add("WALK", .redPanda) { $0.outfit = o; $0.stance = .walk; $0.phase = 1.2 }
+            add("SIT", .redPanda) { $0.outfit = o; $0.stance = .sit; $0.tailUp = false }
+            add("UPRIGHT", .redPanda) { $0.outfit = o; $0.stance = .upright }
+            add("LIE", .redPanda) { $0.outfit = o; $0.stance = .lie; $0.tailUp = false }
+            add("READ", .redPanda) { $0.outfit = o; $0.prop = .book; $0.stance = .lie; $0.headDY = 1; $0.tailUp = false }
+        }
+        for o in [Outfit(), Outfit(hat: .topHat, glasses: .round, neck: .bowtie)] {
+            add("TYPE", .redPanda) { $0.outfit = o; $0.stance = .sit; $0.prop = .laptop; $0.arm = .tap; $0.headDY = 1; $0.tailUp = false }
+            add("MUSIC", .redPanda) { $0.outfit = o; $0.stance = .sit; $0.phones = true; $0.eyes = .happy; $0.tailUp = false }
+            add("MUSIC WALK", .redPanda) { $0.outfit = o; $0.stance = .walk; $0.phase = 1.2; $0.phones = true }
+            add("SCARED", .redPanda) { $0.outfit = o; $0.stance = .crouch; $0.eyes = .wide; $0.earsFlat = true; $0.wiggle = 1 }
+            add("ARMS UP", .redPanda) { $0.outfit = o; $0.stance = .upright; $0.arm = .raised; $0.eyes = .wide; $0.mouth = .open }
+            add("SLEEP", .redPanda) { $0.outfit = o; $0.stance = .curl; $0.eyes = .closed; $0.nightcap = true }
+        }
+        for g in [Glasses.round, .shades, .hearts] {
+            add("FACE " + g.rawValue.uppercased(), .redPanda) { $0.outfit = Outfit(glasses: g); $0.stance = .sit; $0.tailUp = false }
+        }
+        add("PAW ON GLASS", .redPanda) { $0.stance = .front; $0.eyes = .happy; $0.mouth = .open; $0.blush = true }
+        add("GLASS BLINK", .redPanda) { $0.stance = .front; $0.glassT = 2.5; $0.glassIn = 1 }
+        // the pet picker's face, cropped the way the picker crops it
+        for o in [Outfit(), Outfit(hat: .crown), Outfit(glasses: .round)] {
+            var p = Pose(); p.outfit = o; p.stance = .sit; p.tailUp = false
+            var c = Canvas(canvasW, canvasH)
+            let a = drawPet(&c, .redPanda, p, cx: canvasW / 2)
+            c.outline()
+            let up = o.hat != .none ? 8 : 4
+            cells.append(("PICKER", a.profile ? c.cropped(a.headX - 4, a.headTop - up, a.headX + 8, a.headTop + 7)
+                                              : c.cropped(a.headX - 7, a.headTop - up, a.headX + 7, a.headTop + 9), makePalette(Species.redPanda.colors)))
+        }
+    }
     if only == "caps" {                // every pet asleep in its nightcap
         for sp in Species.lineup {
             add(sanitize(sp.title), sp) { $0.nightcap = true; $0.stance = .curl; $0.eyes = .closed; $0.tailUp = false }
@@ -165,7 +202,7 @@ func renderSheet(_ path: String, only: String? = nil) {
             add("HAPPY", sp) { $0.eyes = .happy; $0.mouth = sp.family == .dog ? .tongue : .open; $0.blush = true; if !sp.isBird { $0.stance = .sit } }
         }
     }
-    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" && only != "ratlook" && only != "sheepkit" && only != "puffpop" {
+    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" && only != "ratlook" && only != "sheepkit" && only != "puffpop" && only != "pandalook" {
         add(sanitize(sp.title), sp) { _ in }
         add("WALK", sp) { $0.stance = .walk; $0.phase = 1.2 }
         add("SIT", sp) { $0.stance = .sit; $0.tailUp = false }
