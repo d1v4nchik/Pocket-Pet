@@ -102,6 +102,64 @@ if args.contains("--social-test") {
     }
     exit(0)
 }
+if args.contains("--mode-test") {
+    // pressing nap, study or gravity while a pet is still coming down, or while it's napping: does it end up doing what
+    // you asked once it's down, without starting its fall over? (your settings are put back after)
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        let d = UserDefaults.standard
+        let keys = ["multiPets", "companions", "pet", "gravity", "restingPets", "studying", "napLength"]
+        let saved = keys.map { ($0, d.object(forKey: $0)) }
+        defer { for (k, v) in saved { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } } }
+        let w = World()
+        w.hidden = true
+        w.load()
+        w.setMultiPets(false)
+        w.idleSecs = 5; w.stillness = 0; w.napLength = 0
+        if w.studying { w.toggleStudy() }
+        func run(_ secs: Double, _ each: () -> Void = {}) {
+            for _ in 0..<Int(secs * 10) { w.t += 0.1; w.updateStats(0.1); for q in w.pets { q.update(0.1) }; each() }
+        }
+        func drop(_ p: Pet) {            // let go high up, as if you'd dragged it there
+            p.forcedNap = false; p.afterLand = nil; p.setMode(.idle)
+            let a = p.area()
+            p.y = a.maxY - 200; p.vx = 0; p.vy = 0; p.startFalling()
+        }
+        for sp in [Species.sheep, .ginger, .parrot, .bat] {
+            w.setGravity(true)
+            w.changeSpecies(to: sp)
+            let p = w.pet!
+            run(8)
+            // 1. nap pressed mid-fall: keeps falling the same way, and sleeps once down
+            drop(p); run(0.4)
+            let fallMode = p.mode
+            var restarts = 0, lastVy = p.vy
+            w.toggleNap(for: p)
+            let iconSays = p.napping
+            run(15) { if p.mode == .glide && p.vy == 0 && lastVy < -50 && !p.onLedge { restarts += 1 }; lastVy = p.vy }
+            print("\(sp): nap while \(fallMode): button shows asleep \(iconSays), fall restarted \(restarts)x, now \(p.mode) forced \(p.forcedNap)")
+            // 2. gravity off and back on while napping: still asleep when it's settled
+            w.setGravity(false); run(10)
+            let offMode = p.mode
+            w.setGravity(true); run(15)
+            print("   napping, gravity off -> \(offMode), back on -> \(p.mode) (asleep \(p.isAsleep), edge \(p.edge))")
+            w.toggleNap(for: p); run(4)
+            // 3. nap then wake again before it's down: no surprise nap after landing
+            drop(p); run(0.3); w.toggleNap(for: p); run(0.2); w.toggleNap(for: p); run(15)
+            print("   nap then wake mid-fall: \(p.mode), forced \(p.forcedNap)")
+            // 4. study switched on mid-fall
+            drop(p); run(0.3); w.toggleStudy(); run(15)
+            print("   study on mid-fall: \(p.mode)")
+            w.toggleStudy(); run(3)
+            // 5. gravity turned off mid-fall with a nap waiting
+            drop(p); run(0.3); w.toggleNap(for: p); w.setGravity(false); run(15)
+            print("   nap, then gravity off mid-fall: \(p.mode) (asleep \(p.isAsleep))")
+            w.toggleNap(for: p); run(4)
+        }
+        w.setGravity(true)
+    }
+    exit(0)
+}
 if args.contains("--bat-test") {
     // the bat: free flight with gravity off, flying down for a snack with gravity on; and feeding a pet that isn't
     // the main one (your settings are put back after)

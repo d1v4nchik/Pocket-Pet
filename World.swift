@@ -1529,8 +1529,15 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     /// The nap button: all of them doze off (or wake up) together, or just this one.
     func toggleNap(for p: Pet) {
         guard together else { p.toggleNap(); return }
-        let wake = p.isAsleep
-        for q in pets where q.isAsleep == wake { q.toggleNap() }
+        let wake = p.napping
+        for q in pets {
+            if q.napping == wake { q.toggleNap() }
+            else if !wake && q.isAsleep && !q.forcedNap {
+                // already dozing off by itself: now it's a nap from the button too, so typing doesn't wake it
+                q.forcedNap = true
+                q.napUntil = napLength > 0 ? t + napLength : .infinity
+            }
+        }
     }
 
     func cycleStillness() {

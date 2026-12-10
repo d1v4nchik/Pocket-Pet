@@ -279,6 +279,12 @@ final class Pet {
     /// Bats always live up there, hanging.
     var ceilingMode: Bool { !isBird && (world.fullscreenUp || family == .bat) }
     var isAsleep: Bool { mode == .sleeping || mode == .yawning || mode == .catnap }
+    /// On its way down (falling, drifting to an edge, flying down, or held) with a nap from the menu waiting for when it lands.
+    var napPending: Bool { forcedNap && (afterLand == .yawning || afterLand == .sleeping) && (falling || inAir || mode == .held) }
+    /// The nap button's view of it: asleep, or about to be as soon as it's down.
+    var napping: Bool { isAsleep || napPending }
+    /// Coming down with gravity on (the umbrella, the sheep's goat hops) or drifting to an edge with it off.
+    var falling: Bool { mode == .glide || mode == .drift }
     var sleepThreshold: Double { world.sleepAfter <= 0 ? .infinity : world.sleepAfter * (energy < 25 ? 0.5 : 1) }      // 0 = never naps by itself
 
     /// How often this pet needs to be redrawn right now (lower = less CPU).
@@ -550,11 +556,12 @@ final class Pet {
         if ceilingMode {
             guard edge != 2 || mode == .drift else { return }
             if family == .bat {
-                if inAir { flyGoal = .land; afterLand = nil; return }       // mid-flight: it flies home by itself
+                if inAir { flyGoal = .land; return }       // mid-flight: it flies home by itself (still napping after, if it was going to)
                 if mode != .drift { swoop(home: true) }
                 return
             }
             // Startled by the fullscreen app: a jump, and a dash for the top edge.
+            let asleep = keepSleeping()
             releaseFood()
             spawnBang()
             say([family == .cat ? eek : "WHOA!"], 1.4)
@@ -562,27 +569,31 @@ final class Pet {
             hopY = 0; hopV = 0; umbrella = false
             vx = 0; vy = 1500 * s / 4
             setMode(.drift)
+            afterLand = asleep
             return
         }
         if world.gravity {
             if isBird {
-                if inAir && !flyMode { flyGoal = .land; afterLand = nil }
+                if inAir && !flyMode { flyGoal = .land }       // down it comes, still going to nap or study after if it was
                 if !inAir && flyMode && (mode == .idle || mode == .walk) { takeOff() }
             } else if edge != 0 || mode == .drift {
-                // back from the top edge (fullscreen ended, or gravity turned on): a quick drop, no slow umbrella float
+                // back from the top edge (fullscreen ended, or gravity turned on): a quick drop, no slow umbrella float;
+                // asleep from the nap button, it drops still asleep and carries on sleeping on the floor
+                let asleep = keepSleeping()
                 let a = area()
                 x = clamp(x, a.minX + margin, a.maxX - margin)
                 y = clamp(y, a.minY, a.maxY - CGFloat(chh) * s * 0.8)
                 edge = 0
                 startFalling()
                 quickDrop = true
+                if let m = asleep { afterLand = m }
             }
         } else {
             if isBird {
-                if !inAir { takeOff() }
+                if !inAir && !isAsleep && mode != .study { takeOff() }     // a sleeping or reading bird stays where it is for now
             } else {
                 p = perimeterP(nearX: x, y: y)
-                if mode == .glide { umbrella = false; setMode(.drift) }
+                if mode == .glide { let m = afterLand; umbrella = false; setMode(.drift); afterLand = m }
             }
         }
     }
@@ -611,6 +622,13 @@ final class Pet {
         flyTarget = nil
         afterLand = nil
         setMode(.fly)
+    }
+
+    /// What a pet napping from the menu goes back to once a fall it didn't ask for is over (nil: it isn't).
+    func keepSleeping() -> Mode? {
+        guard forcedNap else { return nil }
+        if napPending { return afterLand }
+        return isAsleep ? (mode == .yawning ? .yawning : .sleeping) : nil
     }
 
     func startFalling() {
@@ -687,6 +705,12 @@ final class Pet {
             flyGoal = .land
             afterLand = m
             if mode != .fly { setMode(.fly) }
+            return true
+        }
+        // still coming down (or in your hand): it does it once it's down, instead of switching mid-air, which made it
+        // start falling all over again and forget what it was asked
+        if (falling || mode == .held) && (groundModes.contains(m) || m == .eating) {
+            afterLand = m
             return true
         }
         setMode(m)
@@ -914,6 +938,7 @@ final class Pet {
     }
 
     func greetOrIdle() {
+        if let m = afterLand, !inAir { afterLand = nil; setMode(m); return }      // dizzy after a throw, then what it was asked
         setMode(.idle)
         act = isBird ? .stand : .sit; actT = 0; actDur = 2.5
         guard !greeted else { return }
@@ -1310,6 +1335,9 @@ final class Pet {
             if shake >= 6 {
                 setMode(.dizzy)
                 stars(5)
+            } else if let m = afterLand {                  // down: on with what it was asked to do on the way
+                afterLand = nil
+                setMode(m)
             } else {
                 setMode(.landing)
                 world.synth.play(family == .cat ? mrrp : "pop")
@@ -1347,7 +1375,9 @@ final class Pet {
             p = perimeterP(nearX: x, y: y)
             vx = 0; vy = 0
             placeOnPerimeter()
-            if shake >= 6 { shake = 0; setMode(.dizzy); stars(5) } else { setMode(.landing) }
+            if shake >= 6 { shake = 0; setMode(.dizzy); stars(5) }
+            else if let m = afterLand { afterLand = nil; setMode(m) }
+            else { setMode(.landing) }
         }
     }
 
@@ -1699,6 +1729,7 @@ final class Pet {
         world.lastPlay = t
         if following { followUntil = 0; say(["OKAY!"], 1.2); return }
         followUntil = world.followFor > 0 ? t + world.followFor : .infinity
+        if napPending { afterLand = nil }
         forcedNap = false
         if isAsleep { setMode(.waking) }
         else if !inAir && (mode == .idle || mode == .listening || mode == .agenda) { setMode(.walk) }
@@ -1732,6 +1763,7 @@ final class Pet {
     }
 
     func toggleNap() {
+        if napPending { forcedNap = false; afterLand = nil; return }      // changed your mind before it got down
         if isAsleep {
             forcedNap = false
             setMode(.waking)
@@ -1983,7 +2015,7 @@ final class Pet {
         if !dragging && hypot(m.x - d.x, m.y - d.y) > 9 {     // a slightly wobbly click is still a click
             dragging = true
             hopY = 0; hopV = 0; leapV = 0; shake = 0; lastDir = 0
-            forcedNap = false
+            forcedNap = false; afterLand = nil
             releaseFood()
             edge = 0
             inAir = false
@@ -2048,8 +2080,7 @@ final class Pet {
         apexY = y
         if isBird {
             inAir = true
-            flyGoal = (world.gravity && !world.fullscreenUp) ? .land : .wander
-            afterLand = nil
+            flyGoal = (world.gravity && !world.fullscreenUp) || afterLand != nil ? .land : .wander     // asked to nap or read while in your hand: it lands to
             setMode(.fly)
         } else if !wallMode {
             umbrella = false
