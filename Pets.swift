@@ -57,6 +57,7 @@ struct Pose {
     var tuck = 0.0           // the turtle: how far it has pulled into its shell (0 out, 1 in)
     var onBook = false       // study mode: dozing with its head on the book (otherwise the book is in front of it)
     var frontSit = false     // the fox: sitting facing you (its picture pose)
+    var flop = false         // the goose: flopped out flat on its belly, chin on the ground (its picture pose)
     var twirl = 0.0          // dancing: how far round it has spun on the spot (radians, 0 facing the usual way)
     var pitch = 0.0          // the shark swimming: how far its nose points up (+) or down (-) the screen, radians
     var chomp = false        // the shark: its jaws follow `mouth` (chattering, cross, wriggling, munching), not just asleep
@@ -393,8 +394,57 @@ private func birdWing(_ c: inout Canvas, _ arm: Arm, cx: Int, r0: Int) {
     }
 }
 
+/// Flopped out flat on its belly after sonik's drawing: chin on the ground looking at you, cheeks pink, its back
+/// rising to its tail, the legs stretched out behind with the feet turned up. Its little heart floats up now and then
+/// (`PKind.softHeart`, spawned while it lies there).
+/// Drawn facing right like the rest of the goose (facing left it's the picture exactly). The outline is part of the
+/// picture (drawn in the line colour that gets no second outline), so its one-cell staircase steps stay as drawn.
+/// K lines, W white, S cream shading, B beak, F feet, D the far foot, E eyes, P cheeks.
+private let gooseFlop = [
+    "........KK..........................",
+    ".......KWWK.........................",
+    "......KKWWWKKK......................",
+    "......KSWWWWWWKKK...................",
+    "......KSWWWWWWWWWKK.................",
+    ".....KSWWWWWWWWWWWWK................",
+    ".....KSWWWWWWWWWWWWWK...............",
+    "....KSWWWWWWWWWWWWWWWK..............",
+    "....KSWWWWWWWWWWWWWWWWKKKKKKK.......",
+    "....KSWWWWWWWWWWWWWWWKWWWWWWWKK.....",
+    "....KSWWWWWWWWWWWWWWWWWWWWWWWWWK....",
+    "..KKKSSWWWWWWWWWWWWWWWWWWWWWWWWWK...",
+    ".KFFFKSWWWKKKKWWWWWWWWWWWWWWWWWWK...",
+    "KFFFFKSSKKWWWWWWWWWWWWWWWWWWWWWWWK..",
+    "KKKKKDKKSWWWWWWWWWWKWWWWWWEWWWWEWK..",
+    ".....KKSSSWWWWWWWKSSKWWWWWEWWWWEWK..",
+    ".......KKSSSSSSSKKKKKWWWWPPWBBBPPK..",
+    ".........KKKKKKK....KKWWWWSBBBBBK...",
+    ".....................KKSSSSBBBBBBK..",
+    ".......................KKKKKKKKKK...",
+]
+
+private func drawGooseFlop(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
+    let ox = cx - 21, oy = c.h - gooseFlop.count
+    c.sprite(ox, oy, gooseFlop, ["K": .whisker, "W": .body, "S": .bellyShade, "B": .beak, "F": .feet, "D": .beakDark,
+                                 "E": .eye, "P": .blush])
+    let ey = oy + 14
+    for ex in [ox + 26, ox + 31] {
+        switch p.eyes {
+        case .closed, .half:                                   // a blink: little flat lines, low on the face
+            c.set(ex, ey, .body); c.set(ex, ey + 1, .eye); c.set(ex + (ex == ox + 26 ? -1 : 1), ey + 1, .eye)
+        case .happy:
+            c.set(ex, ey, .body); c.set(ex, ey + 1, .body)
+            c.set(ex - 1, ey + 1, .eye); c.set(ex, ey, .eye); c.set(ex + 1, ey + 1, .eye)
+        default: break
+        }
+    }
+    return Anchors(headX: ox + 28, headTop: oy + 9, headW: 11, eyes: [(ox + 26, ey), (ox + 31, ey)], profile: false,
+                   neck: (ox + 28, oy + 17))
+}
+
 /// Long-necked goose, side view facing right.
 private func drawGoose(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
+    if p.flop && p.stance == .lie { return drawGooseFlop(&c, p, cx: cx) }
     let g = c.h - 2
     let st = p.stance
     let sitting = st == .sit || st == .lie || st == .curl
@@ -3551,7 +3601,9 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     if p.stance == .front { p.outfit = Outfit(); p.nightcap = false; p.phones = false }   // the close-up: just the face
     let a: Anchors
     switch sp {
-    case .goose: a = drawGoose(&c, p, cx: cx)
+    case .goose:
+        a = drawGoose(&c, p, cx: cx)
+        if p.flop && p.stance == .lie { p.outfit.neck = .none }       // chin on the ground: no neck to put it on
     case .parrot: a = drawParrot(&c, p, cx: cx); p.phones = false          // it wears its own, fitted round its head
     case .shark:
         a = drawShark(&c, p, cx: cx); p.phones = false
@@ -3806,7 +3858,7 @@ func danceFrame(_ c: inout Canvas, _ a: Anchors, cx: Int, _ p: Pose) {
 
 // MARK: - Particles
 
-enum PKind { case heart, z, star, bang, question, kernel, crumb, drop, puff, note, bubble }
+enum PKind { case heart, z, star, bang, question, kernel, crumb, drop, puff, note, bubble, softHeart }
 
 struct Particle {
     var kind: PKind
@@ -3823,6 +3875,7 @@ func drawParticle(_ c: inout Canvas, _ p: Particle) {
     let ix = Int(p.x.rounded()), iy = Int(p.y.rounded())
     switch p.kind {
     case .heart: c.sprite(ix - 2, iy - 2, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .heart])
+    case .softHeart: c.sprite(ix, iy, [".X", "XX"], ["X": .heartSoft])      // the flopped goose's, as sonik drew it: no outline
     case .z: c.sprite(ix - 2, iy - 2, p.size > 0 ? ["XXXXX", "...X.", "..X..", ".X...", "XXXXX"] : ["XXXX", "..X.", ".X..", "XXXX"], ["X": .zzz])
     case .star: c.sprite(ix - 1, iy - 1, SPR_STAR, ["X": .star])
     case .bang: c.sprite(ix, iy - 2, ["X", "X", "X", ".", "X"], ["X": .heart])
