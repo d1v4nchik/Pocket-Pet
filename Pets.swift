@@ -3461,9 +3461,14 @@ private func foxGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         if p.stance == .curl { break }                       // curled up asleep it's taken them off: they'd box in its face
         // happy ^ eyes are three wide (the outer leg one further out): the windows widen so the whole ^ shows
         let happy = p.eyes == .happy
-        for (x0, w) in happy ? [(L - 1, 3), (R, 3)] : [(L, 2), (R, 2)] {
+        for (i, (x0, w)) in (happy ? [(L - 1, 3), (R, 3)] : [(L, 2), (R, 2)]).enumerated() {
             c.hline(x0, x0 + w - 1, top - 1, .frame); c.hline(x0, x0 + w - 1, top + h, .frame)
-            for y in top..<(top + h) { c.set(x0 - 1, y, .frame); c.set(x0 + w, y, .frame) }
+            for y in top..<(top + h) {
+                // wide, the outer side would land on the head's edge and push the outline out a cell: the head's own
+                // outline closes the frame there instead
+                if !happy || i == 1 { c.set(x0 - 1, y, .frame) }
+                if !happy || i == 0 { c.set(x0 + w, y, .frame) }
+            }
         }
         c.hline(L + (happy ? 2 : 3), R - 2, top, .frame)                      // the bridge
     }
