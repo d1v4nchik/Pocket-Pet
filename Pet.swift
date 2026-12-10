@@ -1610,6 +1610,12 @@ final class Pet {
         if let h = riding {
             if mode == .social, pal === h, h.pal === self, h.mode == .social, h.edge == 0, !h.inAir { ride(on: h); return }
             riding = nil; rideHop = 0; hopV = 0                  // the ride's over (picked up, food...): it drops down
+            if mode != .held {                                   // beside the sheep, not into it
+                let side: CGFloat = x >= h.x ? 1 : -1
+                x = floorClamp(h.x + side * (h.bodyHalf + bodyHalf + 6 * s))
+                if abs(x - h.x) < h.bodyHalf { x = floorClamp(h.x - side * (h.bodyHalf + bodyHalf + 6 * s)) }
+            }
+            if mode == .social, pal === h { endSocial() }        // and the scene ends with it
         }
         if hopV != 0 || hopY > 0 {
             hopV -= 1500 * fdt * s / 4

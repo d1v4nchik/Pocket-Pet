@@ -901,12 +901,20 @@ extension Pet {
             p.stance = family == .rodent ? .upright : .sit; p.tailUp = true
             p.eyes = Int(k / 1.1) % 3 == 2 ? .closed : .wide
         case .ride:
-            let up = rideHop >= 1
-            p.stance = !up ? .leap : (k > 4.6 && k < 6.2) ? .upright : .sit   // sits up tall for a look round
-            p.eyes = up ? .happy : .wide; p.blush = up; p.tailUp = true; p.tail = t * 2
-            if up && k > 4.6 && k < 5.4 { p.mouth = .open }
+            // up on the sheep's head: it settles in and flops down flat in the soft wool, chin on its paws, eyes shut
+            // happily, now and then sitting up tall for a look round. Hiding from the cat it keeps watch instead.
+            let up = rideHop >= 1, hiding = plot == 1
+            let cyc = k.truncatingRemainder(dividingBy: 10)
+            p.tailUp = false; p.tail = t * 1.2; p.blush = up
+            if !up { p.stance = .leap; p.eyes = .wide; p.tailUp = true }
+            else if k > 4.6 && k < 6.2 { p.stance = .upright; p.eyes = .open; if k < 5.4 { p.mouth = .open } }
+            else if hiding { p.stance = .sit; p.eyes = Int(k / 1.4) % 3 == 2 ? .wide : .open }
+            else if k < 1.2 || (cyc > 8.2 && k > 10) { p.stance = .sit; p.eyes = .happy }      // settling, then a stretch
+            else { p.stance = .lie; p.eyes = Int(k / 3.1) % 4 == 3 ? .open : .happy; p.bob = 0 }
         case .carry:
-            p.stance = .sit; p.eyes = .happy; p.blush = true; p.mouth = .closed; p.bob = 0
+            // the sheep holds very still and every so often rolls its eyes up to peek at its passenger
+            p.stance = .sit; p.blush = true; p.mouth = .closed; p.bob = 0
+            p.eyes = Int(k / 2.2) % 3 == 1 ? .up : .happy
         }
     }
 }
