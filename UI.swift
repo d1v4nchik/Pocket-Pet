@@ -285,13 +285,17 @@ struct RootView: View {
     func actions(_ world: World, _ pet: Pet) -> some View {
         // Petting, the calendar and gravity live on the pet itself (click, double-click) and in Settings.
         // These buttons close the menu so you see the pet act on them right away.
-        // a red panda gets bamboo instead of fish (it's nearly all they eat), the rat cheese
-        let first: (ItemKind, String) = pet.species == .redPanda ? (.bamboo, "Bamboo") : pet.species == .rat ? (.cheese, "Cheese") : (.fish, "Fish")
-        let foods: [(ItemKind, String)] = [first, (.bone, "Bone"), (.cookie, "Cookie")]
+        // the first button is this pet's own favourite (fish for the cats, cheese for Pip, berries for Kiwi...)
+        let fav = pet.species.favoriteFood
+        let foods: [(ItemKind, String)] = [fav, (.bone, "Bone"), (.cookie, "Cookie")]
         let whose = world.companions.isEmpty ? "" : " for \(pet.name)"
         // eight buttons, sized to fit the menu's width
         return GlassGroup { HStack(spacing: 5) {
-            ForEach(foods, id: \.1) { f in Tile(img: world.itemImage(f.0), help: "Feed: \(f.1)\(whose)", size: 31) { world.fromMenu { world.feed(f.0, for: pet) } } }
+            ForEach(foods, id: \.1) { f in
+                Tile(img: world.itemImage(f.0), help: f.0 == fav.0 ? "Feed: \(f.1), \(pet.name)'s favourite" : "Feed: \(f.1)\(whose)", size: 31) {
+                    world.fromMenu { world.feed(f.0, for: pet) }
+                }
+            }
             Tile(img: world.itemImage(pet.family == .cat ? .yarn : .ball), help: "Throw a toy\(whose)", size: 31) { world.fromMenu { world.throwBall(for: pet) } }
             Tile(img: world.itemImage(.butterfly), help: world.stillness == 2 ? "Your pet is holding completely still, so no butterflies" : "Let a butterfly out", size: 31) { world.fromMenu { world.releaseButterfly() } }
                 .disabled(world.stillness == 2).opacity(world.stillness == 2 ? 0.4 : 1)
