@@ -357,7 +357,10 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var lastKeyT = -1000.0, tapUntil = 0.0
     var videoPID: pid_t?, videoFrame: CGRect?, lastVideoSeen = -1000.0
     /// Apps making sound right now (asked off the main thread), so a muted clip in a document isn't taken for a video.
-    private var soundingNow: [String] = [], videoScanning = false
+    private var soundingNow: [String] = []
+    /// Apps keeping the screen awake (a video player, or a browser playing a clip), with their assertion's name.
+    private var videoCandidates: [(pid: pid_t, name: String)] = []
+    private var nextMediaCheck = 0.0, nextQuietTabPoll = 0.0
     var fullscreen = false
     /// Fullscreen for anything but a video: pets head for the top edge. Fullscreen videos (YouTube...) keep them at the
     /// bottom, sitting in the black bar to watch; a short pause in the video doesn't send them back up.
@@ -744,15 +747,27 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         recentKeys.removeAll { t - $0 > 3 }
         if t > nextCheck {
             nextCheck = t + 4
+            nextMediaCheck = t + 1
             trusted = AXIsProcessTrusted()
             checkSystem()
+        } else if t > nextMediaCheck {
+            // videos and music are looked at more often than the rest, so pets react as soon as something starts
+            nextMediaCheck = t + 1
+            checkMedia()
         }
     }
 
     func checkSystem() {
+        checkMedia()
+        if bellOn { bannerWatcher.start() } else if bannerWatcher.running { bannerWatcher.stop() }
+        checkSharing()
+        checkFullscreen()
+    }
+
+    /// Videos and music: every second, cheap (no windows are listed unless a video just started or stopped).
+    func checkMedia() {
         // Video players hold a "keep the display awake" power assertion while playing.
         var u: Unmanaged<CFDictionary>?
-        var found: pid_t?
         var candidates: [(pid: pid_t, name: String)] = []
         if IOPMCopyAssertionsByProcess(&u) == kIOReturnSuccess, let dict = u?.takeRetainedValue() as NSDictionary? {
             let skip = ["caffeinate", "amphetamine", "keepingyouawake", "lungo", "theine", "powerd", "coreaudiod", "claude", "honk"]
@@ -768,33 +783,36 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
                 }
             }
         }
-        // Keeping the screen awake isn't enough on its own: browsers do it for a muted clip in a document, and so do some
-        // reading and presenting apps. It's a video when that app is making sound, or when it's clearly a video player
-        // in front of you and you've sat back for a while.
+        let isNew = candidates.contains { c in !videoCandidates.contains { $0.pid == c.pid } }
+        videoCandidates = candidates
+        if candidates.isEmpty { soundingNow = [] }
+        pickVideo()
+        // a clip that just started keeping the screen awake: ask Core Audio now rather than on the next round, and
+        // decide again the moment it answers
+        if isNew || (!candidates.isEmpty && t > nextAudioScan) { scanAudio() }
+        checkMusic()
+    }
+
+    /// Keeping the screen awake isn't enough on its own: browsers do it for a muted clip in a document, and so do some
+    /// reading and presenting apps. It's a video when that app is making sound, or when it's clearly a video player
+    /// in front of you and you've sat back for a while.
+    private func pickVideo() {
+        var found: pid_t?
         if #available(macOS 14.2, *) {
             let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            found = candidates.first { c in
+            found = videoCandidates.first { c in
                 let bid = NSRunningApplication(processIdentifier: c.pid)?.bundleIdentifier ?? ""
                 let heard = !bid.isEmpty && soundingNow.contains { $0.hasPrefix(bid) || bid.hasPrefix($0) }
                 let videoish = ["video", "movie", "film", "media playback"].contains { c.name.contains($0) }
                 return heard || (videoish && c.pid == front && idleSecs > 45)
             }?.pid
-            if !candidates.isEmpty && !videoScanning {
-                videoScanning = true
-                DispatchQueue.global(qos: .utility).async { [weak self] in
-                    let s = Self.soundingApps()
-                    DispatchQueue.main.async { self?.soundingNow = s; self?.videoScanning = false }
-                }
-            } else if candidates.isEmpty { soundingNow = [] }
         } else {
-            found = candidates.first?.pid
+            found = videoCandidates.first?.pid
         }
+        let changed = found != videoPID
         videoPID = found
         if found != nil { lastVideoSeen = t }
-        if bellOn { bannerWatcher.start() } else if bannerWatcher.running { bannerWatcher.stop() }
-        checkSharing()
-        checkFullscreen()
-        checkMusic()
+        if changed { checkFullscreen() }          // finds the video's window, so pets know where to sit
     }
 
     /// SkyLight is macOS's window server framework. It isn't public, so it's looked up at run time and simply skipped
@@ -909,9 +927,10 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     }
 
     /// Core Audio is asked off the main thread (a busy sound system can't freeze the app); the answer comes back here.
+    /// It's a quick question, so it's asked every couple of seconds: music and videos are noticed as they start.
     private func scanAudio() {
-        guard !audioScanning, musicAppRunning == true else { return }
-        nextAudioScan = t + 6
+        guard !audioScanning, musicAppRunning == true || !videoCandidates.isEmpty else { return }
+        nextAudioScan = t + 2
         audioScanning = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let sounding = Self.soundingApps()
@@ -921,15 +940,23 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     private func heardAudio(_ sounding: [String]) {
         audioScanning = false
+        if !videoCandidates.isEmpty { soundingNow = sounding; pickVideo() }
+        guard musicAppRunning == true else { return }
         var h = musicPlayingIn(sounding)
         if let x = h, pausedPlayers.contains(x) { h = nil }      // the player itself says it's paused
-        // with the bell's tab check off, tabs are only looked at while a browser makes sound (no bell, no questions)
-        if browserSound && !(bellOn && bellTabs) { tabWatcher.poll(ring: false) }
+        // with the bell's tab check off, tabs are only looked at while a browser makes sound (no bell, no questions);
+        // a browser that just started making sound has its tabs looked at straight away, and is listened to again
+        // as soon as they're in, so a music site playing is noticed at once rather than a round later
+        if browserSound && !(bellOn && bellTabs) && t > nextQuietTabPoll {
+            nextQuietTabPoll = t + 6
+            let fresh = h == nil && heard == nil
+            tabWatcher.poll(ring: false) { [weak self] in if fresh { self?.scanAudio() } }
+        }
         // a new sound only counts as music if it's still there a moment later: a ping, an ad's first second or a
         // short preview doesn't put the headphones on
         if h != nil && heard == nil && !musicPlaying && notifiedPlaying != true && !heardOnce {
             heardOnce = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.scanAudio() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.scanAudio() }
             return
         }
         heardOnce = false

@@ -215,6 +215,10 @@ extension Pet {
         socialT += dt
         guard let f = pal, f.pal === self, f.mode == .social, !f.inAir, f.edge == 0, !inAir, edge == 0,
               !world.items.contains(where: { !$0.gone && ($0.isFood || $0.isBall) }) else { endSocial(); return }
+        // music that starts mid-game: they stop and listen together, rather than finishing the game first (a rat riding
+        // the sheep stays up there; it dances where it is once the ride's over)
+        if world.musicPlaying && world.musicStartedAt > t - socialT && social != .ride && social != .carry
+            && allowed(.listening) && !following { endSocial(); return }
         switch social {
         case .chase:
             go(f.x, speed: socialSpeed, dt, run: true)

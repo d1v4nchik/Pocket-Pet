@@ -36,7 +36,7 @@ final class TabWatcher {
     private var ringing = true
 
     /// `ring: false` just looks (for the music check): no bell, and no permission question.
-    func poll(ring: Bool = true) {
+    func poll(ring: Bool = true, then done: (() -> Void)? = nil) {
         guard !busy else { return }
         let browsers = NSWorkspace.shared.runningApplications.compactMap { $0.bundleIdentifier }.filter { DocBrowsers.all.contains($0) }
         guard !browsers.isEmpty else { return }
@@ -54,6 +54,7 @@ final class TabWatcher {
             DispatchQueue.main.async {
                 self.busy = false
                 for b in found { self.update(b.bid, b.name, b.tabs) }
+                done?()
             }
         }
     }
