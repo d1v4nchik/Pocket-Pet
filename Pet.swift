@@ -124,8 +124,8 @@ final class Pet {
     /// Points per pixel: the rat is drawn smaller than the others, so it's a little thing next to a cat or a dog.
     var s: CGFloat { world.scale * species.bodySize }
     var t: Double { world.t }
-    /// Each pet is a few bars ahead or behind the others in its routine (whole beats, so it stays on the beat),
-    /// and some bob at half time: two pets listening together don't move in lockstep.
+    /// Each pet runs its little loops (tail swish, wing beats, bobs, dances) on its own clock, a few bars ahead or
+    /// behind the others (whole beats, so dances stay on the beat), and some bob at half time: no lockstep.
     let danceShift = Double(Int.random(in: 0..<96)) * 0.42
     let halfTimeBob = Bool.random()
     private var mt: Double { t + danceShift }
@@ -1172,7 +1172,7 @@ final class Pet {
             if family == .bat {
                 let m = NSEvent.mouseLocation
                 if hypot(m.x - x, m.y - y) < 280 && t - cursorMovedAt < 2.5 {
-                    let a = t * 2.4
+                    let a = mt * 2.4
                     flyTo(CGPoint(x: m.x + CGFloat(cos(a)) * 70, y: m.y - 30 + CGFloat(sin(a)) * 45), speed: 170, dt)
                     flyUntil = max(flyUntil, t + 6)
                     return
@@ -1251,7 +1251,7 @@ final class Pet {
         if umbrella {
             vy += (-105 * s / 4 - vy) * min(1, fdt * 4)
             vx *= pow(0.3, fdt)
-            x += CGFloat(sin(t * 2.2)) * 22 * fdt * s / 4
+            x += CGFloat(sin(mt * 2.2)) * 22 * fdt * s / 4
         } else {
             vy -= 2200 * fdt * s / 4
         }
@@ -2098,14 +2098,14 @@ final class Pet {
     func makePose() -> Pose {
         var p = Pose()
         let blink = t < blinkUntil
-        let flapFast = Int(t / 0.09) % 2 == 0
+        let flapFast = Int(mt / 0.09) % 2 == 0
         let wag = family == .dog && (mode == .petted || mode == .vocal || mode == .ball || mode == .eating || mode == .landing
                                      || (mode == .idle && happiness > 70 && (act == .stand || act == .sit)))
         p.outfit = outfit
         p.phones = world.musicPlaying
         p.eyes = blink ? .closed : .open
         p.tail = t * (wag ? 14 : 1.6)
-        p.bob = isBird ? (t.truncatingRemainder(dividingBy: 1.8) < 0.9 ? 0 : 1) : 0
+        p.bob = isBird ? (mt.truncatingRemainder(dividingBy: 1.8) < 0.9 ? 0 : 1) : 0
         if family == .dog && !blink && (wag || mode == .walk) { p.mouth = .tongue }
         if moving {
             p.stance = .walk
@@ -2118,7 +2118,7 @@ final class Pet {
             p.arm = [Arm.raised, .rest, .down, .rest][Int(flapT / 0.08) % 4]
             p.bob = 0; p.headDX = 0
             if species == .shark {
-                p.phase = t * 3.2                                     // swimming: slow, strong strokes of its tail
+                p.phase = mt * 3.2                                     // swimming: slow, strong strokes of its tail
                 // one rule for which way the swimming shark points, whatever else turned it: seen from above, it simply
                 // turns its whole body to point its nose the way it's moving, any way round, easing round smoothly.
                 // It's never mirrored (see `render`), so it can't flip over or look warped
@@ -2151,7 +2151,7 @@ final class Pet {
             if species == .parrot { p.blush = true; p.eyes = tapping ? .happy : .open }        // a happy little typist
             if family == .turtle { p.stance = .upright; p.phase = t; p.headDY = 0 }             // sits up with its laptop on its lap
             if t < celebrateUntil {
-                if isBird { p.arm = flapFast ? .raised : .rest } else { p.headDX = Int(t / 0.2) % 2 }   // a happy wiggle, paws stay down
+                if isBird { p.arm = flapFast ? .raised : .rest } else { p.headDX = Int(mt / 0.2) % 2 }   // a happy wiggle, paws stay down
                 p.eyes = .happy; p.mouth = .open; p.headDY = 0
             }
         case .watching:
@@ -2181,7 +2181,7 @@ final class Pet {
             p.stance = .sit; p.prop = agendaProp; p.arm = isBird ? .forward : .hold; p.tailUp = false; p.bob = 0
             if family == .dog { p.mouth = .closed }
             if agendaProp == .glass && t < drinkUntil { p.arm = isBird ? .forward : .toMouth; p.eyes = .happy; p.headDY = isBird ? 1 : 0 }
-            else if agendaProp == .glass { p.eyes = .open; p.tail = t * 3; p.tailUp = true }
+            else if agendaProp == .glass { p.eyes = .open; p.tail = mt * 3; p.tailUp = true }
         case .yawning:
             if isBird {
                 if modeT < 1.2 { p.mouth = .open; p.eyes = .closed; p.headDY = -2; p.arm = .raised }
@@ -2194,7 +2194,7 @@ final class Pet {
             p.nightcap = world.isNight && modeT > 2.0
         case .sleeping, .catnap:
             p.eyes = .closed
-            p.bob = t.truncatingRemainder(dividingBy: 3.2) < 1.6 ? 0 : 1
+            p.bob = mt.truncatingRemainder(dividingBy: 3.2) < 1.6 ? 0 : 1
             if isBird { p.stance = .sit; birdSleepHead(&p, k: 1) } else { p.stance = .curl }
             p.nightcap = mode == .sleeping && world.isNight
             p.blush = t < blushUntil
@@ -2237,10 +2237,10 @@ final class Pet {
             }
         case .tired:
             p.stance = .sit; p.eyes = .closed; p.bob = 0; p.tailUp = false
-            p.mouth = Int(t / 0.22) % 2 == 0 ? (family == .dog ? .tongue : .open) : .closed
+            p.mouth = Int(mt / 0.22) % 2 == 0 ? (family == .dog ? .tongue : .open) : .closed
         case .butterfly:
             p.eyes = .up
-            if !isBird { p.tail = t * 4 } else if !inAir { if species == .goose { p.headDY = -3 }; if hopY > 0 { p.arm = flapFast ? .raised : .rest } }
+            if !isBird { p.tail = mt * 4 } else if !inAir { if species == .goose { p.headDY = -3 }; if hopY > 0 { p.arm = flapFast ? .raised : .rest } }
         case .vocal:
             if isBird {
                 p.mouth = Int(modeT / 0.15) % 2 == 0 ? .open : .closed
@@ -2253,25 +2253,25 @@ final class Pet {
                 if modeT < 1.3 { p.stance = .crouch; p.earsFlat = true; p.mouth = .open; p.eyes = .angry }
                 else { p.earsFlat = true; p.eyes = .angry; p.tailUp = false; p.mouth = .closed }
             } else {
-                p.eyes = .angry; p.mouth = Int(t / 0.1) % 2 == 0 ? .open : .closed
+                p.eyes = .angry; p.mouth = Int(mt / 0.1) % 2 == 0 ? .open : .closed
                 if !inAir { p.headDX = species == .goose ? 6 : 2; p.headDY = species == .goose ? 8 : 2; p.arm = flapFast ? .raised : .rest }
             }
         case .petted:
             p.eyes = .happy; p.blush = true
-            if isBird { p.headDY = 1; p.bob = Int(t / 0.2) % 2; p.arm = Int(t / 0.25) % 2 == 0 ? .raised : .rest }
-            else { p.stance = family == .dog ? .upright : .sit; p.tailUp = true; p.headDX = Int(t / 0.3) % 2 }
+            if isBird { p.headDY = 1; p.bob = Int(mt / 0.2) % 2; p.arm = Int(mt / 0.25) % 2 == 0 ? .raised : .rest }
+            else { p.stance = family == .dog ? .upright : .sit; p.tailUp = true; p.headDX = Int(mt / 0.3) % 2 }
         case .beg:
             p.eyes = .sad
             if isBird { if species == .goose { p.headDY = 3; p.headDX = 1 }; if fullness < 10 { p.stance = .sit; p.bob = 0 } }
             else { p.stance = family == .dog ? .upright : .sit; p.tailUp = false; p.mouth = modeT < 0.8 ? .open : .closed }
         case .held:
             p.stance = .held; p.bob = 0; p.headDX = 0
-            p.phase = t * 6
+            p.phase = mt * 6
             if isBird {
                 p.arm = flapFast ? .raised : .rest; p.eyes = .wide
-                p.mouth = Int(t / 0.4) % 3 == 0 ? .open : .closed
+                p.mouth = Int(mt / 0.4) % 3 == 0 ? .open : .closed
             } else {
-                p.eyes = modeT < 0.6 ? .wide : (Int(t / 1.5) % 3 == 0 ? .closed : .happy)
+                p.eyes = modeT < 0.6 ? .wide : (Int(mt / 1.5) % 3 == 0 ? .closed : .happy)
                 p.mouth = modeT < 0.6 ? .open : (family == .dog ? .tongue : .closed)
             }
         case .glide:
@@ -2285,7 +2285,7 @@ final class Pet {
         case .landing:
             p.stance = .squash; p.eyes = .closed; p.bob = 0
         case .dizzy:
-            p.eyes = .dizzy; p.bob = 0; p.headDX = Int(t / 0.25) % 3 - 1
+            p.eyes = .dizzy; p.bob = 0; p.headDX = Int(mt / 0.25) % 3 - 1
             if !isBird { p.stance = .sit; p.tailUp = false; p.headDX = 0 }
         case .zoomies:
             p.eyes = .wide; p.tailUp = false
@@ -2300,7 +2300,7 @@ final class Pet {
             if isBird { p.stance = .sit }
             switch studyState {
             case 1:                      // thinking very hard
-                p.thinking = true; p.spin = t * 10; p.eyes = blink ? .closed : .open; p.mouth = .closed
+                p.thinking = true; p.spin = mt * 10; p.eyes = blink ? .closed : .open; p.mouth = .closed
                 if quad { p.stance = .sit; p.arm = .tap }
                 if family == .turtle { p.stance = .upright }
             case 2:                      // dozed off over the book
@@ -2328,7 +2328,7 @@ final class Pet {
         case .hunt:
             switch huntPhase {
             case 0: p.stance = .crouch; p.eyes = .wide
-            case 1: p.stance = .crouch; p.eyes = .wide; p.wiggle = Int(t / 0.08) % 2 == 0 ? 1 : -1
+            case 1: p.stance = .crouch; p.eyes = .wide; p.wiggle = Int(mt / 0.08) % 2 == 0 ? 1 : -1
             case 2: p.stance = hopY > 0 ? .leap : .crouch; p.eyes = .wide
             default: p.stance = .sit; p.tailUp = true
             }
@@ -2338,10 +2338,10 @@ final class Pet {
         if (mode == .idle || mode == .walk) && fullness < 15 && p.eyes == .open { p.eyes = .sad }
         // frightened: eyes wide, ears back, mouth open, low to the ground and shaking
         if t < scaredUntil && mode == .idle {
-            let shake = Int(t / 0.05) % 2 == 0 ? 1 : -1
+            let shake = Int(mt / 0.05) % 2 == 0 ? 1 : -1
             p.eyes = .wide; p.earsFlat = true; p.mouth = .open; p.blush = false; p.bob = 0
             if isBird || family == .bat { p.arm = .raised; p.headDX = shake > 0 ? 1 : 0 }
-            else if species == .redPanda { p.stance = .upright; p.arm = .raised; p.phase = t * 9; p.earsFlat = false }   // up on its hind legs, arms high: "back off"
+            else if species == .redPanda { p.stance = .upright; p.arm = .raised; p.phase = mt * 9; p.earsFlat = false }   // up on its hind legs, arms high: "back off"
             else if hopY <= 0 { p.stance = .crouch; p.wiggle = shake; p.tailUp = true }
         }
         // the shark's jaws open and shut with its mouth while it chatters, gets cross, wriggles, munches popcorn or pants
@@ -2539,7 +2539,7 @@ final class Pet {
             switch act {
             case .sit: p.stance = .sit; p.bob = 0
             case .preen:
-                if species == .goose { p.headDX = -2; p.headDY = 11 + Int(t / 0.18) % 2 } else { p.headDX = -3; p.headDY = 2 + Int(t / 0.18) % 2 }
+                if species == .goose { p.headDX = -2; p.headDY = 11 + Int(mt / 0.18) % 2 } else { p.headDX = -3; p.headDY = 2 + Int(mt / 0.18) % 2 }
                 p.eyes = .closed
             case .peck:
                 let down = actT.truncatingRemainder(dividingBy: 0.7) < 0.2
@@ -2548,7 +2548,7 @@ final class Pet {
             case .flap: p.arm = Int(actT / 0.12) % 2 == 0 ? .raised : .rest
             case .yawn: p.mouth = actT > 0.2 && actT < 1.1 ? .open : .closed; p.eyes = .closed; p.headDY = -2
             case .gaze: p.eyes = blink ? .closed : .up; if species == .goose { p.headDY = -2 }
-            case .hop: if hopY > 0 { p.arm = Int(t / 0.08) % 2 == 0 ? .raised : .rest; p.stance = .held; p.phase = t * 6 }
+            case .hop: if hopY > 0 { p.arm = Int(mt / 0.08) % 2 == 0 ? .raised : .rest; p.stance = .held; p.phase = mt * 6 }
             default: break
             }
         default:
@@ -2575,7 +2575,7 @@ final class Pet {
             case .hide: p.stance = .squash
             case .press:
                 if family == .turtle || species == .redPanda { p.eyes = .happy; p.blush = true }
-                else if family == .bat { p.stance = .leap; p.phase = 1.2 + sin(t * 3) * 0.6; p.eyes = .happy; p.blush = true; p.mouth = .open }   // opens its wings to say hi
+                else if family == .bat { p.stance = .leap; p.phase = 1.2 + sin(mt * 3) * 0.6; p.eyes = .happy; p.blush = true; p.mouth = .open }   // opens its wings to say hi
                 else {
                     p.stance = .front; p.bob = 0
                     p.glassT = actT
@@ -2608,7 +2608,7 @@ final class Pet {
             pose.tuck = tuck
             if tucked && tuck < 0.95 && pose.stance != .held && pose.stance != .umbrella { pose.stance = .stand }   // still pulling in
         }
-        if family == .bat && !(mode == .idle && act == .press) { pose.phase = t * 13 }      // wing beats (held open to say hi)
+        if family == .bat && !(mode == .idle && act == .press) { pose.phase = mt * 13 }      // wing beats (held open to say hi)
         // the shark swimming, seen from above, is turned to its heading instead of mirrored
         let topView = species == .shark && [.fly, .leap].contains(pose.stance)
         if topView && !inAir { pose.pitch = facing < 0 ? .pi : 0 }
@@ -2621,7 +2621,7 @@ final class Pet {
         hitCells = c.bounds()
         if mode == .dizzy {
             for i in 0..<3 {
-                let ang = t * 5 + Double(i) * 2.1
+                let ang = mt * 5 + Double(i) * 2.1
                 c.sprite(head.x + Int((cos(ang) * 5).rounded()) - 1, head.y - 4 + Int((sin(ang) * 1.5).rounded()), SPR_STAR, ["X": .star])
             }
         }
