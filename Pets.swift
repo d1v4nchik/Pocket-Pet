@@ -3437,8 +3437,9 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     if let b = lastBook { lineBook(&c, b, inFront: !p.onBook) }
     if sp == .turtle && !a.profile { p.phones = false }          // sitting up, it wears its own big headphones
     if sp == .fox && p.frontSit && p.stance == .sit { p.outfit.glasses = .none }   // drawn to fit its tipped head already
-    if sp == .fox && !a.profile && a.eyes.count == 2 && p.outfit.glasses != .none {   // made for its narrow face
-        foxGlasses(&c, p, a); p.outfit.glasses = .none
+    let quad = ![.goose, .parrot, .shark, .bat, .rat, .turtle].contains(sp) && !sp.isBird
+    if quad && !a.profile && a.eyes.count == 2 && a.eyes[1].0 - a.eyes[0].0 == 5 && p.outfit.glasses != .none {   // made for its narrow face
+        quadGlasses(&c, p, a); p.outfit.glasses = .none
     }
     if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
     if sp == .rat && a.profile { p.outfit.neck = .none }           // drawn to fit already
@@ -3450,11 +3451,11 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     return a
 }
 
-/// The fox's glasses on its face-on head (`quadHead`): each lens mirrors the other round the middle of the face and
+/// Cats', dogs' and the fox's glasses on their face-on head (`quadHead`): each lens mirrors the other round the middle of the face and
 /// covers the eye whatever shape it is in (looking up sits a row higher, wide eyes are three rows tall). Round ones
 /// are small rings hugging each eye with no glass drawn in, so its own eyes (shut, happy, wide) still show through and
 /// the frames stay inside its narrow head; curled up asleep it takes them off.
-private func foxGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
+private func quadGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     let (L, ey) = a.eyes[0], R = a.eyes[1].0
     let tall = p.eyes == .wide || p.eyes == .dizzy
     let top = ey - (tall || p.eyes == .up ? 1 : 0), h = tall ? 3 : 2
