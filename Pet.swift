@@ -1924,9 +1924,11 @@ final class Pet {
     /// The sheep the rat was just dropped onto (anywhere on its fleece), if it's free for a rider.
     func sheepUnder() -> Pet? {
         world.pets.first { o in
-            o !== self && o.species == .sheep && [.idle, .walk].contains(o.mode) && !o.inAir && o.edge == 0
-                && o.pal == nil && o.visiting == nil
-                && abs(o.x - x) < o.bodyHalf + 6 * s && y >= o.y - 6 * s && y <= o.y + 34 * o.s
+            // anywhere over its fleece or above its head, while it's standing about, walking, listening to music
+            // or napping (a nap it chose; one you asked for from the menu isn't interrupted)
+            o !== self && o.species == .sheep && !o.inAir && o.edge == 0 && o.pal == nil && o.visiting == nil
+                && ([.idle, .walk, .listening, .watching, .petted].contains(o.mode) || (o.isAsleep && !o.forcedNap))
+                && abs(o.x - x) < o.bodyHalf + 10 * s && y >= o.y - 8 * s && y <= o.y + 90 * o.s
         }
     }
 
