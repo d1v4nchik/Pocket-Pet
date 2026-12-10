@@ -3196,11 +3196,14 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         if p.bob == 0 { c.hline(ox + 6, ox + 9, oy, .body) }                           // breathing in: its back swells
         for (x, y) in [(17, 6), (16, 6), (15, 7), (14, 7)] { c.set(ox + x, oy + y, .mark2) }   // a soft ear, flopped back
         if p.eyes == .closed || p.eyes == .half {                                   // a sleepy curved eye
-            c.set(ox + 21, oy + 8, .inner); c.hline(ox + 22, ox + 23, oy + 9, .inner); c.set(ox + 24, oy + 8, .inner)
+            // two little shut eyes, soft white curves on its dark face so they read at a glance
+            for ex in [ox + 18, ox + 24] {
+                c.set(ex, oy + 8, .eyeHi); c.hline(ex + 1, ex + 2, oy + 9, .eyeHi); c.set(ex + 3, oy + 8, .eyeHi)
+            }
         } else {
             c.rect(ox + 22, oy + 7, 2, 3, .eye); c.set(ox + 22, oy + 7, .eyeHi)
         }
-        c.hline(ox + 24, ox + 25, oy + 10, .blush); c.set(ox + 20, oy + 10, .blush)
+        c.hline(ox + 18, ox + 19, oy + 11, .blush); c.hline(ox + 26, ox + 27, oy + 11, .blush)
         c.set(ox + 29, oy + 9, .markShade)                                         // its nostril
         return Anchors(headX: ox + 23, headTop: oy - 1, headW: 11, eyes: [(ox + 22, oy + 8)],
                        profile: true, neck: (ox + 19, oy + 11), backFace: .mark2)
