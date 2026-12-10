@@ -3104,22 +3104,19 @@ private let sheepLie = [
     "......ccccccccccc...............",
 ]
 
-/// Asleep the way sheep sleep: lying on its tummy with its legs tucked under ("sphinx-like"), its neck stretched out
-/// and its head laid down in front with its chin on the ground. Side on, facing right; eye, cheek and ear drawn on top.
-private let sheepSleep = [
-    "....................WWWW.......",
-    ".....WWWWWW.......WWWWWWWW.....",
-    "...WWWWWWWWWWW...WWWWWWWWWW....",
-    ".WWWWWWWWWWWWWWWWWWWWWWWWWWWH..",
-    ".WWWWWWWWWWWWWWWWWWWWWWWWWWWn..",
-    "WWWWWWWWWWWWWWWWWWWKKWWKKWKKK..",
-    "WWWWWWWWWWWWWWWWWWKKKKKKKKKKKK.",
-    "WWWWWWWWWWWWWWWWWKKKKKKKKKKKKKK",
-    "WWWWWWWWWWWWWWWWWKKKKKKKKKKKKKK",
-    "cWWWWWWWWWWWWWWWWKKKKKKKKKKKKKK",
-    ".cWWWWWWWWWWWWWWWWKKKKKKKKKKKKK",
-    "..cccWWWWWWWWWWWccKKKKKKKKKKKK.",
-    ".....ccccccccccc...KKKKKKKKKK..",
+/// Its body lying down behind its head when it sleeps: a soft loaf of wool, shadow underneath.
+private let sheepSleepBody = [
+    "........WWWWWWWW......",
+    "......WWWWWWWWWWWW....",
+    "....WWWWWWWWWWWWWWWW..",
+    "...WWWWWWWWWWWWWWWWWW.",
+    "..WWWWWWWWWWWWWWWWWWWW",
+    "..WWWWWWWWWWWWWWWWWWWW",
+    "..WWWWWWWWWWWWWWWWWWWW",
+    "..WWWWWWWWWWWWWWWWWWWW",
+    "..WWWWWWWWWWWWWWWWWWWW",
+    "..cccccccccccccccccccc",
+    "...cccccccccccccccccc.",
 ]
 
 private let sheepMap: [Character: Col] = ["W": .body, "c": .bodyShade, "K": .mark2, "k": .markShade, "H": .accent, "n": .feet,
@@ -3208,23 +3205,18 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             c.hline(h.0, h.0 + 1, h.1, .markShade)
         }
     } else if st == .curl && !restingProp {
-        // asleep: lying on its tummy, legs tucked, chin on the ground, its back rising and falling as it breathes
-        let ox = cx - 15, oy = g - 12
-        c.sprite(ox, oy, sheepSleep, sheepMap)
-        if p.bob == 0 { c.hline(ox + 6, ox + 9, oy, .body) }                           // breathing in: its back swells
-        for (x, y) in [(17, 6), (16, 6), (15, 7), (14, 7)] { c.set(ox + x, oy + y, .mark2) }   // a soft ear, flopped back
-        if p.eyes == .closed || p.eyes == .half {                                   // a sleepy curved eye
-            // two little shut eyes, soft white curves on its dark face so they read at a glance
-            for ex in [ox + 18, ox + 24] {
-                c.set(ex, oy + 8, .eyeHi); c.hline(ex + 1, ex + 2, oy + 9, .eyeHi); c.set(ex + 3, oy + 8, .eyeHi)
+        // asleep like a lamb: lying on its tummy with its legs tucked under and its head laid down in front, chin on
+        // the ground, facing you with its eyes shut; its back rises and falls as it breathes
+        let ox = cx - 16, oy = g - 15
+        c.sprite(ox, oy + 5, sheepSleepBody, sheepMap)
+        if p.bob == 0 { c.hline(ox + 7, ox + 10, oy + 4, .body) }            // breathing in: its back swells
+        c.sprite(ox + 10, oy, Array(sheepSit.prefix(16)), sheepMap)           // its head, resting on the ground
+        fx = ox + 15; fy = oy + 6; top = oy
+        if p.eyes == .closed || p.eyes == .half {
+            for x in [fx + 2, fx + 9] {                                        // shut eyes: soft little curves
+                c.set(x - 1, fy + 3, .eyeHi); c.hline(x, x + 1, fy + 4, .eyeHi); c.set(x + 2, fy + 3, .eyeHi)
             }
-        } else {
-            c.rect(ox + 22, oy + 7, 2, 3, .eye); c.set(ox + 22, oy + 7, .eyeHi)
-        }
-        c.hline(ox + 18, ox + 19, oy + 11, .blush); c.hline(ox + 26, ox + 27, oy + 11, .blush)
-        c.set(ox + 29, oy + 9, .markShade)                                         // its nostril
-        return Anchors(headX: ox + 23, headTop: oy - 1, headW: 11, eyes: [(ox + 22, oy + 8)],
-                       profile: true, neck: (ox + 19, oy + 11), backFace: .mark2)
+        } else { sheepFace(&c, p, fx, fy, top: top) }                          // waking up: eyes open
     } else if st == .lie || st == .curl || restingProp {
         // lying down (asleep, reading, typing, watching): its head resting at the front
         let ox = cx - 15, oy = g - 18 + (p.bob > 0 ? 1 : 0)
@@ -3547,7 +3539,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         if p.stance == .curl { p.nightcap = false }                          // curled up asleep, it wears its own
     case .sheep:
         a = drawSheep(&c, p, cx: cx); p.phones = false          // it wears its own, on its ears
-        if a.profile { p.outfit.glasses = .none; p.outfit.neck = .none }   // asleep with its chin down: glasses off
+        if p.stance == .curl { p.outfit.glasses = .none }               // asleep with its chin down: glasses off
     case .turtle: a = drawTurtle(&c, p, cx: cx)
     default: a = drawQuad(&c, sp, p, cx: cx)
     }
