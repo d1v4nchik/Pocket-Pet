@@ -7,6 +7,8 @@ let canvasW = 64, canvasH = 52
 
 /// Optional hat for every pose in a sheet: `PocketPet --sheet out.png goose party`
 var sheetHat: Hat?
+/// Optional glasses for every pose in a sheet: `PocketPet --sheet out.png fox round`
+var sheetGlasses: Glasses?
 
 func renderSheet(_ path: String, only: String? = nil) {
     let key = only == "key"
@@ -17,6 +19,7 @@ func renderSheet(_ path: String, only: String? = nil) {
         var p = Pose()
         edit(&p)
         if let h = sheetHat, !p.nightcap { p.outfit.hat = h }
+        if let g = sheetGlasses { p.outfit.glasses = g }
         var c = Canvas(canvasW, canvasH)
         drawPet(&c, sp, p, cx: canvasW / 2)
         c.outline()
@@ -135,6 +138,7 @@ func renderSheet(_ path: String, only: String? = nil) {
         add(sanitize(sp.title), sp) { _ in }
         add("WALK", sp) { $0.stance = .walk; $0.phase = 1.2 }
         add("SIT", sp) { $0.stance = .sit; $0.tailUp = false }
+        if sp == .fox { add("FRONT SIT", sp) { $0.stance = .sit; $0.frontSit = true }; add("FRONT BLINK", sp) { $0.stance = .sit; $0.frontSit = true; $0.eyes = .closed } }
         add("TYPE", sp) { $0.stance = .sit; $0.prop = .laptop; $0.arm = .tap; $0.tailUp = false; if sp == .goose { $0.headDX = 2; $0.headDY = 7 } else { $0.headDY = 1 }; if sp == .turtle { $0.stance = .upright; $0.headDY = 0 } }
         add("TYPE 2", sp) { $0.stance = .sit; $0.prop = .laptop; $0.arm = .forward; $0.tailUp = false; if sp == .goose { $0.headDX = 2; $0.headDY = 7 }; if sp == .turtle { $0.stance = .upright; $0.arm = .tap; $0.phase = 0.15 } }
         add("POPCORN", sp) { $0.stance = .sit; $0.prop = .popcorn; $0.arm = sp.isBird ? .forward : .scoop; $0.eyes = .up; $0.tailUp = false }
