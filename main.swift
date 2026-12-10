@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--sheet"), i + 1 < args.count {
-    if i + 3 < args.count { sheetHat = Hat(rawValue: args[i + 3]) }
+    if i + 3 < args.count { sheetHat = Hat(rawValue: args[i + 3]); sheetGlasses = Glasses(rawValue: args[i + 3]) }
     renderSheet(args[i + 1], only: i + 2 < args.count ? args[i + 2] : nil)
     exit(0)
 }
