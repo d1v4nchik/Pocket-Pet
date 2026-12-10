@@ -1001,6 +1001,11 @@ final class Pet {
             if Int(actT / 0.9) != Int((actT - dt) / 0.9) && chance(0.5) && edge == 0 { facing = -facing; turnAt = t }
         case .press:
             break
+        case .pose where species == .goose:
+            // flopped out, content: a little heart floats up from in front of its face now and then
+            if actT > 1 && chance(dt * 0.4) {
+                spawn(.softHeart, Double(head.x) + Double(facing) * 7, Double(head.y) - 2, vx: Double(facing) * rnd(0.4, 1.0), vy: -rnd(2.2, 3.2), life: rnd(1.6, 2.2))
+            }
         case .stand, .gaze, .sit, .lie:
             let m = NSEvent.mouseLocation
             if !mouseInside && hypot(m.x - x, m.y - y) < 500 { face(toward: m, dead: 60) }
@@ -1037,7 +1042,7 @@ final class Pet {
         }
         if t - world.lastPlay > 180 && chance(0.5) {
             // Left alone for a few minutes, pets settle down like real ones: longer rests, fewer walks (and much less power).
-            act = isBird ? [.sit, .stand, .sit].randomElement()! : [.lie, .sit, .lie, family == .cat || family == .rodent ? .groom : .lie].randomElement()!
+            act = isBird ? (species == .goose ? [.sit, .pose, .sit, .stand] : [.sit, .stand, .sit]).randomElement()! : [.lie, .sit, .lie, family == .cat || family == .rodent ? .groom : .lie].randomElement()!
             actDur = rnd(10, 25)
             return
         }
@@ -1058,7 +1063,9 @@ final class Pet {
             case ..<0.83: act = .flap; actDur = 1.0
             case ..<0.87: act = .hop; actDur = 0.8; hopV = 320 * s / 4
             case ..<0.92: act = .gaze; actDur = rnd(1.5, 3)
-            default: act = .stand; actDur = rnd(2, 5)
+            default:
+                if species == .goose && chance(0.45) { act = .pose; actDur = rnd(8, 16) }    // flops out flat on its belly
+                else { act = .stand; actDur = rnd(2, 5) }
             }
         case .cat:
             if species == .redPanda {
@@ -1689,7 +1696,7 @@ final class Pet {
             particles[i].vy += particles[i].gravity * dt
             particles[i].x += particles[i].vx * dt
             particles[i].y += particles[i].vy * dt
-            if particles[i].kind == .z || particles[i].kind == .note || particles[i].kind == .bubble { particles[i].x += sin(particles[i].life * 4) * 0.05 }
+            if particles[i].kind == .z || particles[i].kind == .note || particles[i].kind == .bubble || particles[i].kind == .softHeart { particles[i].x += sin(particles[i].life * 4) * 0.05 }
             if particles[i].y > floorRow {
                 particles[i].y = floorRow
                 particles[i].vy = 0
@@ -2696,6 +2703,7 @@ final class Pet {
         case .bird:
             switch act {
             case .sit: p.stance = .sit; p.bob = 0
+            case .pose: p.stance = .lie; p.flop = true; p.bob = 0; p.eyes = blink ? .closed : .open
             case .preen:
                 if species == .goose { p.headDX = -2; p.headDY = 11 + Int(mt / 0.18) % 2 } else { p.headDX = -3; p.headDY = 2 + Int(mt / 0.18) % 2 }
                 p.eyes = .closed
