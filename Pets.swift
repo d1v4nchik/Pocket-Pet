@@ -3175,18 +3175,14 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         }
         if p.arm == .raised && hoof == nil { hoof = (ox + 20, oy + 9) }       // a wave (typing: hooray, done!)
         if p.prop == .laptop {
-            // typing: sat up straight behind its laptop (we see the back of the lid), front hooves on the keys,
-            // one bobbing up and down as it taps
-            // the lid sits low, on its tummy's wool under its chin, so its whole face shows above it, and the
-            // little hooves rest on the lid's top edge against the white wool, where they read as hooves
-            let tapL = p.arm == .tap ? 1 : 0
-            c.hline(cx - 8, cx + 8, g, .lapDark)                                    // the keyboard's front edge
-            c.rect(cx - 7, g - 5, 15, 5, .lapLight)                                 // the lid, seen from behind
-            c.hline(cx - 7, cx + 7, g - 5, .lapDark)                                // its top edge
-            c.rect(cx - 1, g - 3, 2, 2, .screen)                                    // a little glowing logo
-            for (hx, lift) in [(cx - 8, tapL), (cx + 5, 0)] where !(hoof != nil && hx > cx) {
-                c.rect(hx, g - 7 - lift, 3, 2, .mark2)                              // a hoof on the edge of the lid
-                c.set(hx + 1, g - 6 - lift, .markShade)                             // its little split
+            // the same laptop everyone has, from the front: dark lid with a light edge and a little logo, the light
+            // keyboard on its lap below; its hooves rest on the keyboard's two ends, tapping in turn
+            let tap = p.arm == .tap, up = Int(p.phase * 10) % 2 == 0
+            c.rect(cx - 6, g - 7, 13, 5, .lapDark)
+            c.hline(cx - 6, cx + 6, g - 7, .lapLight); c.set(cx, g - 5, .lapLight)
+            c.rect(cx - 8, g - 2, 17, 2, .lapLight)
+            for (hx, lift) in [(cx - 10, tap && up ? 1 : 0), (cx + 8, tap && !up ? 1 : 0)] where !(hoof != nil && hx > cx) {
+                c.rect(hx, g - 4 - lift, 3, 2, .mark2); c.hline(hx, hx + 2, g - 4 - lift, .markShade)
             }
         }
         if let h = hoof {
