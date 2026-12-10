@@ -3438,6 +3438,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     if sp == .turtle && !a.profile { p.phones = false }          // sitting up, it wears its own big headphones
     if sp == .fox && p.frontSit && p.stance == .sit { p.outfit.glasses = .none }   // drawn to fit its tipped head already
     let quad = ![.goose, .parrot, .shark, .bat, .rat, .turtle].contains(sp) && !sp.isBird
+    if quad && p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // curled up asleep: taken off
     if quad && !a.profile && a.eyes.count == 2 && a.eyes[1].0 - a.eyes[0].0 == 5 && p.outfit.glasses != .none {   // made for its narrow face
         quadGlasses(&c, p, a); p.outfit.glasses = .none
     }
@@ -3468,18 +3469,22 @@ private func quadGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         c.hline(L + 2, R - 1, top, .frame)                                   // the bridge
     case .round:
         if p.stance == .curl { break }                       // curled up asleep it's taken them off: they'd box in its face
-        // happy ^ eyes are three wide (the outer leg one further out): the windows widen so the whole ^ shows
-        let happy = p.eyes == .happy
-        for (i, (x0, w)) in (happy ? [(L - 1, 3), (R, 3)] : [(L, 2), (R, 2)]).enumerated() {
+        // happy ^ eyes are three wide (the outer leg one further out): the windows widen so the whole ^ shows. Big round
+        // eyes (wide, or looking up) would fill a two-wide window and read as a dark lens, so there the window takes a column of fur
+        // either side of the eye, the two meeting on one shared bar in the middle.
+        let happy = p.eyes == .happy, big = tall || p.eyes == .up
+        let wins: [(Int, Int)] = happy ? [(L - 1, 3), (R, 3)] : big ? [(L - 1, 4), (R - 1, 4)] : [(L, 2), (R, 2)]
+        let wide = happy || big
+        for (i, (x0, w)) in wins.enumerated() {
             c.hline(x0, x0 + w - 1, top - 1, .frame); c.hline(x0, x0 + w - 1, top + h, .frame)
             for y in top..<(top + h) {
                 // wide, the outer side would land on the head's edge and push the outline out a cell: the head's own
                 // outline closes the frame there instead
-                if !happy || i == 1 { c.set(x0 - 1, y, .frame) }
-                if !happy || i == 0 { c.set(x0 + w, y, .frame) }
+                if !wide || i == 1 { c.set(x0 - 1, y, .frame) }
+                if !wide || i == 0 { c.set(x0 + w, y, .frame) }
             }
         }
-        c.hline(L + (happy ? 2 : 3), R - 2, top, .frame)                      // the bridge
+        if !big { c.hline(L + (happy ? 2 : 3), R - 2, top, .frame) }        // the bridge (wide eyes share a bar instead)
     }
 }
 
