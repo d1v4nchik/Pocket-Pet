@@ -64,6 +64,7 @@ struct Pose {
     var lean = 0, hop = 0, slide = 0     // dancing: sway (cells the top leans over), bounce up, step sideways
     var running = false      // walking fast: the rat bounds instead of trotting
     var turn = -1.0          // study mode: a page turning over, 0 (lifting on the right) to 1 (landed on the left); -1 none
+    var hatTip = false       // Puff with Pip up on its head: its hat knocked askew
 }
 
 /// Where the head ended up, so outfits, bubbles and particles can follow it.
@@ -78,6 +79,7 @@ struct Anchors {
     var hatFit = true          // slide the hat to sit centred on the head under it (the rat's would slide back onto its ear)
     var upright = true         // false: the head pokes forward off the body, so a collar is an upright band round its neck
     var backFace: Col? = nil   // spun round so its back is to you, what its eyes and mouth turn into (the fur by default)
+    var woolly = false         // Puff's big woolly head: it wears its own fitted outfits (PuffDress.swift)
 }
 
 // MARK: - Species
@@ -3282,7 +3284,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         sheepFace(&c, p, fx, fy, top: top)
     }
     return Anchors(headX: fx + 6, headTop: top, headW: 17, eyes: [(fx + 2, fy + 3), (fx + 9, fy + 3)],
-                   profile: false, neck: (fx + 6, fy + 10), backFace: .mark2)
+                   profile: false, neck: (fx + 6, fy + 10), backFace: .mark2, woolly: true)
 }
 
 // MARK: - Outfits & extras
@@ -3331,7 +3333,9 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         while l > nx - 4 && inside(l - 1) { l -= 1 }
         while r < nx + 4 && inside(r + 1) { r += 1 }
     }
-    switch o.neck {
+    var neck = o.neck
+    if a.woolly && neck != .none { drawPuffNeck(&c, neck, a); neck = .none }
+    switch neck {
     case .none: break
     case .scarf where a.profile:
         c.rect(l, ny, r - l + 1, 2, .scarf)
@@ -3395,6 +3399,7 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             c.rect(hx - half - 2, top + 1, 2, 3, .phonesPad); c.rect(hx + half + 1, top + 1, 2, 3, .phonesPad)
         }
     }
+    if p.nightcap && a.woolly { drawPuffNightcap(&c, a); return }
     if p.nightcap {
         let l = a.profile ? hx - 2 : hx - half + 1
         // pulled down snug: no gap between the brim and the head
@@ -3412,6 +3417,7 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         c.rect(l - 4, top - 4, 2, 2, .white)
         return
     }
+    if a.woolly && o.hat != .none { drawPuffHat(&c, o.hat, a, tip: p.hatTip); return }
     guard o.hat != .none, let (rows, map) = (a.profile ? hatArtProfile[o.hat] : nil) ?? hatArt[o.hat] else { return }
     let w = rows.map { $0.count }.max() ?? 0
     var x0: Int, y0: Int
