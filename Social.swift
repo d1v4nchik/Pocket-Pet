@@ -93,8 +93,9 @@ extension Pet {
         } else if (a == .cat && b == .dog) || (a == .dog && b == .cat) {
             g = a == .dog && playful && chance(0.3) ? .snub : chance(0.4) ? .hiss : .wary
         } else if Set([species, f.species]) == [.sheep, .rat] {
-            // the rat and the sheep: mostly the rat scrambles up and sits on the sheep's head
-            g = chance(0.65) ? .ride : chance(0.5) ? .sniff : .boop
+            // the rat and the sheep just say hi: the rat only rides up on the sheep's head when you drop it there,
+            // or when it runs to hide from a cat
+            g = chance(0.5) ? .sniff : .boop
         } else if Set([a, b]) == [.cat, .rodent] {
             // cat and rat: the cat stalks and pounces, the rat sneaks up and boops the cat, or they're friends
             let wild = playful && !inPlace && !f.inPlace

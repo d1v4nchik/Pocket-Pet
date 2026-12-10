@@ -1921,6 +1921,29 @@ final class Pet {
         }.min { abs($0.x - x) < abs($1.x - x) }
     }
 
+    /// The sheep the rat was just dropped onto (anywhere on its fleece), if it's free for a rider.
+    func sheepUnder() -> Pet? {
+        world.pets.first { o in
+            o !== self && o.species == .sheep && [.idle, .walk].contains(o.mode) && !o.inAir && o.edge == 0
+                && o.pal == nil && o.visiting == nil
+                && abs(o.x - x) < o.bodyHalf + 6 * s && y >= o.y - 6 * s && y <= o.y + 34 * o.s
+        }
+    }
+
+    /// Dropped onto the sheep: no walking over and no boop, it lands in the fleece and scrambles the rest of the way
+    /// up onto its head, then sits up there like on any other ride.
+    func hopOnto(_ sheep: Pet) {
+        vx = 0; vy = 0; umbrella = false; fleeFrom = nil; fleeing = false
+        start(.ride, with: sheep, plot: 2)
+        socialGoal = nil; sheep.socialGoal = nil
+        stage = 2; stageT = 0.25                                     // already halfway up
+        sheep.join(.carry, self); join(.ride, sheep)
+        riding = sheep; rideStart = x; rideHop = 0.5
+        facing = sheep.x > x ? 1 : -1
+        panel.orderFrontRegardless()                                 // drawn in front of the sheep
+        world.synth.play("chirp"); say(["HUP!"], 0.8)
+    }
+
     /// A busy cat still looks over when the rat squeaks at it.
     func noticeRat(_ r: Pet) {
         guard mode == .idle, !isAsleep else { return }
@@ -2082,6 +2105,7 @@ final class Pet {
             vx = 0; vy = 0
         }
         apexY = y
+        if species == .rat, let sheep = sheepUnder() { hopOnto(sheep); return }      // dropped on the sheep: up it goes
         if isBird {
             inAir = true
             flyGoal = (world.gravity && !world.fullscreenUp) || afterLand != nil ? .land : .wander     // asked to nap or read while in your hand: it lands to
