@@ -303,6 +303,21 @@ func drawBook(_ c: inout Canvas, x: Int, y: Int, turn: Double = -1) {
     }
 }
 
+/// Pip's book: the big open book with longer pages, so with its head down on it both ends still curl up either side
+/// of its chin. 21 wide: y = the floor row - 5.
+func drawRatBook(_ c: inout Canvas, x: Int, y: Int, turn: Double = -1) {
+    lastBook = (x, y - 6, 21, 12)            // the turning page reaches up above it
+    c.sprite(x, y, ["PP.................PP", ".PPP.............PPP.", ".PPPPPPPPPKPPPPPPPPP.", "PPLLLLPPPPKPPPPLLLLPP",
+                    "NNNNNNNNNNNNNNNNNNNNN", ".NNNNNNNNNNNNNNNNNNN."],
+             ["P": .page, "K": .lapLight, "L": .lapLight, "N": .bookCover])
+    if turn >= 0 {
+        let a = Double.pi * min(1, turn), sx = x + 10, sy = y + 2
+        let ex = sx + Int((9 * cos(a)).rounded()), ey = sy - Int((6 * sin(a)).rounded())
+        let mx = sx + Int((5 * cos(a)).rounded()), my = sy - Int((5 * sin(a)).rounded()) - 1     // the page bows as it goes over
+        c.thick(sx, sy, mx, my, 1, .page); c.thick(mx, my, ex, ey, 1, .page)
+    }
+}
+
 /// A book standing open on the floor in front of the turtle, both pages showing, a spine down the middle.
 /// 9 wide and 9 tall: y = the floor row - 8.
 func drawUprightBook(_ c: inout Canvas, x: Int, y: Int) {
@@ -2915,8 +2930,11 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         if dozing {
             // its body sat behind the book, the book, then its head sunk down on the pages
             put(art.enumerated().map { $0.0 < 12 ? String(repeating: ".", count: $0.1.count) : $0.1 }, ox, oy)
-            drawBook(&c, x: cx - 1, y: g - 5, turn: p.turn)
+            drawRatBook(&c, x: cx - 6, y: g - 5, turn: p.turn)
+            if let b = lastBook { lineBook(&c, b, inFront: true) }        // the book stands in front of its body
             put(Array(art.prefix(12)), ox + nod.0, oy + nod.1)
+            if let b = lastBook { lineBook(&c, b, inFront: false) }       // and its head rests on the pages
+            lastBook = nil
         } else {
             put(art, ox, oy)
         }
@@ -2961,7 +2979,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     if p.prop == .popcorn { drawPopcorn(&c, bx: cx + 12, g: g) }
     if p.prop == .calendar { drawCalendar(&c, x: cx + 11, y: oy + 6) }
     if p.prop == .glass { drawGlass(&c, x: cx + 11, y: oy + 7) }
-    if p.prop == .book && !dozing { drawBook(&c, x: cx - 1, y: g - 5, turn: p.turn) }     // dozing: drawn under its head
+    if p.prop == .book && !dozing { drawRatBook(&c, x: cx - 6, y: g - 5, turn: p.turn) }     // dozing: drawn under its head
     if !curled && p.outfit.glasses != .none {
         let (ex, ey) = e
         let onFours = art == ratStand || art == ratStandHat || art == ratCrouch
