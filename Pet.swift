@@ -557,7 +557,11 @@ final class Pet {
             guard edge != 2 || mode == .drift else { return }
             if family == .bat {
                 if inAir { flyGoal = .land; return }       // mid-flight: it flies home by itself (still napping after, if it was going to)
-                if mode != .drift { swoop(home: true) }
+                if mode != .drift {
+                    let asleep = keepSleeping()                  // napping from the menu: it flies home and hangs there asleep
+                    swoop(home: true)
+                    if let m = asleep { afterLand = m }
+                }
                 return
             }
             // Startled by the fullscreen app: a jump, and a dash for the top edge.

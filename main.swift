@@ -69,7 +69,7 @@ if let i = args.firstIndex(of: "--bubble-shot"), i + 2 < args.count {
     print(lines)
     exit(0)
 }
-if args.contains("--social-test") {
+if args.contains("--play-count-test") {
     // how often four pets get together to play, with gravity on and off (your settings are put back after)
     _ = NSApplication.shared
     MainActor.assumeIsolated {
