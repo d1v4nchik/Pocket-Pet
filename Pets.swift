@@ -2046,14 +2046,26 @@ private func sharkFrontOutfit(_ c: inout Canvas, _ p: Pose, ox: Int, oy: Int) {
         put(4, 6, .white); put(mirror(7), 6, .white)
         for x in 8...12 { put(x, 7, .frame) }
     case .round:
-        // big round frames with clear glass, its eyes looking huge behind them, each with a shine
-        for (x, y) in [(4, 6), (5, 6), (6, 6), (7, 6), (3, 7), (3, 8), (3, 9), (8, 7), (8, 8), (8, 9), (4, 10), (5, 10), (6, 10), (7, 10)] {
+        // big round lenses held flat in front of its face, frosted glass filling them, sat up on its head clear of its
+        // mouth; a bridge straight across between them and the arms going back at the sides. Its eyes show through,
+        // a little higher than without them, with a gap all round so they never run into the frame.
+        for y in 3...9 {
+            for x in 2...9 where !((x <= 3 || x >= 8) && (y <= 4 || y >= 8)) && !((x == 2 || x == 9) && (y == 3 || y == 4 || y == 8 || y == 9)) {
+                put(x, y, .glass); put(mirror(x), y, .glass)
+            }
+        }
+        for (x, y) in [(4, 3), (5, 3), (6, 3), (7, 3), (3, 4), (8, 4), (2, 5), (9, 5), (2, 6), (9, 6), (2, 7), (9, 7),
+                       (3, 8), (8, 8), (4, 9), (5, 9), (6, 9), (7, 9), (1, 5)] {
             put(x, y, .frame); put(mirror(x), y, .frame)
         }
-        for y in 7...9 { for x in 4...7 { put(x, y, .page); put(mirror(x), y, .page) } }
-        for y in 7...9 { for x in [5, 6] { put(x, y, .outline); put(mirror(x), y, .outline) } }
-        put(5, 7, .white); put(14, 7, .white)
-        for x in 9...11 { put(x, 7, .frame) }
+        put(10, 5, .frame)                                                // the bridge
+        switch p.eyes {
+        case .closed, .half: for (x, y) in [(4, 6), (5, 7), (6, 7), (7, 6)] { put(x, y, .outline); put(mirror(x), y, .outline) }
+        case .happy: for (x, y) in [(4, 7), (5, 6), (6, 6), (7, 7)] { put(x, y, .outline); put(mirror(x), y, .outline) }
+        default:
+            for y in 5...7 { for x in [5, 6] { put(x, y, .outline); put(mirror(x), y, .outline) } }
+            if ![.angry, .sad, .dizzy].contains(p.eyes) { put(5, 5, .white); put(14, 5, .white) }
+        }
     }
     if o.hat != .none && !p.nightcap { sharkHat(&c, o.hat, x: ox + 10, bottom: oy + 2, facing: true) }
 }
@@ -2098,9 +2110,9 @@ private func drawSleepingShark(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
     let ox = cx - 21, oy = g - (sharkSleeping.count - 1)
     c.sprite(ox, oy, sharkSleeping, ["B": .body, "W": .belly, "K": .outline])
     if p.eyes == .wide {
-        c.rect(ox + 35, oy + 14, 2, 2, .outline); c.set(ox + 35, oy + 14, .belly)       // its eye pops open
+        c.rect(ox + 35, oy + 13, 2, 2, .outline); c.set(ox + 35, oy + 13, .belly)       // its eye pops open
     } else {
-        c.hline(ox + 35, ox + 36, oy + 15, .outline)                                     // eye shut
+        for (x, y) in [(34, 13), (35, 14), (36, 14), (37, 13)] { c.set(ox + x, oy + y, .outline) }   // shut, a sleepy curve
     }
     if p.nightcap {
         // its nightcap pulled on over its head, the tip flopping down in front of its nose
@@ -2108,15 +2120,28 @@ private func drawSleepingShark(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
     }
     if p.outfit.hat != .none && !p.nightcap { sharkHat(&c, p.outfit.hat, x: ox + 35, bottom: oy + 6) }
     let o = p.outfit
-    // glasses over its eye, the arm running back along its head
-    if o.glasses == .shades || o.glasses == .hearts {
-        c.rect(ox + 34, oy + 14, 4, 2, o.glasses == .shades ? .lens : .lensPink)
-        if o.glasses == .hearts { c.set(ox + 36, oy + 14, .body); c.set(ox + 35, oy + 14, .white) }
-    } else if o.glasses == .round {
-        c.hline(ox + 34, ox + 37, oy + 13, .frame); c.set(ox + 33, oy + 14, .frame); c.set(ox + 38, oy + 14, .frame)
-        c.hline(ox + 34, ox + 37, oy + 16, .frame)
+    // glasses over its shut eye, the arm running back along its head
+    switch o.glasses {
+    case .none: break
+    case .shades:
+        for y in 12...14 { for x in 34...37 where !(y == 14 && (x == 34 || x == 37)) { c.set(ox + x, oy + y, .lens) } }
+        c.set(ox + 35, oy + 12, .white)
+        c.hline(ox + 30, ox + 33, oy + 12, .frame)
+    case .hearts:
+        for (x, y) in [(34, 12), (35, 12), (37, 12), (38, 12), (34, 13), (35, 13), (36, 13), (37, 13), (38, 13), (35, 14), (36, 14), (37, 14), (36, 15)] {
+            c.set(ox + x, oy + y, .lensPink)
+        }
+        c.set(ox + 35, oy + 12, .white)
+        c.hline(ox + 30, ox + 33, oy + 12, .frame)
+    case .round:
+        // seen side on, like glasses on a face in profile: the lens an upright oval just in front of its eye, with a
+        // glint, and the arm running back along its head over its eye
+        for (x, y) in [(38, 11), (39, 11), (37, 12), (40, 12), (37, 13), (40, 13), (37, 14), (40, 14), (38, 15), (39, 15)] {
+            c.set(ox + x, oy + y, .frame)
+        }
+        c.set(ox + 38, oy + 12, .glass)
+        for x in 30...36 { c.set(ox + x, oy + (x > 32 ? 12 : 11), .frame) }
     }
-    if o.glasses != .none { c.hline(ox + 30, ox + 33, oy + 13, .frame) }
     // its collar wraps round it behind its head, the bow tie, bell or bandana knot low down at its throat
     if o.neck != .none && o.neck != .bowtie {
         let grid = sharkSleeping.map { Array($0) }
@@ -2142,7 +2167,7 @@ private func drawSleepingShark(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
     case .none: knot = nil
     }
     if let (rows, map, kx, ky) = knot { c.sprite(ox + kx, oy + ky, rows, map) }
-    return Anchors(headX: ox + 34, headTop: oy + 7, headW: 8, eyes: [(ox + 35, oy + 15)], profile: true, neck: (ox + 30, oy + 10))
+    return Anchors(headX: ox + 34, headTop: oy + 7, headW: 8, eyes: [(ox + 35, oy + 14)], profile: true, neck: (ox + 30, oy + 10))
 }
 
 /// Lying asleep on the floor (drawn with `drawSleepingShark`).
