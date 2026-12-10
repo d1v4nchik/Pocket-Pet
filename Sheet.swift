@@ -12,7 +12,7 @@ var sheetGlasses: Glasses?
 
 func renderSheet(_ path: String, only: String? = nil) {
     let key = only == "key"
-    let s: CGFloat = only == nil ? 2 : (key ? 3 : 5)
+    let s: CGFloat = only == nil ? 2 : (key || only == "sheepkit" ? 3 : 5)
     var cells: [(String, Canvas, [CGColor])] = []
 
     func add(_ name: String, _ sp: Species, _ edit: (inout Pose) -> Void) {
@@ -26,6 +26,27 @@ func renderSheet(_ path: String, only: String? = nil) {
         cells.append((name, c, makePalette(sp.colors)))
     }
 
+    if only == "sheepkit" {            // every accessory on Puff, one per row, across every pose it takes
+        let poses: [(String, (inout Pose) -> Void)] = [
+            ("STAND", { _ in }), ("WALK", { $0.stance = .walk; $0.phase = 1.2 }), ("SIT", { $0.stance = .sit }),
+            ("HOP", { $0.stance = .leap; $0.eyes = .happy }), ("DROP", { $0.stance = .leap; $0.arm = .down }),
+            ("LAND", { $0.stance = .crouch }), ("LIE", { $0.stance = .lie; $0.eyes = .half }),
+            ("POPCORN", { $0.stance = .sit; $0.prop = .popcorn; $0.arm = .scoop; $0.eyes = .up }),
+            ("READ", { $0.prop = .book; $0.stance = .lie; $0.headDY = 1 }),
+            ("TYPE", { $0.stance = .sit; $0.prop = .laptop; $0.arm = .tap; $0.headDY = 1 }),
+            ("NAP", { $0.stance = .curl; $0.eyes = .closed }), ("WAKE", { $0.stance = .curl; $0.eyes = .wide }),
+            ("HELD", { $0.stance = .held }), ("UMBRELLA", { $0.stance = .umbrella }),
+            ("GLASS", { $0.stance = .front; $0.eyes = .happy }), ("UPRIGHT", { $0.stance = .upright; $0.eyes = .happy }),
+            ("DANCE", { $0.stance = .stand; $0.lean = 1; $0.hop = 1; $0.eyes = .happy }),
+            ("CARRY", { $0.stance = .sit; $0.blush = true; $0.eyes = .up }),
+        ]
+        var kits: [(String, (inout Pose) -> Void)] = [("NONE", { _ in })]
+        for h in Hat.allCases where h != .none { kits.append((h.rawValue.uppercased(), { $0.outfit.hat = h })) }
+        for g in Glasses.allCases where g != .none { kits.append((g.rawValue.uppercased(), { $0.outfit.glasses = g })) }
+        for n in Neckwear.allCases where n != .none { kits.append((n.rawValue.uppercased(), { $0.outfit.neck = n })) }
+        kits.append(("PHONES", { $0.phones = true })); kits.append(("NIGHTCAP", { $0.nightcap = true }))
+        for (kn, kit) in kits { for (pn, pose) in poses { add("\(kn) \(pn)", .sheep) { pose(&$0); kit(&$0) } } }
+    }
     if only == "turn" {                // one page turn, frame by frame
         for (i, k) in [0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0].enumerated() {
             add("FRAME \(i + 1)", .ginger) { $0.prop = .book; $0.turn = k; $0.stance = .lie; $0.headDY = 1; $0.tailUp = false; if k > 0.15 && k < 0.8 { $0.headDX = -1 } }
@@ -134,7 +155,7 @@ func renderSheet(_ path: String, only: String? = nil) {
             add("HAPPY", sp) { $0.eyes = .happy; $0.mouth = sp.family == .dog ? .tongue : .open; $0.blush = true; if !sp.isBird { $0.stance = .sit } }
         }
     }
-    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" && only != "ratlook" {
+    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" && only != "ratlook" && only != "sheepkit" {
         add(sanitize(sp.title), sp) { _ in }
         add("WALK", sp) { $0.stance = .walk; $0.phase = 1.2 }
         add("SIT", sp) { $0.stance = .sit; $0.tailUp = false }
@@ -195,7 +216,7 @@ func renderSheet(_ path: String, only: String? = nil) {
         for i in 0..<4 { cells.append(("RANDOM", itemCanvas(.butterfly, bites: 0, frame: i == 3 ? 1 : 0, variant: i), makePalette(randomButterflyPalette()))) }
     }
 
-    let cols = only == nil ? 10 : (key ? 9 : (only == "necks" || only == "hats" ? 8 : 6))
+    let cols = only == "sheepkit" ? 18 : only == nil ? 10 : (key ? 9 : (only == "necks" || only == "hats" ? 8 : 6))
     let cellW = CGFloat(canvasW) * s + 8, cellH = CGFloat(canvasH) * s + 22
     let rowsN = (cells.count + cols - 1) / cols
     let W = Int(CGFloat(cols) * cellW), H = Int(CGFloat(rowsN) * cellH)

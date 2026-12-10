@@ -3145,6 +3145,11 @@ private func sheepFace(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top: 
     case .tongue: c.set(fx + 6, fy + 9, .tongue); c.set(fx + 6, fy + 10, .tongue)
     case .open: c.hline(fx + 5, fx + 7, fy + 8, .mouth); c.set(fx + 6, fy + 9, .mouth)
     }
+    sheepPhones(&c, p, fx, fy, top: top)
+}
+
+/// Its own headphones: the band arched over its wool, a pad on each ear (under a hat only the pads show).
+private func sheepPhones(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top: Int) {
     if p.phones {
         // its own headphones: the band arched over its wool, a pad on each ear
         if p.outfit.hat == .none || p.nightcap {
@@ -3216,6 +3221,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             for x in [fx + 2, fx + 9] {                                        // shut eyes: soft little curves
                 c.set(x - 1, fy + 3, .eyeHi); c.hline(x, x + 1, fy + 4, .eyeHi); c.set(x + 2, fy + 3, .eyeHi)
             }
+            sheepPhones(&c, p, fx, fy, top: top)                                // asleep with its headphones still on
         } else { sheepFace(&c, p, fx, fy, top: top) }                          // waking up: eyes open
     } else if st == .lie || st == .curl || restingProp {
         // lying down (asleep, reading, typing, watching): its head resting at the front
@@ -3539,7 +3545,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         if p.stance == .curl { p.nightcap = false }                          // curled up asleep, it wears its own
     case .sheep:
         a = drawSheep(&c, p, cx: cx); p.phones = false          // it wears its own, on its ears
-        if p.stance == .curl { p.outfit.glasses = .none }               // asleep with its chin down: glasses off
+        if p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // asleep: round ones come off, shades stay on
     case .turtle: a = drawTurtle(&c, p, cx: cx)
     default: a = drawQuad(&c, sp, p, cx: cx)
     }
