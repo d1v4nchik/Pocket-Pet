@@ -124,6 +124,11 @@ final class Pet {
     /// Points per pixel: the rat is drawn smaller than the others, so it's a little thing next to a cat or a dog.
     var s: CGFloat { world.scale * species.bodySize }
     var t: Double { world.t }
+    /// Each pet is a few bars ahead or behind the others in its routine (whole beats, so it stays on the beat),
+    /// and some bob at half time: two pets listening together don't move in lockstep.
+    let danceShift = Double(Int.random(in: 0..<96)) * 0.42
+    let halfTimeBob = Bool.random()
+    private var mt: Double { t + danceShift }
     var panel: Panel!
     var view: PetView!
     let bubble = BubbleWindow()
@@ -2354,31 +2359,31 @@ final class Pet {
     /// Birds tuck their head down to sleep (k = 0...1).
     /// The beat the pets dance to (0.42 s), and where we are in the four-bar routine that goes round.
     private func beatClock() -> (beatT: Double, b: Double, bar: Int, inBar: Double) {
-        let bt = 0.42, beatT = t / bt
-        return (beatT, beatT.truncatingRemainder(dividingBy: 1), Int(t / (bt * 4)) % 4, t.truncatingRemainder(dividingBy: bt * 4) / bt)
+        let bt = 0.42, beatT = mt / bt
+        return (beatT, beatT.truncatingRemainder(dividingBy: 1), Int(mt / (bt * 4)) % 4, mt.truncatingRemainder(dividingBy: bt * 4) / bt)
     }
 
     /// Every sixth time round the four bars (about once every 40 seconds) the pet breaks into its own little dance,
     /// spin and all; the rest of the time it just bobs its head to the beat.
-    private func dancingShow() -> Bool { Int(t / (0.42 * 16)) % 6 == 5 }
+    private func dancingShow() -> Bool { Int(mt / (0.42 * 16)) % 6 == 5 }
 
     /// The everyday groove: sat (or stood, for the birds) bobbing its head on the beat, a sway (or a flutter of wings) now and then.
     private func headBob(_ p: inout Pose, blink: Bool) {
-        let beat = Int(t / 0.42) % 2
-        let bar = Int(t / 1.68) % 4
+        let beat = Int(mt / (halfTimeBob ? 0.84 : 0.42)) % 2
+        let bar = Int(mt / 1.68) % 4
         p.eyes = bar % 2 == 0 ? .happy : (blink ? .closed : .open)
         if isBird {
-            let flapFast = Int(t / 0.09) % 2 == 0
+            let flapFast = Int(mt / 0.09) % 2 == 0
             p.stance = bar == 1 ? .walk : .stand
             p.phase = beat == 0 ? 1.2 : 4.3
             p.bob = beat; p.headDX = beat
             if bar == 3 { p.arm = flapFast ? .raised : .rest }
         } else {
-            p.stance = .sit; p.tailUp = true; p.tail = t * 4
+            p.stance = .sit; p.tailUp = true; p.tail = mt * 4
             p.headDY = beat
             if bar == 3 {
                 // swaying side to side, eyes shut, lost in the song (no paw in the air: a raised paw read badly)
-                p.lean = Int((1.6 * sin(Double.pi * t / 0.42)).rounded()); p.eyes = .happy; p.blush = true; p.tail = t * 8
+                p.lean = Int((1.6 * sin(Double.pi * mt / 0.42)).rounded()); p.eyes = .happy; p.blush = true; p.tail = mt * 8
             }
         }
     }
@@ -2393,7 +2398,7 @@ final class Pet {
         let sway = sin(pi * beatT)                               // -1...1, side to side once every two beats
         let nod = b < 0.35                                       // the first part of each beat
         let nod2 = (b * 2).truncatingRemainder(dividingBy: 1) < 0.35       // double time
-        let flutter = Int(t / 0.09) % 2 == 0                     // wings beating fast, never one held up
+        let flutter = Int(mt / 0.09) % 2 == 0                     // wings beating fast, never one held up
         p.eyes = nod ? .happy : (blink ? .closed : .open)
         // the big move's spin: two beats, easing in and out, a jump at the top
         func spin(height: Int = 3) {
@@ -2435,7 +2440,7 @@ final class Pet {
             }
         case .fox, .dalmatian:
             // on its feet, tail going, a bouncy play bow, and the fox's big move is its mouse pounce
-            p.stance = .stand; p.tailUp = true; p.tail = t * 14; p.mouth = .tongue
+            p.stance = .stand; p.tailUp = true; p.tail = mt * 14; p.mouth = .tongue
             switch bar {
             case 0: p.hop = bounce
             case 1: p.stance = nod ? .crouch : .stand; p.hop = nod ? 0 : bounce                          // play bows
@@ -2450,7 +2455,7 @@ final class Pet {
             }
         case .redPanda:
             // up on its hind legs, the way red pandas stand to look big, and twirls
-            p.tailUp = true; p.tail = t * 6
+            p.tailUp = true; p.tail = mt * 6
             switch bar {
             case 0: p.stance = .upright; p.lean = Int((2 * sway).rounded()); p.hop = bounce
             case 1: p.stance = .sit; p.slide = Int((b * 2).truncatingRemainder(dividingBy: 1) < 0.5 ? 1 : -1)   // a wiggle
@@ -2494,7 +2499,7 @@ final class Pet {
             }
         default:
             // the cats: sat down, a big tail swish, a butt wiggle, the spin
-            p.stance = .sit; p.tailUp = true; p.tail = t * 10
+            p.stance = .sit; p.tailUp = true; p.tail = mt * 10
             switch bar {
             case 0: p.hop = bounce; p.lean = Int((2.4 * sway).rounded())
             case 1: p.slide = (b * 2).truncatingRemainder(dividingBy: 1) < 0.5 ? 1 : -1; p.headDY = nod ? 1 : 0   // butt wiggle
