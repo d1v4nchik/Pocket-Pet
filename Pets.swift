@@ -3096,13 +3096,16 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         if p.prop == .laptop {
             // typing: sat up straight behind its laptop (we see the back of the lid), front hooves on the keys,
             // one bobbing up and down as it taps
+            // the lid sits low, on its tummy's wool under its chin, so its whole face shows above it, and the
+            // little hooves rest on the lid's top edge against the white wool, where they read as hooves
             let tapL = p.arm == .tap ? 1 : 0
             c.hline(cx - 8, cx + 8, g, .lapDark)                                    // the keyboard's front edge
-            c.rect(cx - 7, g - 7, 15, 7, .lapLight)                                 // the lid, seen from behind
-            c.rect(cx - 7, g - 6, 1, 6, .lapDark); c.rect(cx + 7, g - 6, 1, 6, .lapDark)
-            c.rect(cx - 1, g - 4, 2, 2, .screen)                                    // a little glowing logo
-            for (hx, lift) in [(cx - 5, tapL), (cx + 3, 0)] where !(hoof != nil && hx > cx) {
-                c.rect(hx, g - 8 - lift, 2, 2, .mark2)                              // hooves over the top of the lid
+            c.rect(cx - 7, g - 5, 15, 5, .lapLight)                                 // the lid, seen from behind
+            c.hline(cx - 7, cx + 7, g - 5, .lapDark)                                // its top edge
+            c.rect(cx - 1, g - 3, 2, 2, .screen)                                    // a little glowing logo
+            for (hx, lift) in [(cx - 8, tapL), (cx + 5, 0)] where !(hoof != nil && hx > cx) {
+                c.rect(hx, g - 7 - lift, 3, 2, .mark2)                              // a hoof on the edge of the lid
+                c.set(hx + 1, g - 6 - lift, .markShade)                             // its little split
             }
         }
         if let h = hoof {
