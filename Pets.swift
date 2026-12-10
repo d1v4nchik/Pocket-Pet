@@ -3063,10 +3063,10 @@ private func sheepFace(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top: 
 private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     let g = c.h - 2
     let st = p.stance
-    let restingProp = p.prop == .laptop || p.prop == .popcorn || p.prop == .book
+    let restingProp = p.prop == .popcorn || p.prop == .book
     var fx = 0, fy = 0, top = 0
 
-    if [.sit, .held, .umbrella, .front, .upright].contains(st) && !restingProp {
+    if ([.sit, .held, .umbrella, .front, .upright].contains(st) && !restingProp) || p.prop == .laptop {
         // facing you: sat for its picture, held up, gliding down under the umbrella, up against the glass, holding
         // the calendar or a glass of water
         let ox = cx - 11
@@ -3092,7 +3092,19 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             drawGlass(&c, x: up ? fx + 8 : ox + 16, y: up ? fy + 6 : oy + 13)
             hoof = up ? (fx + 8, fy + 11) : (ox + 16, oy + 18)
         }
-        if p.arm == .raised && hoof == nil { hoof = (ox + 20, oy + 9) }       // a wave
+        if p.arm == .raised && hoof == nil { hoof = (ox + 20, oy + 9) }       // a wave (typing: hooray, done!)
+        if p.prop == .laptop {
+            // typing: sat up straight behind its laptop (we see the back of the lid), front hooves on the keys,
+            // one bobbing up and down as it taps
+            let tapL = p.arm == .tap ? 1 : 0
+            c.hline(cx - 8, cx + 8, g, .lapDark)                                    // the keyboard's front edge
+            c.rect(cx - 7, g - 7, 15, 7, .lapLight)                                 // the lid, seen from behind
+            c.rect(cx - 7, g - 6, 1, 6, .lapDark); c.rect(cx + 7, g - 6, 1, 6, .lapDark)
+            c.rect(cx - 1, g - 4, 2, 2, .screen)                                    // a little glowing logo
+            for (hx, lift) in [(cx - 5, tapL), (cx + 3, 0)] where !(hoof != nil && hx > cx) {
+                c.rect(hx, g - 8 - lift, 2, 2, .mark2)                              // hooves over the top of the lid
+            }
+        }
         if let h = hoof {
             c.thick(ox + 16, oy + 19, h.0, h.1 + 1, 2, .mark2)
             c.hline(h.0, h.0 + 1, h.1, .markShade)
@@ -3104,11 +3116,6 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         fx = ox + 15; fy = oy + 5; top = oy
         sheepFace(&c, p, fx, fy, top: top)
         if p.prop == .book { drawBook(&c, x: fx - 2, y: g - 5, turn: p.turn) }        // open in front of its chin
-        if p.prop == .laptop {
-            drawLaptop(&c, lx: ox + 31, g: g)
-            let tip = (ox + 34 - (p.arm == .tap ? 1 : 0), g - (p.arm == .tap ? 2 : 3))
-            c.thick(ox + 27, g - 2, tip.0, tip.1, 2, .mark2)
-        }
         if p.prop == .popcorn {
             drawPopcorn(&c, bx: ox + 32, g: g)
             if p.arm == .scoop { c.thick(ox + 27, g - 2, ox + 33, g - 9, 2, .mark2) }
