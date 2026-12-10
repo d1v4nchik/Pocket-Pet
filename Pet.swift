@@ -144,7 +144,8 @@ final class Pet {
     var apexY: CGFloat = 0
     var inAir = false               // birds flying
     var umbrella = false
-    var nextBound = 0.0               // the sheep jumping down like a mountain goat: when it next springs off a ledge
+    // the sheep hopping down like a goat down a cliff: zigzagging from ledge to ledge, a little stop on each one
+    var perchUntil = -1.0, ledgeY: CGFloat = 0, onLedge = false
     var moving = false, running = false, walkT = 0.0, flapT = 0.0
 
     // brain
@@ -638,7 +639,7 @@ final class Pet {
         guard m != mode else { return }
         let floorPlay = mode == .social && edgeWalker
         if mode == .eating { releaseFood() }
-        if mode == .glide { umbrella = false }
+        if mode == .glide { umbrella = false; onLedge = false; ledgeY = 0 }
         mode = m
         modeT = 0
         if floorPlay { p = perimeterP(nearX: x, y: y) }        // done playing on the bottom edge: back on the edge track
@@ -1249,18 +1250,31 @@ final class Pet {
         let fdt = CGFloat(dt)
         let fl = world.floorY(x, y)
         if species == .sheep {
-            // no umbrella: it bounds down like a goat coming down a cliff, springing off one ledge after another, legs
-            // tucked up in the air and front hooves reaching down for the next landing
-            if !quickDrop && modeT > 0.15 && vy < -140 * s / 4 && y - fl > 45 && t > nextBound {
-                vy = 150 * s / 4
-                if abs(vx) < 20 * s / 4 { vx = CGFloat(facing) * 70 * s / 4 }
-                if (x < world.xRange(margin).lowerBound + 40 && vx < 0) || (x > world.xRange(margin).upperBound - 40 && vx > 0) { vx = -vx }
-                facing = vx < 0 ? -1 : 1
-                nextBound = t + 0.42
-                world.synth.play("boing")
+            // no umbrella: it hops down like a goat coming down a cliff. Goats zigzag: a hop down and across to a
+            // ledge, all four hooves landing together, a short stop to steady itself and turn, then a hop down the
+            // other way. Unhurried: about one hop a second, each dropping roughly its own height.
+            let drop = 80 * s / 4
+            if onLedge {
+                vx = 0; vy = 0; y = ledgeY
+                if t > perchUntil {                                   // spring off, down the other way
+                    onLedge = false
+                    let r = world.xRange(margin)
+                    var dir: CGFloat = -CGFloat(facing)
+                    if x < r.lowerBound + 40 { dir = 1 } else if x > r.upperBound - 40 { dir = -1 }
+                    facing = dir < 0 ? -1 : 1
+                    vx = dir * 55 * s / 4; vy = 160 * s / 4
+                    world.synth.play("boing")
+                }
+            } else if !quickDrop && modeT > 0.15 && vy < 0 {
+                if ledgeY == 0 || ledgeY < fl { ledgeY = y + drop * 0.5 }           // first hop: wherever it was let go
+                let next = ledgeY - drop
+                if y <= next && next - fl > drop * 0.6 {                  // lands on the next ledge down (not the floor yet)
+                    onLedge = true; ledgeY = next; y = next; vx = 0; vy = 0
+                    perchUntil = t + rnd(0.28, 0.38)
+                    spawn(.puff, Double(cx), Double(chh - 2), vy: -1, life: 0.35)
+                }
             }
-            vy = max(vy - 1500 * fdt * s / 4, -330 * s / 4)
-            vx *= pow(0.6, fdt)
+            if !onLedge { vy = max(vy - 900 * fdt * s / 4, -420 * s / 4) }
         } else if !umbrella && !quickDrop && modeT > 0.2 && vy < 0 && y - fl > 60 {
             umbrella = true
             world.synth.play(family == .rodent ? "whoosh" : "pop")       // the rat's tail starts whirling
@@ -1288,6 +1302,7 @@ final class Pet {
         if y <= fl {
             y = fl; vx = 0; vy = 0
             quickDrop = false
+            onLedge = false; ledgeY = 0
             if umbrella {
                 umbrella = false
                 spawn(.puff, Double(cx), Double(chh - 30), vy: -2, life: 0.5)
@@ -2299,8 +2314,10 @@ final class Pet {
             }
         case .glide where species == .sheep:
             // bounding down: tucked up just after it springs, hooves reaching down as it drops to the next ledge
-            p.stance = vy > -90 * s / 4 ? .leap : .stand; p.bob = 0
-            p.eyes = vy > -90 * s / 4 ? .happy : .open; p.mouth = .closed
+            // on a ledge: knees bent as it lands, then standing to look down for the next one
+            if onLedge { p.stance = perchUntil - t > 0.2 ? .crouch : .stand; p.eyes = .open }
+            else { p.stance = vy > -120 * s / 4 ? .leap : .stand; p.eyes = vy > -120 * s / 4 ? .happy : .open }
+            p.bob = 0; p.mouth = .closed
         case .glide:
             p.stance = umbrella ? .umbrella : .held; p.bob = 0
             p.phase = t * (umbrella ? (family == .rodent ? 5 : 2) : 10)     // the rat's tail whirls
