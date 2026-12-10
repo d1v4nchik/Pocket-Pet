@@ -2160,6 +2160,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         let up = roomForHat || sp == .bat ? 8 : 4       // the bat's ears stick up
         let crop = sp == .turtle ? c.cropped(a.headX - 8, a.headTop - 1, a.headX + 8, a.headTop + 13)      // its whole round face
             : sp == .shark ? c.cropped(a.headX - 10, a.headTop - (roomForHat ? 8 : 3), a.headX + 10, a.headTop + 13)   // fin to chin
+            : sp == .sheep ? c.cropped(a.headX - 10, a.headTop - (roomForHat ? 7 : 1), a.headX + 10, a.headTop + 14)   // horn to horn, chin and tongue
             : sp == .parrot ? c.cropped(a.headX - 6, a.headTop - up, a.headX + 7, a.headTop + 10)   // crown to the tip of its beak
             : sp == .rat ? c.cropped(a.headX - 8, a.headTop - (roomForHat ? 8 : 2), a.headX + 7, a.headTop + 10)    // ear to ear
             : a.profile

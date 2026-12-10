@@ -144,6 +144,7 @@ final class Pet {
     var apexY: CGFloat = 0
     var inAir = false               // birds flying
     var umbrella = false
+    var nextBound = 0.0               // the sheep jumping down like a mountain goat: when it next springs off a ledge
     var moving = false, running = false, walkT = 0.0, flapT = 0.0
 
     // brain
@@ -196,6 +197,9 @@ final class Pet {
     // the rat: a quick dash (or bolting from a cat), and when it next looks round for cats
     var dashing = false, fleeing = false, nextCatCheck = 0.0
     weak var fleeFrom: Pet?
+    // the rat riding on the sheep's head: whose head, how far up it is (0 on the floor, 1 on top), where it hopped from
+    weak var riding: Pet?
+    var rideHop = 0.0, rideStart: CGFloat = 0
     // study mode: 0 reading, 1 thinking very hard, 2 dozing over the book, 3 jolted awake
     var studyState = 0, studyUntil = 0.0, nextThink = 0.0, nextPage = 0.0, pageUntil = 0.0, dozeAt = 0.0
     var followUntil = 0.0             // "come here": tags along after the cursor until then (forever = until you stop it)
@@ -1244,11 +1248,25 @@ final class Pet {
     func glideThink(_ dt: Double) {
         let fdt = CGFloat(dt)
         let fl = world.floorY(x, y)
-        if !umbrella && !quickDrop && modeT > 0.2 && vy < 0 && y - fl > 60 {
+        if species == .sheep {
+            // no umbrella: it bounds down like a goat coming down a cliff, springing off one ledge after another, legs
+            // tucked up in the air and front hooves reaching down for the next landing
+            if !quickDrop && modeT > 0.15 && vy < -140 * s / 4 && y - fl > 45 && t > nextBound {
+                vy = 150 * s / 4
+                if abs(vx) < 20 * s / 4 { vx = CGFloat(facing) * 70 * s / 4 }
+                if (x < world.xRange(margin).lowerBound + 40 && vx < 0) || (x > world.xRange(margin).upperBound - 40 && vx > 0) { vx = -vx }
+                facing = vx < 0 ? -1 : 1
+                nextBound = t + 0.42
+                world.synth.play("boing")
+            }
+            vy = max(vy - 1500 * fdt * s / 4, -330 * s / 4)
+            vx *= pow(0.6, fdt)
+        } else if !umbrella && !quickDrop && modeT > 0.2 && vy < 0 && y - fl > 60 {
             umbrella = true
             world.synth.play(family == .rodent ? "whoosh" : "pop")       // the rat's tail starts whirling
         }
-        if umbrella {
+        if species == .sheep {
+        } else if umbrella {
             vy += (-105 * s / 4 - vy) * min(1, fdt * 4)
             vx *= pow(0.3, fdt)
             x += CGFloat(sin(mt * 2.2)) * 22 * fdt * s / 4
@@ -1540,6 +1558,10 @@ final class Pet {
 
     func physics(_ dt: Double) {
         let fdt = CGFloat(dt)
+        if let h = riding {
+            if mode == .social, pal === h, h.pal === self, h.mode == .social, h.edge == 0, !h.inAir { ride(on: h); return }
+            riding = nil; rideHop = 0; hopV = 0                  // the ride's over (picked up, food...): it drops down
+        }
         if hopV != 0 || hopY > 0 {
             hopV -= 1500 * fdt * s / 4
             hopY += hopV * fdt
@@ -1721,7 +1743,7 @@ final class Pet {
         if species == .shark { hearts(1); say(["♥"], 0.9); return }
         switch family {
         case .cat: say([["HSS!", "*SWAT*"].randomElement()!], 1.0); world.synth.play("hiss")
-        case .dog: say([["WOOF!", "WOOF WOOF!"].randomElement()!], 1.0); world.synth.play(species.vocal.sound)
+        case .dog: say([species == .sheep ? "BAA!" : ["WOOF!", "WOOF WOOF!"].randomElement()!], 1.0); world.synth.play(species.vocal.sound)
         case .bird, .bat:
             say([family == .bat ? "EEP!" : eek], 0.9); world.synth.play(isBird ? birdCall : species.vocal.sound)
             if inAir {                                   // darts off out of its way
@@ -1863,7 +1885,7 @@ final class Pet {
         guard world.startleOnMusic, world.musicPlaying, world.musicStartedAt > t - modeT else { return false }
         forcedNap = false
         spawnBang()
-        say([family == .cat ? eek : family == .dog ? "YIKES!" : isBird ? "AAAH!" : "EEK!"], 1.6)
+        say([family == .cat ? eek : species == .sheep ? "MEEEH!" : family == .dog ? "YIKES!" : isBird ? "AAAH!" : "EEK!"], 1.6)
         world.synth.play(family == .cat ? "hiss" : family == .bird ? birdCall : species.vocal.sound)
         hopV = 260 * s / 4                     // a jolt, then it shrinks down and trembles
         scaredUntil = t + 2.4
@@ -2110,6 +2132,7 @@ final class Pet {
         if moving {
             p.stance = .walk
             p.phase = walkT * (running ? 16 : 9)
+            if species == .sheep { p.phase = walkT * (running ? 11 : 8) }        // its hops stay bouncy, not a jitter, when it runs
             p.running = running
             if isBird { p.bob = sin(p.phase * 2) > 0.3 ? 1 : 0; p.headDX = sin(p.phase * 2) > 0 ? 1 : 0 }
         }
@@ -2274,6 +2297,10 @@ final class Pet {
                 p.eyes = modeT < 0.6 ? .wide : (Int(mt / 1.5) % 3 == 0 ? .closed : .happy)
                 p.mouth = modeT < 0.6 ? .open : (family == .dog ? .tongue : .closed)
             }
+        case .glide where species == .sheep:
+            // bounding down: tucked up just after it springs, hooves reaching down as it drops to the next ledge
+            p.stance = vy > -90 * s / 4 ? .leap : .stand; p.bob = 0
+            p.eyes = vy > -90 * s / 4 ? .happy : .open; p.mouth = .closed
         case .glide:
             p.stance = umbrella ? .umbrella : .held; p.bob = 0
             p.phase = t * (umbrella ? (family == .rodent ? 5 : 2) : 10)     // the rat's tail whirls
@@ -2346,6 +2373,8 @@ final class Pet {
         }
         // the shark's jaws open and shut with its mouth while it chatters, gets cross, wriggles, munches popcorn or pants
         if species == .shark && [.vocal, .angry, .held, .watching, .tired].contains(mode) { p.chomp = true }
+        // the sheep pokes its tongue out now and then, a little "bleh" for a couple of seconds, not all the time like a dog
+        if species == .sheep && p.mouth == .tongue && t.truncatingRemainder(dividingBy: 9) > 2 { p.mouth = .closed }
         // "completely still": the same frame every time (no blinking, swaying, tapping or dancing; props stay)
         if stillness == 2 && [.idle, .typing, .watching, .listening].contains(mode) {
             p.bob = 0; p.phase = 0; p.tail = 0; p.wiggle = 0; p.headDX = 0; p.headDY = 0
@@ -2426,6 +2455,16 @@ final class Pet {
             case 3: if nod2 { p.eyes = .closed; p.mouth = .closed }; p.hop = Int((abs(sin(beatT * 2 * pi)) * 1.5).rounded())
             default:
                 if bigMove { spin() } else { p.eyes = .happy; p.blush = true; p.hop = inBar < 3 ? bounce : 0 }
+            }
+        case .sheep:
+            // sat facing you bobbing its woolly head, then little springy hops on the spot with its tongue out
+            p.stance = .sit
+            switch bar {
+            case 0: p.bob = nod ? 1 : 0; p.eyes = nod ? .happy : (blink ? .closed : .open)
+            case 1: p.stance = .stand; p.hop = bounce * 2; p.mouth = .tongue; p.lean = Int((1.4 * sway).rounded())
+            case 3: p.bob = nod2 ? 1 : 0; p.mouth = .tongue; p.blush = true
+            default:
+                if bigMove && dancingShow() { spin() } else { p.eyes = .happy; p.blush = true; p.mouth = .tongue; p.hop = inBar < 3 ? bounce : 0 }
             }
         case .goose:
             p.stance = .stand

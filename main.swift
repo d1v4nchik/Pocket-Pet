@@ -229,7 +229,7 @@ if args.contains("--social-test") {
             (.goose, .ginger, [.honk, .boop]), (.fox, .goose, [.honk]), (.parrot, .dalmatian, [.mimic]), (.calico, .parrot, [.mimic]),
             (.redPanda, .ginger, [.fight, .groom]), (.redPanda, .dalmatian, [.hiss]), (.goose, .redPanda, [.honk]),
             (.ginger, .rat, [.mouse, .mouse, .mouse, .mouse]), (.rat, .tuxedo, [.mouse]), (.rat, .dalmatian, [.sniff, .chase]),
-            (.rat, .fox, [.sniff, .boop])]
+            (.rat, .fox, [.sniff, .boop]), (.sheep, .rat, [.ride, .ride]), (.rat, .sheep, [.ride])]
         for (a, b, games) in pairs {
             var plots = a == .ginger ? [0, 1, 3, 0] : [2]
             for c in w.companions { w.toggleCompanion(c.species) }
