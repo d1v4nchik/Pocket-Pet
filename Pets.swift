@@ -3600,25 +3600,26 @@ private func quadGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         if p.outfit.glasses == .hearts { c.set(L, top + h, .lensPink); c.set(R + 1, top + h, .lensPink) }
         c.hline(L + 2, R - 1, top, .frame)                                   // the bridge
     case .round:
-        if p.stance == .curl { break }                       // curled up asleep it's taken them off: they'd box in its face
-        // happy ^ eyes are three wide (the outer leg one further out): the windows widen so the whole ^ shows. Big round
-        // eyes (wide, or looking up) would fill a two-wide window and read as a dark lens, so there the window takes a column of fur
-        // either side of the eye, the two meeting on one shared bar in the middle.
-        let happy = p.eyes == .happy, big = tall || p.eyes == .up
-        let wins: [(Int, Int)] = happy ? [(L - 1, 3), (R, 3)] : big ? [(L - 1, 4), (R - 1, 4)] : [(L, 2), (R, 2)]
-        let wide = happy || big
-        for (i, (x0, w)) in wins.enumerated() {
-            // big, the top bar's outer cell would sit past the head where it narrows: it stops a cell short there
-            let tl = big && i == 0 ? x0 + 1 : x0, tr = big && i == 1 ? x0 + w - 2 : x0 + w - 1
-            c.hline(tl, tr, top - 1, .frame); c.hline(x0, x0 + w - 1, top + h, .frame)
-            for y in top..<(top + h) {
-                // wide, the outer side would land on the head's edge and push the outline out a cell: the head's own
-                // outline closes the frame there instead
-                if !wide || i == 1 { c.set(x0 - 1, y, .frame) }
-                if !wide || i == 0 { c.set(x0 + w, y, .frame) }
+        if p.stance == .curl { break }                       // curled up asleep it's taken them off
+        // big clear nerdy lenses: a 4-wide window of light glass over each eye, the two meeting on one shared bar over
+        // its nose, the head's own outline closing them at the sides, and its eye drawn big and dark inside each with a
+        // shine, so they read as glasses, never shades
+        // the glass rows: one above the eye (none when the eyes are tall or looking up: there's no room under the ears),
+        // and the foot of each frame stops short of the middle, so its nose and mouth still show
+        let gt = tall || p.eyes == .up ? top : top - 1, gb = top + h - 1
+        for (i, x0) in [L - 1, R - 1].enumerated() {
+            c.rect(x0, gt, 4, gb - gt + 1, .glass)
+            c.hline(i == 0 ? x0 + 1 : x0, i == 0 ? x0 + 3 : x0 + 2, gt - 1, .frame)   // top, a cell short at the head's edge
+            c.hline(i == 0 ? x0 : x0 + 1, i == 0 ? x0 + 2 : x0 + 3, gb + 1, .frame)   // foot, stopping short of its nose
+            let ex = x0 + 1
+            switch p.eyes {
+            case .closed, .half, .sad, .angry: c.hline(ex, ex + 1, top + 1, .eye)
+            case .happy: c.set(ex - 1, top + 1, .eye); c.set(ex, top, .eye); c.set(ex + 1, top, .eye); c.set(ex + 2, top + 1, .eye)
+            default:
+                c.rect(ex, top, 2, h, .eye); c.set(ex, top, .white)
             }
         }
-        if !big { c.hline(L + (happy ? 2 : 3), R - 2, top, .frame) }        // the bridge (wide eyes share a bar instead)
+        for y in (gt - 1)...gb { c.set(L + 3, y, .frame) }     // the shared middle bar, stopping above its nose
     }
 }
 
