@@ -254,7 +254,14 @@ final class Pet {
     /// What a bird says when startled, picked up or told off (the shark blows a bubble).
     var birdCall: String { species == .shark ? "pop" : "squawk" }
     /// Walking the screen edges instead of the floor: zero gravity, or a fullscreen app (then only the top edge).
-    var wallMode: Bool { !isBird && (!world.gravity || world.fullscreenUp || family == .bat) }
+    /// While it plays with a friend down on the bottom edge (gravity off), it's on the floor like any other pet.
+    var wallMode: Bool {
+        !isBird && (!world.gravity || world.fullscreenUp || family == .bat) && !(mode == .social && edgeWalker && edge == 0)
+    }
+    /// Gravity off, a ground pet walks round the screen edges: it still comes down to the bottom one to meet friends.
+    var edgeWalker: Bool { !isBird && family != .bat && !world.gravity && !world.fullscreenUp }
+    /// Where pets meet up and play: the floor, or the bottom edge of the screen with gravity off.
+    var onFloor: Bool { !wallMode || (edgeWalker && edge == 0) }
     var flyMode: Bool { isBird ? (!world.gravity || world.fullscreenUp) : batFlies }
     /// Gravity off: the bat goes on long free flights round the screen, and hangs from the top edge to rest.
     var batFlies: Bool { family == .bat && !world.gravity && !world.fullscreenUp }
@@ -620,10 +627,12 @@ final class Pet {
             return
         }
         guard m != mode else { return }
+        let floorPlay = mode == .social && edgeWalker
         if mode == .eating { releaseFood() }
         if mode == .glide { umbrella = false }
         mode = m
         modeT = 0
+        if floorPlay { p = perimeterP(nearX: x, y: y) }        // done playing on the bottom edge: back on the edge track
         switch m {
         case .waking:
             spawnBang()
@@ -768,7 +777,7 @@ final class Pet {
                     fleeFrom = nil
                     return
                 }
-                if let friend = visiting, abs(friend.x - x) < 60 * s {         // got to the friend it was visiting
+                if let friend = visiting, abs(friend.x - x) < 60 * s, abs(friend.y - y) < 40 {         // got to the friend it was visiting
                     visiting = nil
                     if napWithFriend { napWithFriend = false; face(toward: CGPoint(x: friend.x, y: friend.y), dead: 0); begin(.yawning) }
                     else { meet(friend) }
@@ -1746,12 +1755,14 @@ final class Pet {
 
     /// Now and then: walk over to another pet (to play, see Social.swift), or curl up next to a friend that's asleep.
     func friendThink() -> Bool {
-        guard world.playTogether, !world.companions.isEmpty, t > nextSocial, !inPlace, !following, !inAir, edge == 0, !wallMode,
-              fullness > 20 else { return false }
+        // gravity off it may be up a wall or on the ceiling: it climbs down to a friend on the bottom edge
+        guard world.playTogether, !world.companions.isEmpty, t > nextSocial, !inPlace, !following, !inAir,
+              (edge == 0 && onFloor) || edgeWalker, fullness > 20 else { return false }
         nextSocial = t + rnd(30, 75)
-        let friends = world.pets.filter { $0 !== self && ($0.freeToPlay || $0.isAsleep) && !$0.inAir && $0.edge == 0 && !$0.wallMode
-                                          && abs($0.y - y) < 40 }
-        guard let friend = friends.randomElement() else { return false }
+        let myArea = area()
+        let friends = world.pets.filter { $0 !== self && ($0.freeToPlay || $0.isAsleep) && !$0.inAir && $0.edge == 0 && $0.onFloor
+                                          && (abs($0.y - y) < 40 || (edgeWalker && $0.area() == myArea)) }
+        guard let friend = friends.randomElement() else { return edgeWalker && meetDownstairs(myArea) }
         let gap = 24 * s
         let side: CGFloat = x < friend.x ? -1 : 1
         if friend.isAsleep {
@@ -1763,15 +1774,36 @@ final class Pet {
             visiting = friend; napWithFriend = false
             walkTarget = floorClamp(friend.x + side * gap * 1.6)
         }
+        if wallMode { walkTarget = perimeterP(nearX: walkTarget, y: friend.y) }     // a spot on the edge track
         running = false
         setMode(.walk)
+        return true
+    }
+
+    /// Gravity off and nobody free on the bottom edge: call over a friend from up the walls, and both climb down to meet there.
+    func meetDownstairs(_ myArea: CGRect) -> Bool {
+        guard let friend = world.pets.filter({ o in
+            o !== self && o.edgeWalker && o.edge != 0 && !o.inAir && [.idle, .walk].contains(o.mode) && !o.inPlace && !o.following
+                && o.stillness < 2 && t > o.scaredUntil && o.visiting == nil && o.pal == nil && o.area() == myArea
+        }).randomElement() else { return false }
+        let a = myArea, lo = a.minX + margin, hi = a.maxX - margin
+        guard lo + 40 * s < hi else { return false }
+        let mid = clamp((x + friend.x) / 2, lo + 20 * s, hi - 20 * s)
+        let mine = mid + (x <= friend.x ? -1 : 1) * 14 * s, theirs = mid + (x <= friend.x ? 1 : -1) * 14 * s
+        for (q, gx, o) in [(self, mine, friend), (friend, theirs, self)] {
+            q.visiting = o; q.napWithFriend = false; q.running = false
+            q.walkTarget = q.perimeterP(nearX: gx, y: a.minY)
+            q.setMode(.walk)
+        }
+        friend.nextSocial = max(friend.nextSocial, t + 20)
+        friend.say([["!", friend.species.vocal.word + "!"].randomElement()!], 0.9)
         return true
     }
 
     /// The rat keeps an eye out for the cats: one awake and close by on the floor makes it freeze with a squeak,
     /// hunched and shaking, then bolt the other way (see `bolt`).
     func ratWatch() -> Bool {
-        guard family == .rodent, t > nextCatCheck, fleeFrom == nil, !fleeing, edge == 0, !inAir, !wallMode, !following else { return false }
+        guard family == .rodent, t > nextCatCheck, fleeFrom == nil, !fleeing, edge == 0, !inAir, onFloor, !following else { return false }
         nextCatCheck = t + 0.4
         guard [.idle, .walk, .eating, .ball, .butterfly, .social, .listening].contains(mode), pal == nil else { return false }
         guard let cat = world.pets.first(where: { $0 !== self && $0.family == .cat && !$0.isAsleep && $0.edge == 0 && !$0.inAir
@@ -1814,7 +1846,7 @@ final class Pet {
         var dir: CGFloat = x >= cat.x ? 1 : -1
         var gx = floorClamp(x + dir * CGFloat(rnd(260, 420)) * s / 4)
         if abs(gx - x) < 60 * s / 4 { dir = -dir; gx = floorClamp(x + dir * CGFloat(rnd(320, 480)) * s / 4) }
-        walkTarget = gx
+        walkTarget = wallMode ? perimeterP(nearX: gx, y: y) : gx
         fleeing = true; dashing = false
         nextCatCheck = t + 3
         setMode(.walk)

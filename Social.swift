@@ -18,7 +18,7 @@ enum Game { case boop, sniff, groom, fight, chase, wary, hiss, snub, honk, mimic
 extension Pet {
     /// Ready to join in: awake, on the floor, not busy, not holding still.
     var freeToPlay: Bool {
-        [.idle, .walk].contains(mode) && !inAir && edge == 0 && !wallMode && stillness < 2 && !following && t > scaredUntil
+        [.idle, .walk].contains(mode) && !inAir && edge == 0 && onFloor && stillness < 2 && !following && t > scaredUntil
             && visiting == nil && pal == nil
     }
 
