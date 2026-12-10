@@ -3221,7 +3221,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
 /// The fox's glasses on its face-on head (`quadHead`): each lens mirrors the other round the middle of the face and
 /// covers the eye whatever shape it is in (looking up sits a row higher, wide eyes are three rows tall). Round ones
 /// are small rings hugging each eye with no glass drawn in, so its own eyes (shut, happy, wide) still show through and
-/// the frames stay inside its narrow head.
+/// the frames stay inside its narrow head; curled up asleep it takes them off.
 private func foxGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     let (L, ey) = a.eyes[0], R = a.eyes[1].0
     let tall = p.eyes == .wide || p.eyes == .dizzy
@@ -3234,11 +3234,14 @@ private func foxGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         if p.outfit.glasses == .hearts { c.set(L, top + h, .lensPink); c.set(R + 1, top + h, .lensPink) }
         c.hline(L + 2, R - 1, top, .frame)                                   // the bridge
     case .round:
-        for x in [L, R] {
-            c.hline(x, x + 1, top - 1, .frame); c.hline(x, x + 1, top + h, .frame)
-            for y in top..<(top + h) { c.set(x - 1, y, .frame); c.set(x + 2, y, .frame) }
+        if p.stance == .curl { break }                       // curled up asleep it's taken them off: they'd box in its face
+        // happy ^ eyes are three wide (the outer leg one further out): the windows widen so the whole ^ shows
+        let happy = p.eyes == .happy
+        for (x0, w) in happy ? [(L - 1, 3), (R, 3)] : [(L, 2), (R, 2)] {
+            c.hline(x0, x0 + w - 1, top - 1, .frame); c.hline(x0, x0 + w - 1, top + h, .frame)
+            for y in top..<(top + h) { c.set(x0 - 1, y, .frame); c.set(x0 + w, y, .frame) }
         }
-        c.hline(L + 3, R - 2, top, .frame)                                   // the bridge
+        c.hline(L + (happy ? 2 : 3), R - 2, top, .frame)                      // the bridge
     }
 }
 
