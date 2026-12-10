@@ -1851,7 +1851,9 @@ final class Pet {
         guard let cat = world.pets.first(where: { $0 !== self && $0.family == .cat && !$0.isAsleep && $0.edge == 0 && !$0.inAir
                                                    && abs($0.y - y) < 40 && abs($0.x - x) < 48 * s && $0.pal == nil }) else { return false }
         // a cat that's free to play notices it too: crouches, wiggles and pounces, and the chase is on (see `mouseScene`)
-        if world.playTogether && cat.freeToPlay && !cat.inPlace && !inPlace && mode != .eating && t > cat.nextSocial && chance(0.7) {
+        let hideout = refugeSheep(from: cat)
+        if world.playTogether && cat.freeToPlay && !cat.inPlace && !inPlace && mode != .eating && t > cat.nextSocial
+            && chance(hideout == nil ? 0.7 : 0.3) {
             releaseFood()
             cat.start(.mouse, with: self, plot: 3)
             return true
@@ -1874,6 +1876,15 @@ final class Pet {
         setMode(.idle); act = .stand; actT = 0; actDur = 2
     }
 
+    /// A sheep the rat could run to and hide on top of: awake, free, on the same floor, not too far, and not past the cat.
+    func refugeSheep(from cat: Pet) -> Pet? {
+        guard world.playTogether, !inPlace else { return nil }
+        return world.pets.filter { o in
+            o.species == .sheep && o.freeToPlay && !o.inPlace && abs(o.y - y) < 40 && abs(o.x - x) < 150 * s
+                && !((o.x - x) * (cat.x - x) > 0 && abs(cat.x - x) < abs(o.x - x))
+        }.min { abs($0.x - x) < abs($1.x - x) }
+    }
+
     /// A busy cat still looks over when the rat squeaks at it.
     func noticeRat(_ r: Pet) {
         guard mode == .idle, !isAsleep else { return }
@@ -1885,6 +1896,13 @@ final class Pet {
     /// Runs for it, away from the cat (or past it, back the other way, when there's no room left behind it).
     func bolt(from cat: Pet) {
         guard !inPlace else { fleeFrom = nil; fleeing = false; return }
+        if let sheep = refugeSheep(from: cat) {                 // the sheep's right there: up onto its head to hide!
+            fleeFrom = nil; fleeing = false
+            start(.ride, with: sheep, plot: 1)
+            socialSpeed = 160; socialRun = true
+            nextCatCheck = t + 3
+            return
+        }
         var dir: CGFloat = x >= cat.x ? 1 : -1
         var gx = floorClamp(x + dir * CGFloat(rnd(260, 420)) * s / 4)
         if abs(gx - x) < 60 * s / 4 { dir = -dir; gx = floorClamp(x + dir * CGFloat(rnd(320, 480)) * s / 4) }
