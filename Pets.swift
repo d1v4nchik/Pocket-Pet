@@ -3160,17 +3160,16 @@ private func sheepFace(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top: 
     sheepPhones(&c, p, fx, fy, top: top)
 }
 
-/// Its own headphones: the band arched over its wool, a pad on each ear (under a hat only the pads show).
+/// Its own headphones: the band arched over its wool, a pad on each ear. The cups cover its ears completely (nothing black
+/// pokes out beside them), and with a hat on the band still goes over its head, the hat sitting on top, so they read as headphones.
 private func sheepPhones(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top: Int) {
-    if p.phones {
-        // its own headphones: the band arched over its wool, a pad on each ear
-        if p.outfit.hat == .none || p.nightcap {
-            for y in (top + 1)...(fy + 1) { c.set(fx - 3, y, .phones); c.set(fx + 15, y, .phones) }
-            c.set(fx - 2, top, .phones); c.set(fx + 14, top, .phones)
-            c.hline(fx - 1, fx + 13, top - 1, .phones)
-        }
-        c.rect(fx - 4, fy + 1, 2, 3, .phonesPad); c.rect(fx + 15, fy + 1, 2, 3, .phonesPad)
-    }
+    guard p.phones else { return }
+    for y in (fy + 2)...(fy + 3) { for x in [fx - 2, fx - 1, fx + 13, fx + 14] {          // its ears tucked right under the cups
+        let v = c.get(x, y); if v == Col.mark2.rawValue || v == Col.markShade.rawValue { c.set(x, y, .body) } } }
+    for y in (top + 1)...(fy + 1) { c.set(fx - 3, y, .phones); c.set(fx + 15, y, .phones) }
+    c.set(fx - 2, top, .phones); c.set(fx + 14, top, .phones)
+    c.hline(fx - 1, fx + 13, top - 1, .phones)
+    c.rect(fx - 4, fy + 1, 2, 3, .phonesPad); c.rect(fx + 15, fy + 1, 2, 3, .phonesPad)
 }
 
 private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
