@@ -641,9 +641,9 @@ extension Pet {
 
     /// Riding on another pet's head: follows it about (the hop up and down is an arc between the floor and its head).
     func ride(on h: Pet) {
-        let lift: CGFloat = h.outfit.hat != .none ? 5 : 0           // sits on top of its hat
+        // right down in the wool, never perched on its hat (that gets knocked askew instead)
         let topX = h.x + CGFloat(h.head.x - cx) * h.s
-        let topY = (CGFloat(chh - 1 - h.head.y) - 2 + lift) * h.s   // nestled into the bangs a little
+        let topY = (CGFloat(chh - 1 - h.head.y) - 2) * h.s          // nestled into the bangs a little
         let k = CGFloat(rideHop)
         x = rideStart + (topX - rideStart) * k
         y = h.y
@@ -915,6 +915,7 @@ extension Pet {
             // the sheep holds very still and every so often rolls its eyes up to peek at its passenger
             p.stance = .sit; p.blush = true; p.mouth = .closed; p.bob = 0
             p.eyes = Int(k / 2.2) % 3 == 1 ? .up : .happy
+            if let r = pal, r.riding === self, r.rideHop >= 1 { p.hatTip = true }    // Pip's up: its hat knocked askew
         }
     }
 }
