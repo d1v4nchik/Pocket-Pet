@@ -1643,7 +1643,7 @@ impl Pet {
                 if goose { p.head_dx = 2; p.head_dy = 7 + if tapping { 1 } else { 0 }; }
                 else { p.head_dy = if tapping { 1 } else { 0 }; if fam == Family::Dog { p.mouth = Mouth::Closed; } }
                 if t < self.celebrate_until {
-                    p.arm = if bird { if flap_fast { Arm::Raised } else { Arm::Rest } } else { Arm::Raised };
+                    if bird { p.arm = if flap_fast { Arm::Raised } else { Arm::Rest }; } else { p.head_dx = (t / 0.2) as i32 % 2; }   // a happy wiggle, paws stay down
                     p.eyes = Eyes::Happy; p.mouth = Mouth::Open; p.head_dy = 0;
                 }
             }
@@ -1679,7 +1679,10 @@ impl Pet {
                     } else {
                         p.stance = Stance::Sit; p.tail_up = true; p.tail = t * 4.0;
                         p.head_dy = beat as i32;
-                        if bar == 3 { p.arm = if beat == 0 { Arm::Raised } else { Arm::Rest }; }
+                        if bar == 3 {
+                            // swaying side to side, eyes shut, lost in the song (no paw in the air)
+                            p.head_dx = if beat == 0 { 1 } else { -1 }; p.eyes = Eyes::Happy; p.blush = true; p.tail = t * 8.0;
+                        }
                     }
                 }
             }

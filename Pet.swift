@@ -2146,7 +2146,7 @@ final class Pet {
             if species == .parrot { p.blush = true; p.eyes = tapping ? .happy : .open }        // a happy little typist
             if family == .turtle { p.stance = .upright; p.phase = t; p.headDY = 0 }             // sits up with its laptop on its lap
             if t < celebrateUntil {
-                p.arm = isBird ? (flapFast ? .raised : .rest) : .raised
+                if isBird { p.arm = flapFast ? .raised : .rest } else { p.headDX = Int(t / 0.2) % 2 }   // a happy wiggle, paws stay down
                 p.eyes = .happy; p.mouth = .open; p.headDY = 0
             }
         case .watching:
@@ -2362,7 +2362,7 @@ final class Pet {
     /// spin and all; the rest of the time it just bobs its head to the beat.
     private func dancingShow() -> Bool { Int(t / (0.42 * 16)) % 6 == 5 }
 
-    /// The everyday groove: sat (or stood, for the birds) bobbing its head on the beat, a paw or wing up now and then.
+    /// The everyday groove: sat (or stood, for the birds) bobbing its head on the beat, a sway (or a flutter of wings) now and then.
     private func headBob(_ p: inout Pose, blink: Bool) {
         let beat = Int(t / 0.42) % 2
         let bar = Int(t / 1.68) % 4
@@ -2376,7 +2376,10 @@ final class Pet {
         } else {
             p.stance = .sit; p.tailUp = true; p.tail = t * 4
             p.headDY = beat
-            if bar == 3 { p.arm = beat == 0 ? .raised : .rest }
+            if bar == 3 {
+                // swaying side to side, eyes shut, lost in the song (no paw in the air: a raised paw read badly)
+                p.lean = Int((1.6 * sin(Double.pi * t / 0.42)).rounded()); p.eyes = .happy; p.blush = true; p.tail = t * 8
+            }
         }
     }
 
@@ -2390,6 +2393,7 @@ final class Pet {
         let sway = sin(pi * beatT)                               // -1...1, side to side once every two beats
         let nod = b < 0.35                                       // the first part of each beat
         let nod2 = (b * 2).truncatingRemainder(dividingBy: 1) < 0.35       // double time
+        let flutter = Int(t / 0.09) % 2 == 0                     // wings beating fast, never one held up
         p.eyes = nod ? .happy : (blink ? .closed : .open)
         // the big move's spin: two beats, easing in and out, a jump at the top
         func spin(height: Int = 3) {
@@ -2403,10 +2407,10 @@ final class Pet {
             p.stance = .stand
             switch bar {
             case 0: p.headDY = nod ? 2 : -1; p.headDX = nod ? 1 : 0; p.hop = nod ? 0 : 1
-            case 1: p.arm = nod ? .raised : .rest; p.hop = bounce; p.lean = Int((1.6 * sway).rounded())      // wing pumps
+            case 1: p.arm = nod && flutter ? .raised : .rest; p.hop = bounce; p.lean = Int((1.6 * sway).rounded())      // a flutter on each beat
             case 3: p.headDY = nod2 ? 2 : -1; p.headDX = nod2 ? 1 : 0                                     // double time
             default:
-                if bigMove { spin() } else { p.arm = .raised; p.mouth = .open; p.blush = true; p.eyes = .happy; p.hop = inBar < 3 ? bounce : 0 }
+                if bigMove { spin() } else { p.arm = flutter ? .raised : .rest; p.mouth = .open; p.blush = true; p.eyes = .happy; p.hop = inBar < 3 ? bounce : 0 }
             }
         case .shark:
             // chomps along to the beat with its eyes squeezed shut, flicks its tail, spins
@@ -2427,7 +2431,7 @@ final class Pet {
                 p.lean = Int(beatT) % 2 == 0 ? 1 : -1; p.headDY = nod ? 1 : 0
             case 3: p.headDY = nod2 ? -2 : 1; p.headDX = nod2 ? 1 : 0                                    // neck pumps
             default:
-                if bigMove { spin() } else { p.arm = .raised; p.mouth = .open; p.eyes = .happy; p.hop = inBar < 3 ? bounce : 0 }
+                if bigMove { spin() } else { p.arm = flutter ? .raised : .rest; p.mouth = .open; p.eyes = .happy; p.hop = inBar < 3 ? bounce : 0 }
             }
         case .fox, .dalmatian:
             // on its feet, tail going, a bouncy play bow, and the fox's big move is its mouse pounce
