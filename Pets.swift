@@ -987,7 +987,29 @@ private func drawFrontSitFox(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         c.hline(ox + 9, ox + 10, oy + 8, .outline)
     }
     if p.blush { c.set(ox + 3, oy + 10, .blush); c.set(ox + 12, oy + 10, .blush) }
-    return Anchors(headX: ox + 7, headTop: oy + 4, headW: 10, eyes: [(ox + 5, oy + 9), (ox + 10, oy + 8)], profile: false, neck: (ox + 8, oy + 12))
+    // its glasses, made for this face: the head is tipped, so the right lens sits two rows higher than the left, each
+    // lens right over its eye (left eye cols 4-6 rows 9-10, right eye cols 9-10 rows 7-8), joined by a one-cell bridge
+    // (`drawPet` then leaves the generic ones off)
+    let o = p.outfit.glasses
+    if o != .none { c.set(ox + 7, oy + 8, .frame) }
+    switch o {
+    case .none: break
+    case .shades:
+        c.rect(ox + 4, oy + 9, 3, 2, .lens); c.rect(ox + 8, oy + 7, 3, 2, .lens)
+    case .hearts:
+        c.rect(ox + 4, oy + 9, 3, 2, .lensPink); c.set(ox + 5, oy + 11, .lensPink)
+        c.rect(ox + 8, oy + 7, 3, 2, .lensPink); c.set(ox + 9, oy + 9, .lensPink)
+    case .round:
+        // two small round frames of clear glass, a dark pupil in each looking in towards its nose
+        for (gx, gy, px) in [(4, 9, 5), (9, 7, 9)] {
+            let x = ox + gx, y = oy + gy
+            c.hline(x, x + 1, y - 1, .frame); c.hline(x, x + 1, y + 2, .frame)
+            for r in y...(y + 1) { c.set(x - 1, r, .frame); c.set(x + 2, r, .frame) }
+            c.rect(x, y, 2, 2, .page)
+            c.set(ox + px, y + 1, .eye)
+        }
+    }
+    return Anchors(headX: ox + 7, headTop: oy + 4, headW: 10, eyes: [(ox + 5, oy + 9), (ox + 9, oy + 7)], profile: false, neck: (ox + 8, oy + 12))
 }
 
 /// Thinking very hard: round yellow ring eyes, and a loading spinner going round above the head.
@@ -3180,6 +3202,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     }
     if let b = lastBook { lineBook(&c, b, inFront: !p.onBook) }
     if sp == .turtle && !a.profile { p.phones = false }          // sitting up, it wears its own big headphones
+    if sp == .fox && p.frontSit && p.stance == .sit { p.outfit.glasses = .none }   // drawn to fit its tipped head already
     if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
     if sp == .rat && a.profile { p.outfit.neck = .none }           // drawn to fit already
     if sp == .turtle && a.profile && p.outfit.neck != .none {
