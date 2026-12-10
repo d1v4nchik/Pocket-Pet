@@ -69,6 +69,39 @@ if let i = args.firstIndex(of: "--bubble-shot"), i + 2 < args.count {
     print(lines)
     exit(0)
 }
+if args.contains("--social-test") {
+    // how often four pets get together to play, with gravity on and off (your settings are put back after)
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        let d = UserDefaults.standard
+        let keys = ["multiPets", "companions", "pet", "gravity", "restingPets"]
+        let saved = keys.map { ($0, d.object(forKey: $0)) }
+        defer { for (k, v) in saved { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } } }
+        let w = World()
+        w.hidden = true
+        w.load()
+        w.setMultiPets(true)
+        w.changeSpecies(to: .ginger)
+        for c in w.companions { w.toggleCompanion(c.species) }
+        for sp in [Species.dalmatian, .fox, .rat] { w.toggleCompanion(sp) }
+        w.idleSecs = 5; w.stillness = 0
+        for on in [true, false] {
+            w.setGravity(on)
+            var games = 0, had = Set<ObjectIdentifier>(), stuck = 0
+            for _ in 0..<(30 * 60 * 10) {
+                w.t += 0.1; w.updateStats(0.1)
+                for q in w.pets { q.fullness = 80; q.energy = 80; q.happiness = 80; q.update(0.1) }
+                for q in w.pets {
+                    let id = ObjectIdentifier(q)
+                    if q.game != nil && !had.contains(id) { games += 1; had.insert(id) } else if q.game == nil { had.remove(id) }
+                    if q.mode == .social && q.edge != 0 { stuck += 1 }
+                }
+            }
+            print("gravity \(on ? "on " : "off"): \(games) games in 30 minutes, \(stuck) frames playing off the floor")
+        }
+    }
+    exit(0)
+}
 if args.contains("--bat-test") {
     // the bat: free flight with gravity off, flying down for a snack with gravity on; and feeding a pet that isn't
     // the main one (your settings are put back after)
