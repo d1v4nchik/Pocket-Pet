@@ -3476,7 +3476,9 @@ private func quadGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         let wins: [(Int, Int)] = happy ? [(L - 1, 3), (R, 3)] : big ? [(L - 1, 4), (R - 1, 4)] : [(L, 2), (R, 2)]
         let wide = happy || big
         for (i, (x0, w)) in wins.enumerated() {
-            c.hline(x0, x0 + w - 1, top - 1, .frame); c.hline(x0, x0 + w - 1, top + h, .frame)
+            // big, the top bar's outer cell would sit past the head where it narrows: it stops a cell short there
+            let tl = big && i == 0 ? x0 + 1 : x0, tr = big && i == 1 ? x0 + w - 2 : x0 + w - 1
+            c.hline(tl, tr, top - 1, .frame); c.hline(x0, x0 + w - 1, top + h, .frame)
             for y in top..<(top + h) {
                 // wide, the outer side would land on the head's edge and push the outline out a cell: the head's own
                 // outline closes the frame there instead
