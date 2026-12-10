@@ -326,6 +326,28 @@ if args.contains("--social-test") {
             }
             sheet(rows, "\(a.rawValue)-\(b.rawValue)")
         }
+        // dropping the rat onto the sheep: it should end up on the sheep's head, then hop down and carry on
+        do {
+            for c in w.companions { w.toggleCompanion(c.species) }
+            w.changeSpecies(to: .rat); w.toggleCompanion(.sheep)
+            let rat = w.pet!, sheep = w.companions[0]
+            sheep.x = 900; rat.x = 1300
+            for q in w.pets { q.food = nil; q.pal = nil; q.game = nil; q.setMode(.idle); q.nextSocial = w.t + 999 }
+            for _ in 0..<60 { w.t += 0.1; for q in w.pets { q.update(0.1) } }
+            for q in w.pets { q.setMode(.idle) }
+            rat.x = sheep.x + 4 * w.scale; rat.y = sheep.y + 14 * sheep.s
+            let found = rat.sheepUnder() === sheep
+            if found { rat.hopOnto(sheep) }
+            var secs = 0.0, onTop = 0.0, row: [CGImage] = []
+            while (rat.mode == .social || sheep.mode == .social) && secs < 45 {
+                w.t += 0.05; secs += 0.05
+                for q in w.pets { q.update(0.05) }
+                if rat.rideHop >= 1 { onTop += 0.05 }
+                if row.count < 6 && Int(secs / 0.05) % 30 == 6, let im = frame([rat, sheep]) { row.append(im) }
+            }
+            print("rat dropped on sheep: found \(found), \(String(format: "%.1f", secs))s, on its head \(String(format: "%.1f", onTop))s, \(rat.pal == nil && sheep.pal == nil && rat.riding == nil ? "ok" : "STUCK")")
+            sheet([row], "rat-drop-sheep")
+        }
         // left alone for five minutes with three pets: which scenes happen, and how long any two stand stacked
         for c in w.companions { w.toggleCompanion(c.species) }
         w.changeSpecies(to: .ginger); w.toggleCompanion(.siamese); w.toggleCompanion(.dalmatian)
