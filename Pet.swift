@@ -970,7 +970,7 @@ final class Pet {
         if let c = fleeFrom, family == .rodent { bolt(from: c); return }
         if ambientInterrupt() { return }
         // your cursor resting on it: it comes right up to the glass and presses a paw against it
-        if mouseInside && t - cursorMovedAt > 1.0 && act != .press && (edge == 0 || family == .bat) && !isBird && family != .turtle && family != .rodent && chance(dt * 1.5) {
+        if mouseInside && t - cursorMovedAt > 1.0 && act != .press && (edge == 0 || family == .bat) && !isBird && family != .turtle && family != .rodent && species != .sheep && chance(dt * 1.5) {   // (not Puff: no hoof up on the glass)
             act = .press; actT = 0; actDur = rnd(3, 4.5)
             world.synth.play(family == .cat ? mrrp : "chirp")
             return
@@ -1027,7 +1027,7 @@ final class Pet {
             return
         }
         // now and then, while you're at the computer: up to the glass to say hi
-        if edge == 0 && !isBird && family != .bat && family != .turtle && family != .rodent && world.idleSecs < 10 && chance(0.03) {
+        if edge == 0 && !isBird && family != .bat && family != .turtle && family != .rodent && species != .sheep && world.idleSecs < 10 && chance(0.03) {
             act = .press; actDur = rnd(3, 4.5)
             return
         }
@@ -2483,6 +2483,8 @@ final class Pet {
         if species == .shark && [.vocal, .angry, .held, .watching, .tired].contains(mode) { p.chomp = true }
         // the sheep pokes its tongue out now and then, a little "bleh" for a couple of seconds, not all the time like a dog
         if species == .sheep && p.mouth == .tongue && t.truncatingRemainder(dividingBy: 9) > 2 { p.mouth = .closed }
+        // and it never lifts a hoof to wave or swat (it read oddly): both hooves stay down and it gives a big open-mouthed baa instead
+        if species == .sheep && p.arm == .raised { p.arm = .rest; p.mouth = .open; if p.eyes == .open { p.eyes = .happy } }
         // "completely still": the same frame every time (no blinking, swaying, tapping or dancing; props stay)
         if stillness == 2 && [.idle, .typing, .watching, .listening].contains(mode) {
             p.bob = 0; p.phase = 0; p.tail = 0; p.wiggle = 0; p.headDX = 0; p.headDY = 0
