@@ -991,22 +991,24 @@ private func drawFrontSitFox(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     // lens right over its eye (left eye cols 4-6 rows 9-10, right eye cols 9-10 rows 7-8), joined by a one-cell bridge
     // (`drawPet` then leaves the generic ones off)
     let o = p.outfit.glasses
-    if o != .none { c.set(ox + 7, oy + 8, .frame) }
+    if o != .none { c.hline(ox + 6, ox + 7, oy + 8, .frame) }
     switch o {
     case .none: break
     case .shades:
-        c.rect(ox + 4, oy + 9, 3, 2, .lens); c.rect(ox + 8, oy + 7, 3, 2, .lens)
+        c.rect(ox + 4, oy + 9, 3, 2, .lens); c.rect(ox + 8, oy + 7, 3, 3, .lens)   // the right eye is three rows tall
     case .hearts:
         c.rect(ox + 4, oy + 9, 3, 2, .lensPink); c.set(ox + 5, oy + 11, .lensPink)
         c.rect(ox + 8, oy + 7, 3, 2, .lensPink); c.set(ox + 9, oy + 9, .lensPink)
+        c.set(ox + 10, oy + 9, .body)                                           // the bottom of the eye, beside the tip
     case .round:
-        // two small round frames of clear glass, a dark pupil in each looking in towards its nose
+        // two small round frames of clear glass, a dark pupil in each looking in towards its nose (shut in a blink)
+        let shut = [.closed, .half, .happy].contains(p.eyes)
         for (gx, gy, px) in [(4, 9, 5), (9, 7, 9)] {
             let x = ox + gx, y = oy + gy
             c.hline(x, x + 1, y - 1, .frame); c.hline(x, x + 1, y + 2, .frame)
             for r in y...(y + 1) { c.set(x - 1, r, .frame); c.set(x + 2, r, .frame) }
             c.rect(x, y, 2, 2, .page)
-            c.set(ox + px, y + 1, .eye)
+            if shut { c.hline(x, x + 1, y + 1, .eye) } else { c.set(ox + px, y + 1, .eye) }
         }
     }
     return Anchors(headX: ox + 7, headTop: oy + 4, headW: 10, eyes: [(ox + 5, oy + 9), (ox + 9, oy + 7)], profile: false, neck: (ox + 8, oy + 12))
@@ -3203,6 +3205,9 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     if let b = lastBook { lineBook(&c, b, inFront: !p.onBook) }
     if sp == .turtle && !a.profile { p.phones = false }          // sitting up, it wears its own big headphones
     if sp == .fox && p.frontSit && p.stance == .sit { p.outfit.glasses = .none }   // drawn to fit its tipped head already
+    if sp == .fox && !a.profile && a.eyes.count == 2 && p.outfit.glasses != .none {   // made for its narrow face
+        foxGlasses(&c, p, a); p.outfit.glasses = .none
+    }
     if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
     if sp == .rat && a.profile { p.outfit.neck = .none }           // drawn to fit already
     if sp == .turtle && a.profile && p.outfit.neck != .none {
@@ -3211,6 +3216,30 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     }
     drawExtras(&c, p, a)
     return a
+}
+
+/// The fox's glasses on its face-on head (`quadHead`): each lens mirrors the other round the middle of the face and
+/// covers the eye whatever shape it is in (looking up sits a row higher, wide eyes are three rows tall). Round ones
+/// are small rings hugging each eye with no glass drawn in, so its own eyes (shut, happy, wide) still show through and
+/// the frames stay inside its narrow head.
+private func foxGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
+    let (L, ey) = a.eyes[0], R = a.eyes[1].0
+    let tall = p.eyes == .wide || p.eyes == .dizzy
+    let top = ey - (tall || p.eyes == .up ? 1 : 0), h = tall ? 3 : 2
+    switch p.outfit.glasses {
+    case .none: break
+    case .shades, .hearts:
+        let col: Col = p.outfit.glasses == .shades ? .lens : .lensPink
+        c.rect(L - 1, top, 3, h, col); c.rect(R, top, 3, h, col)
+        if p.outfit.glasses == .hearts { c.set(L, top + h, .lensPink); c.set(R + 1, top + h, .lensPink) }
+        c.hline(L + 2, R - 1, top, .frame)                                   // the bridge
+    case .round:
+        for x in [L, R] {
+            c.hline(x, x + 1, top - 1, .frame); c.hline(x, x + 1, top + h, .frame)
+            for y in top..<(top + h) { c.set(x - 1, y, .frame); c.set(x + 2, y, .frame) }
+        }
+        c.hline(L + 3, R - 2, top, .frame)                                   // the bridge
+    }
 }
 
 /// Neckwear on the tortoise's side view. Its neck runs sideways out of the shell, so a collar is an upright band round
