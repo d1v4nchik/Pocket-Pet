@@ -183,6 +183,18 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// The one snack it loves best: the first food button in its menu, so every pet has a food of its own.
+    var favoriteFood: (ItemKind, String) {
+        switch self {
+        case .ginger, .siamese, .tuxedo, .calico, .shark, .turtle: return (.fish, "Fish")
+        case .dalmatian: return (.sausage, "Sausage")          // (its bone has a button already)
+        case .goose, .sheep: return (.bread, "Bread")
+        case .parrot, .fox, .bat: return (.berry, "Berries")
+        case .redPanda: return (.bamboo, "Bamboo")             // bamboo is nearly all a red panda eats
+        case .rat: return (.cheese, "Cheese")
+        }
+    }
+
     /// Snacks this pet loves the most.
     var favorites: Set<ItemKind> {
         if self == .parrot { return [.berry, .cookie] }
