@@ -2364,8 +2364,14 @@ final class Pet {
         case .glide where species == .sheep:
             // bounding down: tucked up just after it springs, hooves reaching down as it drops to the next ledge
             // on a ledge: knees bent as it lands, then standing to look down for the next one
+            // (goats come down front hooves first, using their front legs as brakes: reaching down as it drops,
+            // knees bending as it lands, a moment to steady itself, then it looks down for the next ledge)
             if onLedge { p.stance = perchUntil - t > 0.2 ? .crouch : .stand; p.eyes = .open }
-            else { p.stance = vy > -120 * s / 4 ? .leap : .stand; p.eyes = vy > -120 * s / 4 ? .happy : .open }
+            else {
+                p.stance = .leap
+                p.eyes = vy > -60 * s / 4 ? .happy : .open
+                if vy < 0 { p.arm = .down }                        // past the top of the hop: front hooves reach down
+            }
             p.bob = 0; p.mouth = .closed
         case .glide:
             p.stance = umbrella ? .umbrella : .held; p.bob = 0

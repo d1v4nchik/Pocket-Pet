@@ -3141,9 +3141,14 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         let oy = g - 23 - up + low + squash + p.bob
         let legTop = oy + 17, len = g - legTop + 1 - (tuck ? 1 : 0) - up
         for x in [cx - 10, cx + 1] { c.rect(x + 2, legTop, 1, len, .markShade) }          // the far legs
+        // dropping to the next ledge (arm .down): goats brake with their front legs, so they reach long and
+        // straight down for the landing while the back legs stay folded up under it
+        let reach = p.arm == .down && up > 0
         for (i, x) in [cx - 10, cx + 1].enumerated() {
             let dx = tuck ? (i == 0 ? -1 : 1) : 0              // in the air: back legs kick back, front legs reach forward
-            c.rect(x + dx, legTop, 2, len, .mark2)
+            let l = reach ? (i == 1 ? len + 3 : max(2, len - 1)) : len
+            c.rect(x + dx, legTop, 2, l, .mark2)
+            if reach && i == 1 { c.hline(x + dx, x + dx + 1, legTop + l - 1, .markShade) }    // hooves first
         }
         if squash > 0 {
             c.sprite(ox, oy, Array(sheepStand.prefix(12)), sheepMap)
