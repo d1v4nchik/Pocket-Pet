@@ -295,7 +295,7 @@ struct RootView: View {
             Tile(img: world.itemImage(pet.family == .cat ? .yarn : .ball), help: "Throw a toy\(whose)", size: 31) { world.fromMenu { world.throwBall(for: pet) } }
             Tile(img: world.itemImage(.butterfly), help: world.stillness == 2 ? "Your pet is holding completely still, so no butterflies" : "Let a butterfly out", size: 31) { world.fromMenu { world.releaseButterfly() } }
                 .disabled(world.stillness == 2).opacity(world.stillness == 2 ? 0.4 : 1)
-            Tile(img: world.iconImage(pet.isAsleep ? .sun : .moon), help: (pet.isAsleep ? "Wake up" : "Nap") + (world.together && !world.companions.isEmpty ? " (all of them)" : ""), size: 31) { world.fromMenu { world.toggleNap(for: pet) } }
+            Tile(img: world.iconImage(pet.napping ? .sun : .moon), help: (pet.napping ? "Wake up" : "Nap") + (world.together && !world.companions.isEmpty ? " (all of them)" : ""), size: 31) { world.fromMenu { world.toggleNap(for: pet) } }
             Tile(img: world.iconImage(.pin), help: pet.following ? "Stop following" : "Come here: follows your cursor (press again to stop)",
                  selected: pet.following ? true : nil, size: 31) { world.fromMenu { pet.comeHere() } }
             // stay in place, in four steps: roams, stays put (still grooms), completely still, reading (study mode)
