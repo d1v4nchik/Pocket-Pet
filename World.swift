@@ -2285,7 +2285,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         if sp.family == .dog { p.mouth = .tongue }
         if sp == .turtle { p.stance = .upright; p.prop = .laptop; p.headDY = 99 }     // the front-facing face (no laptop drawn)
         if sp == .shark { p.prop = .laptop; p.headDY = 99 }                           // its round face from the front, grinning
-        if sp == .rat { p.headDY = 99 }                                               // its face from the front, big ears and all
+        if sp == .rat || sp == .redPanda { p.headDY = 99 }                                               // its face from the front, big ears and all
         var c = Canvas(canvasW, canvasH)
         let a = drawPet(&c, sp, p, cx: canvasW / 2)
         c.outline()
@@ -2294,6 +2294,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             : sp == .shark ? c.cropped(a.headX - 10, a.headTop - (roomForHat ? 8 : 3), a.headX + 10, a.headTop + 13)   // fin to chin
             : sp == .sheep ? c.cropped(a.headX - 10, a.headTop - (roomForHat ? 7 : 1), a.headX + 10, a.headTop + 14)   // horn to horn, chin and tongue
             : sp == .parrot ? c.cropped(a.headX - 6, a.headTop - up, a.headX + 7, a.headTop + 10)   // crown to the tip of its beak
+            : sp == .redPanda ? c.cropped(a.headX - 7, a.headTop - (roomForHat ? 8 : 3), a.headX + 7, a.headTop + 9)   // just its face, ear to chin
             : sp == .rat ? c.cropped(a.headX - 8, a.headTop - (roomForHat ? 8 : 2), a.headX + 7, a.headTop + 10)    // ear to ear
             : a.profile
             ? c.cropped(a.headX - 4, a.headTop - up, a.headX + 8, a.headTop + 7)

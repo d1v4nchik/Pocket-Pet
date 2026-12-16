@@ -81,6 +81,7 @@ struct Anchors {
     var upright = true         // false: the head pokes forward off the body, so a collar is an upright band round its neck
     var backFace: Col? = nil   // spun round so its back is to you, what its eyes and mouth turn into (the fur by default)
     var woolly = false         // Puff's big woolly head: it wears its own fitted outfits (PuffDress.swift)
+    var wideHead = false       // Maple's big round head with its ears on top: hats, flowers and headphones sized to it
 }
 
 // MARK: - Species
@@ -1626,7 +1627,7 @@ private func redPandaHead(_ c: inout Canvas, _ hx: Int, _ ht: Int, _ p: Pose) {
 }
 
 private func redPandaAnchors(_ hx: Int, _ ht: Int) -> Anchors {
-    Anchors(headX: hx + 4, headTop: ht - 1, headW: 11, eyes: [(hx + 1, ht + 2), (hx + 6, ht + 2)], profile: false, neck: (hx + 4, ht + 8))
+    Anchors(headX: hx + 4, headTop: ht - 1, headW: 11, eyes: [(hx + 1, ht + 2), (hx + 6, ht + 2)], profile: false, neck: (hx + 4, ht + 8), wideHead: true)
 }
 
 /// Asleep the way red pandas sleep in the cold: curled up, head down, the ringed tail wrapped round the front and its
@@ -3354,6 +3355,13 @@ private let hatArt: [Hat: ([String], [Character: Col])] = [
     .santa: (["......RWW", ".....RRWW", "....RRR..", "...RRRR..", "..RRRRRR.", "WWWWWWWWW"], ["R": .hatBand, "W": .white]),
 ]
 
+/// Maple's head is wide and round: a cowboy hat with a brim reaching past it either side, and a bigger pink flower that
+/// shows against its cream ear rims.
+private let hatArtWide: [Hat: ([String], [Character: Col])] = [
+    .cowboy: ([".....CCCCC.....", "....CCCCCCC....", "....DDDDDDD....", "CC..CCCCCCC..CC", ".CCCCCCCCCCCCC."], ["C": .cowboy, "D": .cowboyDark]),
+    .flower: ([".P.P.", "PPYPP", ".P.P."], ["P": .bowPink, "Y": .popYellow]),
+]
+
 /// Narrower side views of the wide hats, for the goose's small profile head (tips flop backwards).
 private let hatArtProfile: [Hat: ([String], [Character: Col])] = [
     .santa: (["WW....", "WRR...", ".RRRR.", ".RRRRR", "WWWWWW"], ["R": .hatBand, "W": .white]),
@@ -3447,6 +3455,15 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             if band { c.hline(hx - 2, hx + 2, top - 1, .phones) }
             c.rect(hx - 2, top + 1, 2, 3, .phonesPad)
             c.set(hx - 2, top, .phones)
+        } else if a.wideHead {
+            // an alice band behind its ears: it shows between and beside them, the ears in front, the cups on the
+            // sides of its head
+            if band {
+                for x in (hx - half - 1)...(hx + half + 1) where [0, Col.body.rawValue].contains(c.get(x, top - 1)) { c.set(x, top - 1, .phones) }
+            }
+            let from = band ? top - 1 : top
+            c.rect(hx - half - 1, from, 1, top - from + 1, .phones); c.rect(hx + half + 1, from, 1, top - from + 1, .phones)
+            c.rect(hx - half - 2, top + 1, 2, 3, .phonesPad); c.rect(hx + half + 1, top + 1, 2, 3, .phonesPad)
         } else {
             if band { c.hline(hx - half - 1, hx + half + 1, top - 2, .phones) }
             c.rect(hx - half - 1, top - (band ? 1 : 0), 1, band ? 2 : 1, .phones); c.rect(hx + half + 1, top - (band ? 1 : 0), 1, band ? 2 : 1, .phones)
@@ -3472,11 +3489,12 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         return
     }
     if a.woolly && o.hat != .none { drawPuffHat(&c, o.hat, a, tip: p.hatTip); return }
-    guard o.hat != .none, let (rows, map) = (a.profile ? hatArtProfile[o.hat] : nil) ?? hatArt[o.hat] else { return }
+    guard o.hat != .none, let (rows, map) = (a.profile ? hatArtProfile[o.hat] : nil) ?? (a.wideHead ? hatArtWide[o.hat] : nil) ?? hatArt[o.hat] else { return }
     let w = rows.map { $0.count }.max() ?? 0
     var x0: Int, y0: Int
     switch o.hat {
     case .bow: x0 = a.profile ? hx - 4 : hx + 1; y0 = a.profile ? top - 1 : top - 3
+    case .flower where a.wideHead: x0 = hx - half - 1; y0 = top - 4                  // on its left ear
     case .flower: x0 = a.profile ? hx - 1 : hx - half - 1; y0 = a.profile ? top - 2 : top - 3
     default:
         x0 = (a.profile ? hx - 1 : hx) - w / 2
@@ -3598,6 +3616,9 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     }
     if sp == .turtle && p.tuck > 0.3 { p.outfit.neck = .none }      // its neck is drawing in: the collar goes first
     lastBook = nil
+    // Maple in round glasses: startled or looking up, its eyes stay the usual size, so they sit in the lenses the way they
+    // do when it sits (big eyes filled the lenses and read as two dark slabs)
+    if sp == .redPanda && p.outfit.glasses == .round && [.wide, .up, .dizzy].contains(p.eyes) { p.eyes = .open }
     if p.stance == .front { p.outfit = Outfit(); p.nightcap = false; p.phones = false }   // the close-up: just the face
     let a: Anchors
     switch sp {
@@ -3620,6 +3641,9 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         a = drawSheep(&c, p, cx: cx); p.phones = false          // it wears its own, on its ears
         if p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // asleep: round ones come off, shades stay on
     case .turtle: a = drawTurtle(&c, p, cx: cx)
+    case .redPanda where p.headDY == 99:                  // just its face, for the pet picker
+        let hx = cx - 4, ht = c.h - 14
+        redPandaHead(&c, hx, ht, p); a = redPandaAnchors(hx, ht)
     default: a = drawQuad(&c, sp, p, cx: cx)
     }
     if let b = lastBook { lineBook(&c, b, inFront: !p.onBook) }

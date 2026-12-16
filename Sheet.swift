@@ -151,13 +151,11 @@ func renderSheet(_ path: String, only: String? = nil) {
         add("GLASS BLINK", .redPanda) { $0.stance = .front; $0.glassT = 2.5; $0.glassIn = 1 }
         // the pet picker's face, cropped the way the picker crops it
         for o in [Outfit(), Outfit(hat: .crown), Outfit(glasses: .round)] {
-            var p = Pose(); p.outfit = o; p.stance = .sit; p.tailUp = false
+            var p = Pose(); p.outfit = o; p.stance = .sit; p.tailUp = false; p.headDY = 99
             var c = Canvas(canvasW, canvasH)
             let a = drawPet(&c, .redPanda, p, cx: canvasW / 2)
             c.outline()
-            let up = o.hat != .none ? 8 : 4
-            cells.append(("PICKER", a.profile ? c.cropped(a.headX - 4, a.headTop - up, a.headX + 8, a.headTop + 7)
-                                              : c.cropped(a.headX - 7, a.headTop - up, a.headX + 7, a.headTop + 9), makePalette(Species.redPanda.colors)))
+            cells.append(("PICKER", c.cropped(a.headX - 7, a.headTop - (o.hat != .none ? 8 : 3), a.headX + 7, a.headTop + 9), makePalette(Species.redPanda.colors)))
         }
     }
     if only == "caps" {                // every pet asleep in its nightcap
