@@ -3632,6 +3632,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     }
     if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
     if sp == .rat && a.profile { p.outfit.neck = .none }           // drawn to fit already
+    if sp == .redPanda && p.stance == .curl { p.outfit.neck = .none }   // curled up asleep: its face is where the collar would go
     if sp == .turtle && a.profile && p.outfit.neck != .none {
         drawTortoiseNeck(&c, p.outfit.neck, a.neck)               // its neck sticks out sideways: wrap it round
         p.outfit.neck = .none
