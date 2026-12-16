@@ -3177,15 +3177,20 @@ private func sheepPhones(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top
 private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     let g = c.h - 2
     let st = p.stance
-    let restingProp = p.prop == .popcorn || p.prop == .book
+    let restingProp = p.prop == .book
     var fx = 0, fy = 0, top = 0
 
-    if ([.sit, .held, .umbrella, .front, .upright].contains(st) && !restingProp) || p.prop == .laptop {
+    if ([.sit, .held, .umbrella, .front, .upright].contains(st) && !restingProp) || p.prop == .laptop || p.prop == .popcorn {
         // facing you: sat for its picture, held up, gliding down under the umbrella, up against the glass, holding
         // the calendar or a glass of water
         let ox = cx - 11
         let lifted = st == .held || st == .umbrella
-        let oy = g - 23 + p.bob - (lifted ? 3 : 0)
+        // popcorn: the tub sits on the floor right in front of it (no hoof reaching out, like the tortoise); it dips
+        // its head into the tub for a mouthful, then looks back up at the screen munching
+        let popcorn = p.prop == .popcorn, dip = popcorn && p.arm == .scoop
+        var p = p
+        if dip { p.eyes = .closed; p.mouth = .open }
+        let oy = g - 23 + p.bob - (lifted ? 3 : 0) + (dip ? 2 : 0)
         if lifted {                                                // its little legs dangle
             let k = sin(p.phase) > 0 ? 1 : 0
             c.rect(ox + 6, oy + 20, 2, 5 + k, .mark2); c.rect(ox + 15, oy + 20, 2, 6 - k, .mark2)
@@ -3196,6 +3201,10 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         c.sprite(ox, oy, sheepSit, sheepMap)
         fx = ox + 5; fy = oy + 6; top = oy
         sheepFace(&c, p, fx, fy, top: top)
+        if popcorn {
+            drawPopcorn(&c, bx: cx + 1, g: g)
+            if p.arm == .toMouth && p.mouth == .open { c.set(fx + 6, fy + 8, .popCream) }        // a mouthful
+        }
         // a front leg: up against the glass, holding the umbrella, the calendar or a glass of water, or waving
         var hoof: (Int, Int)?
         if st == .front { hoof = (ox + 19, oy + 9) }
@@ -3243,11 +3252,6 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         fx = ox + 15; fy = oy + 5; top = oy
         sheepFace(&c, p, fx, fy, top: top)
         if p.prop == .book { drawBook(&c, x: fx - 2, y: g - 5, turn: p.turn) }        // open in front of its chin
-        if p.prop == .popcorn {
-            drawPopcorn(&c, bx: ox + 32, g: g)
-            if p.arm == .scoop { c.thick(ox + 27, g - 2, ox + 33, g - 9, 2, .mark2) }
-            if p.arm == .toMouth { c.thick(ox + 27, g - 2, fx + 9, fy + 9, 2, .mark2) }
-        }
     } else {
         // standing, walking (hopping: every step a little bounce, landing squashed), crouched, leaping, eating
         var up = 0, squash = 0, tuck = false, low = 0
