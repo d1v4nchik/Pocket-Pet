@@ -146,6 +146,9 @@ final class Pet {
     var umbrella = false
     // the sheep hopping down like a goat down a cliff: zigzagging from ledge to ledge, a little stop on each one
     var perchUntil = -1.0, ledgeY: CGFloat = 0, onLedge = false
+    /// Puff hopping down: the little clouds it lands on (where the next one forms, when it touched down on the
+    /// current one, and the ones it has left that are drifting away in puffs)
+    var cloudX: CGFloat = 0, cloudLandT = -10.0, cloudsLeft: [(x: CGFloat, y: CGFloat, t0: Double)] = []
     var moving = false, running = false, walkT = 0.0, flapT = 0.0
 
     // brain
@@ -375,7 +378,8 @@ final class Pet {
 
     func place() {
         let av = anchorView(), up = upVec()
-        let o = NSPoint(x: (x + up.dx * hopY - av.x).rounded(), y: (y + up.dy * hopY - (side - av.y)).rounded())
+        let o = NSPoint(x: (x + up.dx * hopY - av.x).rounded(),
+                        y: (y + up.dy * hopY - (side - av.y) - CGFloat(cloudRoom) * s).rounded())
         if panel.frame.origin != o { panel.setFrameOrigin(o) }
     }
 
@@ -1287,6 +1291,7 @@ final class Pet {
                 vx = 0; vy = 0; y = ledgeY
                 if t > perchUntil {                                   // spring off, down the other way
                     onLedge = false
+                    cloudsLeft.append((cloudX, ledgeY, t))                // the cloud it leaves drifts off in puffs
                     let r = world.xRange(margin)
                     var dir: CGFloat = -CGFloat(facing)
                     if x < r.lowerBound + 40 { dir = 1 } else if x > r.upperBound - 40 { dir = -1 }
@@ -1300,7 +1305,11 @@ final class Pet {
                 if y <= next && next - fl > drop * 0.6 {                  // lands on the next ledge down (not the floor yet)
                     onLedge = true; ledgeY = next; y = next; vx = 0; vy = 0
                     perchUntil = t + rnd(0.28, 0.38)
-                    spawn(.puff, Double(cx), Double(chh - 2), vy: -1, life: 0.35)
+                    cloudLandT = t
+                } else if next - fl > drop * 0.6 && vy < 0 {
+                    // the cloud it's about to land on forms where it will come down
+                    let a = 900 * s / 4, v = -vy, d = max(0, y - next)
+                    cloudX = x + vx * (-v + (v * v + 2 * a * d).squareRoot()) / a
                 }
             }
             if !onLedge { vy = max(vy - 900 * fdt * s / 4, -420 * s / 4) }
@@ -1331,7 +1340,7 @@ final class Pet {
         if y <= fl {
             y = fl; vx = 0; vy = 0
             quickDrop = false
-            onLedge = false; ledgeY = 0
+            onLedge = false; ledgeY = 0; cloudsLeft = []
             if umbrella {
                 umbrella = false
                 spawn(.puff, Double(cx), Double(chh - 30), vy: -2, life: 0.5)
@@ -2766,8 +2775,17 @@ final class Pet {
         let a = drawPet(&c, species, pose, cx: cx)
         danceFrame(&c, a, cx: cx, pose)                                     // dancing to the music
         if mirrored { c.mirror(around: cx) }
-        head = (mirrored ? 2 * cx - a.headX : a.headX, a.headTop)
+        // hopping down onto clouds: the window reaches further down so the cloud under it fits, and the pet is
+        // drawn that much higher up (sinking into the fluff as it lands)
+        let room = cloudRoom, lift = room - cloudSink
+        if lift > 0 {
+            var up = Canvas(cw, chh)
+            for r in 0..<(chh - lift) { for xx in 0..<cw { up.px[r * cw + xx] = c.px[(r + lift) * cw + xx] } }
+            c = up
+        }
+        head = (mirrored ? 2 * cx - a.headX : a.headX, a.headTop - lift)
         hitCells = c.bounds()
+        if room > 0 || !cloudsLeft.isEmpty { drawHopClouds(&c, room: room) }
         if mode == .dizzy {
             for i in 0..<3 {
                 let ang = mt * 5 + Double(i) * 2.1
@@ -2777,6 +2795,79 @@ final class Pet {
         for pt in particles where !(pt.life < 0.25 && Int(pt.life * 30) % 2 == 0) { drawParticle(&c, pt) }
         c.outline()
         canvas = c
+    }
+
+    /// Rows of room under the feet for the clouds Puff hops down onto.
+    var cloudRoom: Int { species == .sheep && mode == .glide && !quickDrop && edge == 0 ? 14 : 0 }
+    /// Sinking into the cloud as it lands on it (rows), then bobbing back up a little.
+    var cloudSink: Int {
+        guard cloudRoom > 0, onLedge else { return 0 }
+        let k = t - cloudLandT
+        return k < 0.06 ? 1 : k < 0.18 ? 2 : k < 0.26 ? 1 : 0
+    }
+
+    func drawHopClouds(_ c: inout Canvas, room: Int) {
+        let feet = g - room                                  // the row its hooves are on when not sunk in
+        func row(_ wy: CGFloat) -> Int { feet + Int(((y - wy) / s).rounded()) }
+        func col(_ wx: CGFloat) -> Int { cx + Int(((wx - x) / s).rounded()) }
+        if room > 0 {
+            let drop = 80 * s / 4, next = ledgeY - drop, fl = world.floorY(x, y)
+            if onLedge {
+                drawCloud(&c, x: col(cloudX), top: row(ledgeY) - 2, grow: 1, squish: cloudSink, front: row(ledgeY))
+            } else if ledgeY != 0 && vy < 0 && next - fl > drop * 0.6 {
+                // puffs into view below it as it comes down: small and growing, full size a moment before it lands
+                let d = (y - next) / s
+                let grow = Double(min(1, max(0, (11 - d) / 8)))
+                if grow > 0 { drawCloud(&c, x: col(cloudX), top: row(next) - 2, grow: grow, squish: 0, front: nil) }
+            }
+        }
+        for l in cloudsLeft {
+            let age = t - l.t0
+            if age < 0.7 { drawCloud(&c, x: col(l.x), top: row(l.y) - 2, grow: 1, squish: 0, front: nil, drift: age / 0.7) }
+        }
+        cloudsLeft.removeAll { t - $0.t0 >= 0.7 }
+    }
+
+    /// A little fluffy cloud, 35 wide and 10 tall, its top-centre at (x, top): cream with a white top and a soft grey
+    /// underside. grow: puffing into view from small; squish: pressed down under its hooves; drift: breaking up
+    /// into three little puffs that float apart and shrink away. It goes behind the pet, except the rows from
+    /// `front` down, which come over its hooves so it stands in the fluff.
+    func drawCloud(_ c: inout Canvas, x: Int, top: Int, grow: Double, squish: Int, front: Int?, drift: Double = 0) {
+        // (part, centre x, centre y, radius x, radius y): the left, middle and right puffs
+        let blobs: [(Int, Double, Double, Double, Double)] = [
+            (0, -9, 5.6, 4.6, 3.9), (0, -14, 7, 3.2, 2.4), (1, 0, 4, 6.2, 5), (1, 0, 7.6, 15, 2.2),
+            (2, 8.5, 5, 5, 4.3), (2, 14, 7, 3.2, 2.4)]
+        let parts: [(dx: Double, dy: Double, cx: Double)] = [(-1, -0.6, -11), (0, -1, 0), (1, -0.6, 11)]
+        let sy = 1 - 0.1 * Double(squish), sx = 1 + 0.04 * Double(squish), bottom = 9.0
+        func inside(_ px: Double, _ py: Double) -> Bool {
+            for b in blobs {
+                let pt = parts[b.0]
+                var u = px, v = py
+                if drift > 0 {                                       // each puff floats off and shrinks
+                    let k = 1 - drift * 0.85
+                    u -= pt.dx * drift * 9; v -= pt.dy * drift * 5
+                    u = pt.cx + (u - pt.cx) / k; v = 5 + (v - 5) / k
+                }
+                u = u / (grow * sx); v = 5 + (v - 5) / grow
+                v = bottom - (bottom - v) / sy
+                if v > bottom { continue }
+                let du = (u - b.1) / b.3, dv = (v - b.2) / b.4
+                if du * du + dv * dv <= 1 { return true }
+            }
+            return false
+        }
+        if drift > 0.6 && (Int(t * 30) % 2 == 0) { return }          // flickering out at the very end
+        for yy in -10...12 {
+            for xx in -24...24 {
+                let ix = x + xx, iy = top + yy
+                guard ix >= 0, iy >= 0, ix < c.w, iy < c.h, inside(Double(xx), Double(yy)) else { continue }
+                let over = front.map { iy >= $0 } ?? false
+                if c.get(ix, iy) != 0 && !over { continue }
+                let col: Col = !inside(Double(xx), Double(yy + 2)) ? .milkShade
+                    : !inside(Double(xx), Double(yy - 1)) ? .white : .milk
+                c.set(ix, iy, col)
+            }
+        }
     }
 
     func currentBubble() -> [String]? {
