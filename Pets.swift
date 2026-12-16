@@ -1204,6 +1204,7 @@ private func drawGlassPress(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int
     for y in 7...12 { for x in 6...13 where [line, shine, Col.eye.rawValue].contains(small.get(x, y)) {
         small.px[y * nw + x] = x <= 10 && y >= 8 ? patch : fur
     } }
+    if sp.quad.coat == .redPanda { redPandaGlassFace(&small, open: p.mouth == .open) }
     // both eyes open: dark ovals with a white shine (the near one a touch higher, the head being tipped); now and
     // then they blink together
     let oval = [(0, 0), (-1, 1), (0, 1), (1, 1), (-1, 2), (0, 2), (1, 2), (0, 3)]
@@ -1236,12 +1237,41 @@ private func drawGlassPress(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int
         for x in 0..<nw {
             let v = small.px[y * nw + x]
             guard v != 0 else { continue }
-            let rightPaw = x >= 15 && y >= 15, leftPaw = x <= 6 && y >= 11
+            // (Maple's chin and mouth reach into the corner, so only its paw itself lifts)
+            let rightPaw = sp.quad.coat == .redPanda ? x >= 18 && y >= 16 : x >= 15 && y >= 15, leftPaw = x <= 6 && y >= 11
             let ty = oy + y + drop + breathe + squish - (rightPaw ? rightLift : leftPaw ? leftLift : 0)
             if ty <= g && ty >= 0 { c.px[ty * c.w + ox + x] = v }
         }
     }
     return Anchors(headX: ox + 12, headTop: oy + 4 + drop, headW: 11, eyes: [(ox + 11, oy + 9 + drop), (ox + 18, oy + 12 + drop)], profile: false, neck: (ox + 12, oy + 18 + drop))
+}
+
+/// Maple up against the glass, painted on the shrunk picture so every cell stays crisp: dark legs and paws with dark
+/// pads, rounded ears with cream rims and dark insides, cream brows over its eyes and white cheeks, a white muzzle with
+/// a dark nose, and the red-brown tear marks running from its eyes down to its mouth.
+private func redPandaGlassFace(_ s: inout Canvas, open: Bool) {
+    let body = Col.body.rawValue, pink = Col.blush.rawValue
+    for y in 0..<s.h { for x in 0..<s.w {
+        let leg = (x <= 4 && y >= 12) || (x >= 18 && y >= 17)
+        guard leg else { continue }
+        let v = s.get(x, y)
+        if v == body { s.set(x, y, .mark) } else if v == pink { s.set(x, y, .markShade) }
+    } }
+    // the top ear, rounded
+    for (x, y) in [(12, 0), (16, 0), (17, 0), (11, 1), (17, 1), (10, 2)] { s.set(x, y, .clear) }
+    s.sprite(11, 0, ["..KKK..", ".KWWWK.", "KWIIIWK", ".WWIWW."], ["K": .outline, "W": .belly, "I": .inner])
+    // the other ear, at the side of its tipped head
+    s.sprite(21, 9, [".KK", "WWK", "WIK", "WIK", ".K."], ["K": .outline, "W": .belly, "I": .inner])
+    s.set(23, 13, .clear)
+    let W: Col = .belly
+    for (x, y) in [(10, 5), (11, 5), (12, 5), (10, 6), (11, 6), (12, 6),          // brows
+                   (18, 8), (19, 8), (20, 8), (18, 9), (19, 9), (20, 9),
+                   (7, 10), (8, 10), (7, 11), (8, 11), (8, 12),                     // cheeks
+                   (20, 12), (20, 13), (21, 13),
+                   (13, 12), (14, 12), (15, 12), (16, 12), (13, 13), (16, 13), (13, 15), (14, 15), (15, 15), (16, 15)] { s.set(x, y, W) }   // muzzle
+    s.set(14, 13, .nose); s.set(15, 13, .nose); s.set(17, 15, .body)
+    for (x, y) in [(11, 12), (12, 13), (13, 14), (17, 14), (16, 14)] { s.set(x, y, .accent) }    // tear marks
+    s.set(14, 14, open ? .mouth : .accent); s.set(15, 14, open ? .mouth : .accent)
 }
 
 private func drawGlassPressFull(_ c: inout Canvas, _ sp: Species, cx: Int) -> Anchors {
