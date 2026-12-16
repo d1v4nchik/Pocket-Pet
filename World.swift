@@ -5,6 +5,7 @@ import Carbon
 import Cocoa
 import CoreAudio
 import IOKit.pwr_mgt
+import notify
 import ServiceManagement
 import SwiftUI
 import UserNotifications
@@ -338,7 +339,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var nextWaterTry = 0.0, waterSnoozes = 0
     private var sharing = false, hiddenForSharing = false
     let askCard = FloatingCard()
-    private var nextTabPoll = 2.0
+    private var nextTabPoll = 2.0, awayFromTabs = false
     let defaults = UserDefaults.standard
     var t = 0.0
     private var lastTick = 0.0
@@ -578,6 +579,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             self?.musicNotification(n.userInfo, app: "Music")
         }
         refreshNight()
+        watchAssertions()
         checkSystem()
     }
 
@@ -618,7 +620,14 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
         if t > nextReminderCheck { nextReminderCheck = t + 20; checkReminders() }
         if agendaCard.visible && (t > agendaCard.until || (typingNow && lastKeyT > agendaShownAt + 0.5) || hidden || pet.mode == .held) { agendaCard.hide() }
-        if bellOn && bellTabs && t > nextTabPoll { nextTabPoll = t + 5; tabWatcher.poll() }
+        if bellOn && bellTabs {
+            // Asking browsers for their tabs costs them (and us) a little every time: while nobody's at the computer
+            // (no keys or mouse for 5 minutes, and no video on) it's done every 30 seconds, and the moment you're back, at once.
+            let away = idleSecs > 300 && !videoPlaying
+            if awayFromTabs && !away { nextTabPoll = 0 }
+            awayFromTabs = away
+            if t > nextTabPoll { nextTabPoll = t + (away ? 30 : 5); tabWatcher.poll() }
+        }
         // a menu or card took the bell's spot: bring it back once they're closed
         if notice != nil && !bellCard.visible && !popover.isShown && !agendaCard.visible && !musicCard.visible && t < lastRing + 120 { showBell() }
         if askCard.visible && t > askCard.until { askCard.hide() }
@@ -753,7 +762,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         } else if t > nextMediaCheck {
             // videos and music are looked at more often than the rest, so pets react as soon as something starts
             nextMediaCheck = t + 1
-            checkMedia()
+            checkMedia(fresh: false)
         }
     }
 
@@ -764,9 +773,47 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         checkFullscreen()
     }
 
-    /// Videos and music: every second, cheap (no windows are listed unless a video just started or stopped).
-    func checkMedia() {
-        // Video players hold a "keep the display awake" power assertion while playing.
+    /// macOS says when any app takes or lets go of a "keep the screen awake" hold, so the holds are only read again then
+    /// (and on the regular round every 4 seconds, in case a message is missed) instead of every second.
+    private var assertionsChanged = true, assertionsWatched = false, mediaSoon = false
+    private var assertionsToken: Int32 = 0
+
+    private func watchAssertions() {
+        let status = notify_register_dispatch("com.apple.system.powermanagement.assertions.anychange", &assertionsToken, .main) { [weak self] _ in
+            guard let self else { return }
+            self.assertionsChanged = true
+            // a burst of changes is read once, a moment later
+            guard !self.mediaSoon else { return }
+            self.mediaSoon = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self else { return }
+                self.mediaSoon = false
+                if !self.paused { self.checkMedia(fresh: false) }
+            }
+        }
+        assertionsWatched = status == 0
+    }
+
+    /// Videos and music: every second, cheap (no windows are listed unless a video just started or stopped, and the
+    /// screen-awake holds are only read when they changed). `fresh` reads them whatever.
+    func checkMedia(fresh: Bool = true) {
+        var isNew = false
+        if fresh || assertionsChanged || !assertionsWatched {
+            assertionsChanged = false
+            let candidates = Self.screenAwakeApps()
+            isNew = candidates.contains { c in !videoCandidates.contains { $0.pid == c.pid } }
+            videoCandidates = candidates
+            if candidates.isEmpty { soundingNow = [] }
+        }
+        pickVideo()
+        // a clip that just started keeping the screen awake: ask Core Audio now rather than on the next round, and
+        // decide again the moment it answers
+        if isNew || (!videoCandidates.isEmpty && t > nextAudioScan) { scanAudio() }
+        checkMusic()
+    }
+
+    /// Video players hold a "keep the display awake" power assertion while playing: the apps holding one.
+    private static func screenAwakeApps() -> [(pid: pid_t, name: String)] {
         var u: Unmanaged<CFDictionary>?
         var candidates: [(pid: pid_t, name: String)] = []
         if IOPMCopyAssertionsByProcess(&u) == kIOReturnSuccess, let dict = u?.takeRetainedValue() as NSDictionary? {
@@ -783,14 +830,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
                 }
             }
         }
-        let isNew = candidates.contains { c in !videoCandidates.contains { $0.pid == c.pid } }
-        videoCandidates = candidates
-        if candidates.isEmpty { soundingNow = [] }
-        pickVideo()
-        // a clip that just started keeping the screen awake: ask Core Audio now rather than on the next round, and
-        // decide again the moment it answers
-        if isNew || (!candidates.isEmpty && t > nextAudioScan) { scanAudio() }
-        checkMusic()
+        return candidates
     }
 
     /// Keeping the screen awake isn't enough on its own: browsers do it for a muted clip in a document, and so do some
@@ -838,7 +878,16 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     /// Is the pet's screen showing a fullscreen desktop? Also finds the window the video is in.
     func checkFullscreen() {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return }
+        // Listing every window on screen is the costly part, so it's only done when it's needed: when macOS won't say
+        // whether this is a fullscreen desktop, or to find the window a video plays in.
+        let sc = screen(at: pet.x, pet.y), f = sc.frame
+        let desktop = fullscreenDesktop(on: sc)
+        var windows: [[String: Any]]?
+        if desktop == nil || videoPID != nil {
+            guard let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return }
+            windows = l
+        }
+        let list = windows ?? []
         let mainH = NSScreen.screens.first?.frame.height ?? 0
         let me = getpid()
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1
@@ -852,22 +901,21 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         // Dock would be), starting at the top or just under the notch, and the menu bar is gone. Once fullscreen, it stays
         // so while that window is there, even if you peek at the menu bar. Any app counts, not just the frontmost one,
         // which lags behind while macOS switches desktops.
-        let sc = screen(at: pet.x, pet.y), f = sc.frame
         let top = mainH - f.maxY, bottom = mainH - f.minY, notch = max(sc.safeAreaInsets.top, 0)
-        let spans = list.contains { w in
+        func spans() -> Bool { list.contains { w in
             guard let opid = w[kCGWindowOwnerPID as String] as? Int32, opid != me,
                   (w[kCGWindowLayer as String] as? Int) == 0, (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.1,
                   let r = rect(w) else { return false }
             return abs(r.minX - f.minX) < 2 && abs(r.width - f.width) < 2 && abs(r.maxY - bottom) < 2 && r.minY - top <= notch + 2
-        }
-        let menuBarShowing = list.contains { w in
+        } }
+        func menuBarShowing() -> Bool { list.contains { w in
             guard (w[kCGWindowLayer as String] as? Int) == Int(CGWindowLevelForKey(.mainMenuWindow)),
                   let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
             return abs(r.minY - top) < 2 && r.width > f.width * 0.5 && r.minX < f.maxX && r.maxX > f.minX
-        }
+        } }
         // Best answer first: macOS itself says whether this screen is showing a fullscreen desktop (works when you switch
         // to one that was already fullscreen, and on notched Macs where the menu bar stays). Window shapes are the fallback.
-        let covers = fullscreenDesktop(on: sc) ?? (spans && (fullscreen || !menuBarShowing))
+        let covers = desktop ?? (spans() && (fullscreen || !menuBarShowing()))
         if covers {
             fsOffSince = nil
             if !fullscreen { fullscreen = true; pets.forEach { $0.environmentChanged() } }     // entering: right away
@@ -1002,7 +1050,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     /// Core Audio's list of processes playing sound right now (no permission needed), as bundle ids (app helpers too).
     private static func soundingApps() -> [String] {
-        guard #available(macOS 14.2, *) else { return [] }
+        guard #available(macOS 14.2, *), anyDeviceRunning() else { return [] }
         var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0
@@ -1026,6 +1074,28 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             out.append(b)
         }
         return out
+    }
+
+    /// Nothing can be playing while no sound device is running, and that takes a handful of questions to Core Audio,
+    /// where going through every app that ever used sound takes dozens: most of the time, that's all that's asked.
+    private static func anyDeviceRunning() -> Bool {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        let sys = AudioObjectID(kAudioObjectSystemObject)
+        guard AudioObjectGetPropertyDataSize(sys, &addr, 0, nil, &size) == noErr, size > 0 else { return true }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(sys, &addr, 0, nil, &size, &ids) == noErr else { return true }
+        var raddr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        for id in ids {
+            var running: UInt32 = 0
+            var rsize = UInt32(MemoryLayout<UInt32>.size)
+            // a device that won't say counts as running, so nothing is ever missed
+            guard AudioObjectGetPropertyData(id, &raddr, 0, nil, &rsize, &running) == noErr else { return true }
+            if running != 0 { return true }
+        }
+        return false
     }
 
     /// Of the apps making sound, the music app (or a browser with a music site open and no video) that's playing, if any.
