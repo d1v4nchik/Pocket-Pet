@@ -523,40 +523,68 @@ private func legCol(_ q: QuadSpec, far: Bool) -> Col {
     q.coat == .redPanda ? (far ? .markShade : .mark) : (far ? .bodyShade : .body)
 }
 
-/// A red panda's tail: thick and bushy, in red and buff rings, with a dark brown tip. Drawn in one go, then each cell
-/// is coloured by how far along the tail it sits, so the rings go straight across it whichever way it bends.
+/// A red panda's tail: thick and bushy, in red and buff rings, with a dark brown tip. A smooth curve runs through the
+/// points; every cell near enough to it is tail, bushiest in the middle and rounding off to the tip, and each cell is
+/// coloured by how far along the curve it sits, so the rings go straight across it whichever way it bends.
 private func ringedTail(_ c: inout Canvas, _ pts: [(Int, Int)], _ w: Int, edge: Bool = false) {
-    c.polyline(pts, w, .ring)                     // a stand-in colour no four-legged pet uses
-    var segs: [(ax: Double, ay: Double, dx: Double, dy: Double, len: Double, start: Double)] = []
-    var total = 0.0
-    for i in 0..<(pts.count - 1) {
-        let ax = Double(pts[i].0), ay = Double(pts[i].1), dx = Double(pts[i + 1].0) - ax, dy = Double(pts[i + 1].1) - ay
-        let len = max(0.001, hypot(dx, dy))
-        segs.append((ax, ay, dx, dy, len, total))
-        total += len
+    // the points are where a w-thick stroke's top-left corner runs, so the curve itself runs through their middles
+    let off = Double(w - 1) / 2
+    let P = pts.map { (Double($0.0) + off, Double($0.1) + off) }
+    var curve: [(x: Double, y: Double)] = []
+    for i in 0..<(P.count - 1) {                          // Catmull-Rom, ends doubled
+        let p0 = P[max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[min(P.count - 1, i + 2)]
+        for k in 0..<24 {
+            let t = Double(k) / 24, t2 = t * t, t3 = t2 * t
+            func f(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double {
+                0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3)
+            }
+            curve.append((f(p0.0, p1.0, p2.0, p3.0), f(p0.1, p1.1, p2.1, p3.1)))
+        }
     }
-    let xs = pts.map(\.0), ys = pts.map(\.1)
+    curve.append((P.last!.0, P.last!.1))
+    var along = [0.0]
+    for i in 1..<curve.count { along.append(along[i - 1] + hypot(curve[i].x - curve[i - 1].x, curve[i].y - curve[i - 1].y)) }
+    let total = max(0.001, along.last!)
+    let R = Double(w) / 2 * 1.3 + 1
+    let x0 = max(0, Int((curve.map(\.x).min()! - R).rounded(.down))), x1 = min(c.w - 1, Int((curve.map(\.x).max()! + R).rounded(.up)))
+    let y0 = max(0, Int((curve.map(\.y).min()! - R).rounded(.down))), y1 = min(c.h - 2, Int((curve.map(\.y).max()! + R).rounded(.up)))   // never below the ground row
+    guard x0 <= x1, y0 <= y1 else { return }
+    let mw = x1 - x0 + 1
+    var mask = [Bool](repeating: false, count: mw * (y1 - y0 + 1))
+    var dist = [Double](repeating: 0, count: mask.count)
+    for y in y0...y1 {
+        for x in x0...x1 {
+            var best = Double.infinity, bi = 0
+            for (i, q) in curve.enumerated() {
+                let d = (Double(x) - q.x) * (Double(x) - q.x) + (Double(y) - q.y) * (Double(y) - q.y)
+                if d < best { best = d; bi = i }
+            }
+            let f = along[bi] / total
+            var r = Double(w) / 2 * (0.85 + 0.45 * sin(Double.pi * f))
+            if f > 0.85 { r *= max(0.55, 1 - (f - 0.85) * 3) }
+            if best.squareRoot() <= r { mask[(y - y0) * mw + x - x0] = true; dist[(y - y0) * mw + x - x0] = along[bi] }
+        }
+    }
+    func on(_ x: Int, _ y: Int) -> Bool { x >= x0 && x <= x1 && y >= y0 && y <= y1 && mask[(y - y0) * mw + x - x0] }
+    for _ in 0..<2 {                                      // no single-cell spurs
+        var drop: [Int] = []
+        for y in y0...y1 { for x in x0...x1 where on(x, y) {
+            let n = [on(x - 1, y), on(x + 1, y), on(x, y - 1), on(x, y + 1)].filter { $0 }.count
+            if n <= 1 { drop.append((y - y0) * mw + x - x0) }
+        } }
+        for i in drop { mask[i] = false }
+    }
     if edge {
         // lying in front of the body: a dark line along its top, so it reads as a tail and not more body
-        for y in max(1, ys.min()! - w - 1)...min(c.h - 1, ys.max()! + w + 1) {
-            for x in max(0, xs.min()! - w - 1)...min(c.w - 1, xs.max()! + w + 1) where c.get(x, y) == Col.ring.rawValue {
-                let above = c.get(x, y - 1)
-                if above == Col.body.rawValue || above == Col.mark.rawValue || above == Col.markShade.rawValue { c.set(x, y - 1, .outline) }
-            }
-        }
+        for y in max(1, y0)...y1 { for x in x0...x1 where on(x, y) && !on(x, y - 1) {
+            let above = c.get(x, y - 1)
+            if above == Col.body.rawValue || above == Col.mark.rawValue || above == Col.markShade.rawValue { c.set(x, y - 1, .outline) }
+        } }
     }
-    for y in max(0, ys.min()! - w - 1)...min(c.h - 1, ys.max()! + w + 1) {
-        for x in max(0, xs.min()! - w - 1)...min(c.w - 1, xs.max()! + w + 1) where c.get(x, y) == Col.ring.rawValue {
-            var best = Double.infinity, along = 0.0
-            for sg in segs {
-                let t = max(0, min(1, ((Double(x) - sg.ax) * sg.dx + (Double(y) - sg.ay) * sg.dy) / (sg.len * sg.len)))
-                let d = hypot(Double(x) - (sg.ax + sg.dx * t), Double(y) - (sg.ay + sg.dy * t))
-                if d < best { best = d; along = sg.start + sg.len * t }
-            }
-            let col: Col = along > total - 1.5 ? .accent : (along.truncatingRemainder(dividingBy: 4) < 2.4 ? .body : .mark2)
-            c.set(x, y, col)
-        }
-    }
+    for y in y0...y1 { for x in x0...x1 where on(x, y) {
+        let a = dist[(y - y0) * mw + x - x0]
+        c.set(x, y, a > total - 2.2 ? .accent : (a.truncatingRemainder(dividingBy: 4.5) >= 2.5 ? .mark2 : .body))
+    } }
 }
 
 /// Front-facing head, 9 wide. hx/ht = top-left of the head itself; ears sit above, floppy ears at the sides.
@@ -781,6 +809,16 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
 
     case .sit:
         let top = g - 13 + p.bob
+        if q.coat == .redPanda {
+            sittingRedPanda(&c, p, cx: cx, g: g)
+            hx = cx - 3 + p.headDX
+            ht = top - 7 + p.headDY
+            // a paw reaching out to the side comes from its shoulder; one brought up to its mouth from its chest
+            shoulder = [.tap, .forward, .scoop, .hold].contains(p.arm) ? (cx + 6, top + 5) : (cx + 3, top + 6)
+            if p.prop == .laptop { drawLaptop(&c, lx: cx + 8, g: g) }
+            if p.prop == .popcorn { drawPopcorn(&c, bx: cx + 9, g: g) }
+            break
+        }
         let wrap = (q.tail == .cat || q.tail == .fluffy || q.tail == .brush || q.tail == .ringed) && !p.tailUp
         if !wrap {
             switch q.tail {
@@ -855,7 +893,7 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
     case .lie:
         let x0 = cx - q.half, x1 = cx + 5
         if q.tail == .ringed {
-            ringedTail(&c, [(x0 + 3, g - 2), (x0 - 4, g - 1), (x0 - 10, g - 1)], 4)
+            ringedTail(&c, [(x0 + 3, g - 3), (x0 - 4, g - 2), (x0 - 10, g - 2)], 4)
         } else if q.tail == .brush {
             c.thick(x0 - 6, g - 1, x0 + 3, g - 1, 2, .body)
             whiteTip(&c, (x0 - 7, g - 1))
@@ -942,10 +980,11 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
     }
     if let sh = shoulder {
         var to: (Int, Int)?
+        let wide = q.coat == .redPanda && p.stance == .sit ? 2 : 0     // Maple sits facing you, so its paw reaches round its round body
         switch p.arm {
-        case .tap: to = (cx + 7, g - 2)
-        case .forward: to = (cx + 6, g - 4)
-        case .scoop: to = (cx + 8, g - 8)
+        case .tap: to = (cx + 7 + wide, g - 2)
+        case .forward: to = (cx + 6 + wide, g - 4)
+        case .scoop: to = (cx + 8 + wide, g - 8)
         case .toMouth, .lick: to = (hx + 5, ht + 6)
         case .raised: to = (cx + 5, ht + 1)
         case .hold: to = (cx + 5, g - 10)
@@ -1574,6 +1613,57 @@ private func drawTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
 
 // MARK: - Red panda
 
+/// Sitting up facing you, like the pictures: a round salmon body under its head, chocolate front legs and paws, and the
+/// ringed tail standing up beside it, dark tip on top. Column 13 is the middle of its head; the last row is the ground.
+/// A outline, D fur, H chocolate, G rings, F the tail's dark tip.
+private let redPandaSitting = [
+    ".........ADDDDDDDA......",
+    "........ADDDDDDDDDA.....",
+    ".AAAA..ADDDDDDDDDDDA....",
+    "AFFFFA.ADDDDDDDDDDDA....",
+    "AFFFFAADDDDDDDDDDDDDA...",
+    "ADDDDAADDDDDDDDDDDDDA...",
+    "AGGGGAADDDHHDDDHHDDDA...",
+    "ADDDDAADDDHHDDDHHDDDA...",
+    "ADDDDAADDDHHDDDHHDDDA...",
+    "AGGGGAADDDHHDDDHHDDDA...",
+    "ADDDDAADDDHHDDDHHDDDA...",
+    "ADDDDDADDDHHDDDHHDDDA...",
+    ".AGGGGADDDHHDDDHHDDDA...",
+    "..ADDDADDHHHADHHHDDA....",
+    "...AAAAAAAAAAAAAAAAA....",
+]
+
+/// Draws the sitting body (the head goes on afterwards). Only the outlines between the tail and the body are drawn
+/// here; the outline round the outside comes from the canvas's own outline pass. A front leg that's busy (eating,
+/// typing, holding something) leaves its stripe, as it's drawn reaching up instead.
+private func sittingRedPanda(_ c: inout Canvas, _ p: Pose, cx: Int, g: Int) {
+    var rows = redPandaSitting.map { Array($0) }
+    let sway = Int(sin(p.tail).rounded())
+    if sway != 0 {
+        for r in 2...5 {                                   // the top of the tail sways a little
+            let tail = Array(rows[r][0...5])
+            for i in 0...5 { rows[r][i] = "." }
+            for i in 0...5 where tail[i] != "." { let j = i + sway; if j >= 0 && j <= 6 && (j < 6 || rows[r][6] == ".") { rows[r][j] = tail[i] } }
+            if sway > 0 { rows[r][0] = "." }
+        }
+    }
+    if ![.rest, .down].contains(p.arm) { for r in 6...12 { rows[r][15] = "D"; rows[r][16] = "D" } }
+    let ox = cx + 1 - 13, oy = g - 13
+    let map: [Character: Col] = ["D": .body, "H": .mark, "G": .mark2, "F": .accent, "A": .outline]
+    func cell(_ r: Int, _ i: Int) -> Character { r >= 0 && r < rows.count && i >= 0 && i < rows[r].count ? rows[r][i] : "." }
+    for (r, row) in rows.enumerated() {
+        for (i, ch) in row.enumerated() where ch != "." {
+            if ch == "A" {
+                // only the inner lines: an outline cell with nothing but drawn cells round it
+                let inner = r > 0 && [cell(r - 1, i), cell(r + 1, i), cell(r, i - 1), cell(r, i + 1)].allSatisfy { $0 != "." }
+                if !inner || r == rows.count - 1 { continue }
+            }
+            c.set(ox + i, oy + r, map[ch]!)
+        }
+    }
+}
+
 /// Standing up on its hind legs, like the first reference picture: black chest and legs, the ringed tail out to one side.
 /// Arms raised is the red panda's "look how big I am" stance (startled, or squaring up to play); otherwise its front
 /// paws hang in front of its chest.
@@ -1645,10 +1735,10 @@ private func redPandaHead(_ c: inout Canvas, _ hx: Int, _ ht: Int, _ p: Pose) {
     default:
         c.rect(l, ey, 2, 2, .eye); c.rect(r, ey, 2, 2, .eye); c.set(l, ey, .eyeHi); c.set(r, ey, .eyeHi)
     }
-    // a tiny w under the nose, well clear of the eyes
+    // nothing under the nose day to day; a little open mouth or a tongue for happy moments
     let my = ht + 6
     switch p.mouth {
-    case .closed: c.set(L + 4, my, .mouth); c.set(L + 6, my, .mouth)
+    case .closed: break                                   // just the nose, like the pictures
     case .open: c.hline(L + 4, L + 6, my, .mouth)
     case .tongue: c.set(L + 4, my, .mouth); c.set(L + 6, my, .mouth); c.set(L + 5, my + 1, .tongue)
     }
