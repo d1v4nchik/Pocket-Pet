@@ -361,6 +361,13 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var soundingNow: [String] = []
     /// Apps keeping the screen awake (a video player, or a browser playing a clip), with their assertion's name.
     private var videoCandidates: [(pid: pid_t, name: String)] = []
+    /// A video only counts once it's still there a moment later, so a blip (a sound that happened to play while a page
+    /// held a muted clip, a hover preview) doesn't start the popcorn.
+    private var pendingVideo: pid_t?, pendingVideoSince = 0.0
+    /// Calls and meetings keep the screen awake and make sound too, but nobody's watching a film.
+    static let callApps = ["us.zoom.xos", "com.microsoft.teams", "com.microsoft.teams2", "com.apple.FaceTime", "com.hnc.Discord",
+                           "com.tinyspeck.slackmacgap", "com.cisco.webexmeetingsapp", "Cisco-Systems.Spark", "com.skype.skype",
+                           "net.whatsapp.WhatsApp", "ru.keepcoder.Telegram", "com.apple.PhotoBooth"]
     private var nextMediaCheck = 0.0, nextQuietTabPoll = 0.0
     var fullscreen = false
     /// Fullscreen for anything but a video: pets head for the top edge. Fullscreen videos (YouTube...) keep them at the
@@ -840,15 +847,36 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         var found: pid_t?
         if #available(macOS 14.2, *) {
             let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            // Core Audio gives some processes an empty or odd bundle id: those must never match an app
+            let sounding = soundingNow.filter { $0.count > 4 && $0.contains(".") }
             found = videoCandidates.first { c in
                 let bid = NSRunningApplication(processIdentifier: c.pid)?.bundleIdentifier ?? ""
-                let heard = !bid.isEmpty && soundingNow.contains { $0.hasPrefix(bid) || bid.hasPrefix($0) }
+                guard !bid.isEmpty, !Self.callApps.contains(where: { bid.hasPrefix($0) }),
+                      !["webrtc", "call", "meeting", "screen shar", "present", "camera"].contains(where: { c.name.contains($0) }) else { return false }
+                let browser = DocBrowsers.all.contains { bid.hasPrefix($0) }
+                // a browser's sound is the whole browser's: the music site playing in another tab isn't the video
+                if browser && musicPlaying && tabWatcher.musicSite(in: DocBrowsers.all.first { bid.hasPrefix($0) } ?? bid) != nil { return false }
+                let heard = sounding.contains { $0 == bid || $0.hasPrefix(bid + ".") || $0.hasPrefix(bid) && browser }
+                // silent but clearly a video player in front of you while you've sat back: not a browser, where a
+                // muted clip on a page you're reading keeps the screen awake too (unless that page fills the screen)
                 let videoish = ["video", "movie", "film", "media playback"].contains { c.name.contains($0) }
-                return heard || (videoish && c.pid == front && idleSecs > 45)
+                return heard || (videoish && c.pid == front && idleSecs > 45 && (!browser || fullscreen))
             }?.pid
         } else {
             found = videoCandidates.first?.pid
         }
+        // starting: only once the same app still looks like a video a moment later (checked again in ~0.9s, so it's
+        // still noticed within a couple of seconds); stopping: straight away (pets keep watching a few seconds anyway)
+        if let f = found, videoPID != f {
+            if pendingVideo != f {
+                pendingVideo = f; pendingVideoSince = t
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                    guard let self = self, !self.paused, self.pendingVideo == f else { return }
+                    self.nextAudioScan = 0; self.checkMedia(fresh: false)
+                }
+            }
+            if t - pendingVideoSince < 0.8 { found = videoPID }
+        } else if found == nil { pendingVideo = nil }
         let changed = found != videoPID
         videoPID = found
         if found != nil { lastVideoSeen = t }
