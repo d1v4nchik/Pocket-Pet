@@ -3349,6 +3349,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     let st = p.stance
     let restingProp = p.prop == .book
     var fx = 0, fy = 0, top = 0
+    var side = false, asleep = false       // neckwear: side on (standing, lying) it sits under its chin; asleep it's hidden
 
     if ([.sit, .held, .umbrella, .front, .upright].contains(st) && !restingProp) || p.prop == .laptop || p.prop == .popcorn {
         // facing you: sat for its picture, held up, gliding down under the umbrella, up against the glass, holding
@@ -3408,7 +3409,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         c.sprite(ox, oy + 5, sheepSleepBody, sheepMap)
         if p.bob == 0 { c.hline(ox + 7, ox + 10, oy + 4, .body) }            // breathing in: its back swells
         c.sprite(ox + 10, oy, Array(sheepSit.prefix(16)), sheepMap)           // its head, resting on the ground
-        fx = ox + 15; fy = oy + 6; top = oy
+        fx = ox + 15; fy = oy + 6; top = oy; asleep = true
         if p.eyes == .closed || p.eyes == .half {
             for x in [fx + 2, fx + 9] {                                        // shut eyes: soft little curves
                 c.set(x - 1, fy + 3, .eyeHi); c.hline(x, x + 1, fy + 4, .eyeHi); c.set(x + 2, fy + 3, .eyeHi)
@@ -3419,7 +3420,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         // lying down (asleep, reading, typing, watching): its head resting at the front
         let ox = cx - 15, oy = g - 18 + (p.bob > 0 ? 1 : 0)
         c.sprite(ox, oy, sheepLie, sheepMap)
-        fx = ox + 15; fy = oy + 5; top = oy
+        fx = ox + 15; fy = oy + 5; top = oy; side = true
         sheepFace(&c, p, fx, fy, top: top)
         if p.prop == .book { drawBook(&c, x: fx - 2, y: g - 5, turn: p.turn) }        // open in front of its chin
     } else {
@@ -3454,11 +3455,12 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         } else {
             c.sprite(ox, oy, sheepStand, sheepMap)
         }
-        fx = ox + 14; fy = oy + 5; top = oy
+        fx = ox + 14; fy = oy + 5; top = oy; side = true
         sheepFace(&c, p, fx, fy, top: top)
     }
     return Anchors(headX: fx + 6, headTop: top, headW: 17, eyes: [(fx + 2, fy + 3), (fx + 9, fy + 3)],
-                   profile: false, neck: (fx + 6, fy + 10), backFace: .mark2, woolly: true)
+                   profile: false, neck: asleep ? (-1, -1) : (fx + (side ? 3 : 6), fy + 10), upright: !side, backFace: .mark2,
+                   woolly: true)
 }
 
 // MARK: - Outfits & extras

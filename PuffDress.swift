@@ -112,42 +112,80 @@ func drawPuffHat(_ c: inout Canvas, _ h: Hat, _ a: Anchors, tip: Bool) {
     c.sprite(x0, y0, rows, map)
 }
 
+/// Its neckwear, sized to its woolly neck. Facing you: under its chin, the scarf curving round with a knot and two
+/// tails, the bell on a collar that dips in the middle, the bandana's point down its chest. Side on (standing, lying):
+/// smaller, tucked under its chin between head and fleece so nothing sticks out past it. Asleep, chin on the ground: none.
+/// Each is (rows, colours, the column of the neck's middle).
 private let puffNecks: [Neckwear: ([String], [Character: Col], Int)] = [
     .scarf: ([
-        "RRRRRRRRRRRRR",
-        "RSRRSRRSRRSRR",
-        "..RR.........",
-        "..RS.........",
-        "..RR.........",
-        "..R.R........",
-    ], m(["R": .scarf, "S": .scarfStripe]), 6),
+        "..RRRRRRRRR..",
+        ".RRRRRRRRRRR.",
+        ".ddddddRRRdd.",
+        "......RSR....",
+        "......RSR....",
+        "......d.d....",
+    ], m(["R": .scarf, "S": .scarfStripe, "d": .berryDark]), 6),
     .bowtie: ([
         "XX...XX",
-        "XXX.XXX",
         "XXXDXXX",
-        "XXX.XXX",
+        "XXXDXXX",
         "XX...XX",
     ], m(["X": .ruby, "D": .bowDark]), 3),
     .bell: ([
-        "LLLLLLLLLLL",
-        "....GGG....",
-        "...GGGGG...",
-        "...GGGGG...",
-        "...GGoGG...",
-    ], m(["L": .collar, "G": .gold]), 5),
+        "L.......L",
+        ".LLLLLLL.",
+        "...GGG...",
+        "..GGGGG..",
+        "..GGGGG..",
+        "..GGoGG..",
+    ], m(["L": .collar, "G": .gold]), 4),
     .bandana: ([
         "BBBBBBBBBBB",
-        ".BBWBBBBWB.",
-        "..BBBBBBB..",
-        "...BBWBB...",
-        "....BBB....",
+        ".BWBBBBBWB.",
+        "..BBBWBBB..",
+        "...BBBBB...",
+        "....BWB....",
         ".....B.....",
     ], m(["B": .bandana, "W": .white]), 5),
 ]
 
+private let puffSideNecks: [Neckwear: ([String], [Character: Col], Int)] = [
+    .scarf: ([
+        "RRRRRRRR",
+        "RRRRRRRR",
+        "ddRRRddd",
+        "..RSR...",
+        "..RSR...",
+        "..d.d...",
+    ], m(["R": .scarf, "S": .scarfStripe, "d": .berryDark]), 5),
+    .bowtie: ([
+        "XX...XX",
+        "XXXDXXX",
+        "XXXDXXX",
+        "XX...XX",
+    ], m(["X": .ruby, "D": .bowDark]), 2),
+    .bell: ([
+        "LLLLLLL",
+        "..GGG..",
+        ".GGGGG.",
+        ".GGGGG.",
+        ".GGoGG.",
+    ], m(["L": .collar, "G": .gold]), 3),
+    .bandana: ([
+        "BBBBBBBBB",
+        ".BWBBBWB.",
+        "..BBBBB..",
+        "...BWB...",
+        "....B....",
+    ], m(["B": .bandana, "W": .white]), 4),
+]
+
 func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
-    guard let (rows, map, half) = puffNecks[n] else { return }
-    c.sprite(a.neck.0 - half, a.neck.1, rows, map)
+    guard a.neck.0 >= 0, let (rows, map, half) = (a.upright ? puffNecks : puffSideNecks)[n] else { return }
+    let y = a.neck.1 - (a.upright && n == .bell ? 1 : 0)
+    // lying down its chin is near the floor: whatever would go below its tummy is tucked under it
+    let fit = Array(rows.prefix(max(0, (c.h - 3) - y + 1)))
+    c.sprite(a.neck.0 - half, y, fit, map)
 }
 
 /// Its nightcap: big and striped, the tip flopped over to one side with its bobble hanging by its cheek.
