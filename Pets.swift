@@ -1268,9 +1268,9 @@ private func redPandaGlassFace(_ s: inout Canvas, open: Bool) {
                    (18, 8), (19, 8), (20, 8), (18, 9), (19, 9), (20, 9),
                    (7, 10), (8, 10), (7, 11), (8, 11), (8, 12),                     // cheeks
                    (20, 12), (20, 13), (21, 13),
-                   (13, 12), (14, 12), (15, 12), (16, 12), (13, 13), (16, 13), (13, 15), (14, 15), (15, 15), (16, 15)] { s.set(x, y, W) }   // muzzle
+                   (13, 12), (14, 12), (15, 12), (16, 12), (13, 13), (16, 13), (13, 14), (16, 14), (13, 15), (14, 15), (15, 15), (16, 15)] { s.set(x, y, W) }   // muzzle
     s.set(14, 13, .nose); s.set(15, 13, .nose); s.set(17, 15, .body)
-    for (x, y) in [(11, 12), (12, 13), (13, 14), (17, 14), (16, 14)] { s.set(x, y, .accent) }    // tear marks
+    for (x, y) in [(11, 12), (17, 14)] { s.set(x, y, .accent) }    // little tear marks under its eyes, clear of its mouth
     s.set(14, 14, open ? .mouth : .accent); s.set(15, 14, open ? .mouth : .accent)
 }
 
@@ -1600,7 +1600,7 @@ private func drawStandingRedPanda(_ c: inout Canvas, _ sp: Species, _ p: Pose, c
 }
 
 /// A red panda's head, after the references: big, round and wide, rounded ears with cream rims and dark insides,
-/// big white brows over small dark eyes, white cheeks and muzzle, red-brown tear marks running down to a little smile.
+/// big white brows over small dark eyes, white cheeks and muzzle, short red-brown tear marks under its eyes, a little smile.
 /// hx/ht are where a cat's 9-wide head would go; this one is 11 wide, one cell wider each side and one taller.
 private let redPandaFace = [
     ".WW.....WW.",
@@ -1611,7 +1611,7 @@ private let redPandaFace = [
     "OOOOOOOOOOO",
     "OOOOOOOOOOO",
     "WWBWWNWWBWW",
-    "WWWBWWWBWWW",
+    "WWWWWWWWWWW",
     ".WWWWWWWWW.",
     "..WWWWWWW..",
 ]
@@ -1646,10 +1646,10 @@ private func redPandaHead(_ c: inout Canvas, _ hx: Int, _ ht: Int, _ p: Pose) {
     default:
         c.rect(l, ey, 2, 2, .eye); c.rect(r, ey, 2, 2, .eye); c.set(l, ey, .eyeHi); c.set(r, ey, .eyeHi)
     }
-    // the little smile at the ends of the tear marks
+    // the little smile, well clear of the eyes
     let my = ht + 6
     switch p.mouth {
-    case .closed: c.set(L + 4, my, .accent); c.set(L + 6, my, .accent)
+    case .closed: c.set(L + 4, my, .accent); c.set(L + 5, my + 1, .accent); c.set(L + 6, my, .accent)    // a little v smile
     case .open: c.hline(L + 4, L + 6, my, .mouth); c.set(L + 5, my + 1, .mouth)
     case .tongue: c.set(L + 4, my, .mouth); c.set(L + 6, my, .mouth); c.set(L + 5, my + 1, .tongue)
     }
