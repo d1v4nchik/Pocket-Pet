@@ -243,9 +243,9 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .fox:
             return [.body: 0xfd921e, .bodyShade: 0xe27c12, .mark: 0xfd921e, .mark2: 0x5b5257, .belly: 0xffffff,
                     .markShade: 0x8e6768, .eye: 0x2b2738, .nose: 0x2b2738, .inner: 0xffffff]
-        case .redPanda:     // sonik's favourite picture: soft salmon fur, white face markings, dark red-brown legs, chest and ear insides
+        case .redPanda:     // cute Pinterest red pandas: soft salmon fur, white face markings, chocolate legs, arms and tummy, dark red ear insides
             return [.body: 0xd68468, .bodyShade: 0xbf6e55, .bodyLight: 0xe29a80, .belly: 0xfaf6f0, .bellyShade: 0xe8ddd2,
-                    .mark: 0x852e1e, .markShade: 0x6e2418, .mark2: 0xa8442e, .accent: 0x6e2418,
+                    .mark: 0x5c2f24, .markShade: 0x47231b, .mark2: 0xa8442e, .accent: 0x6e2418,
                     .eye: 0x1a1010, .eyeHi: 0xffffff, .nose: 0x1a1010, .inner: 0x852e1e, .mouth: 0x852e1e, .tongue: 0xe58a95,
                     .blush: 0xf4a0a0, .outline: 0x1a1010]
         case .turtle:       // the reference picture's colours: olive skin, brown shell, a blue nightcap with yellow dots
@@ -811,7 +811,6 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         case .redPanda:
             // black chest down to the front legs, rounded at the top
             c.paint(.body, .mark) { x, y in x >= cx + 1 && x <= cx + 5 && y >= top + (x <= cx + 1 ? 6 : 4) && y <= g - 5 }
-            c.paint(.mark, .belly) { x, y in x == cx + 3 && y >= top + 4 && y <= g - 6 }     // the white stripe down its tummy
             c.hline(cx - 8, cx - 4, g, .mark)                              // hind foot
         case .tabby, .tabbyWhite: c.rect(cx + 1, top + 3, 2, q.coat == .tabbyWhite ? 6 : 4, .belly)
         case .calico:
@@ -991,7 +990,6 @@ private func drawQuadFront(_ c: inout Canvas, _ sp: Species, _ q: QuadSpec, _ p:
     case .calico: c.patch(.mark) { x, y in y > ht + 7 && y < ht + 11 && x < cx - 1 }
     case .redPanda:
         c.spans(cx, ht + 8, [(-2, 1), (-3, 2), (-3, 2), (-3, 2), (-3, 2), (-3, 2), (-3, 2), (-2, 1)], .mark)
-        c.rect(cx - 1, ht + 10, 1, 5, .belly)                                       // the white stripe down its tummy
     default: c.spans(cx, ht + 8, [(-1, 0), (-2, 1), (-2, 1), (-2, 1), (-2, 1), (-2, 1), (-1, 0)], .belly)
     }
     var lp = (cx - 5, ht + 13 + k), rp = (cx + 4, ht + 14 - k)
@@ -1586,7 +1584,6 @@ private func drawStandingRedPanda(_ c: inout Canvas, _ sp: Species, _ p: Pose, c
     ringedTail(&c, [(cx - 2, g - 2), (cx - 7, g - 2), (cx - 11, g - 6), (cx - 11 + sw, g - 12)], 4)
     c.spans(cx, g - 14, [(-3, 3), (-4, 4), (-5, 4), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-4, 4), (-4, 4), (-3, 3), (-3, 3)], .mark)
     c.paint(.mark, .body) { x, y in (x <= cx - 5 || x >= cx + 5) && y < g - 6 }        // red fur down the sides
-    c.paint(.mark, .belly) { x, y in x == cx && y >= g - 12 && y <= g - 4 }               // the white stripe down its tummy
     c.hline(cx - 5, cx - 1, g, .markShade); c.hline(cx + 1, cx + 5, g, .markShade)    // feet
     let hx = cx - 4 + p.headDX, ht = g - 22 + p.headDY
     if p.arm == .raised {
