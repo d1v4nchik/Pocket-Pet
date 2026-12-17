@@ -243,10 +243,11 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .fox:
             return [.body: 0xfd921e, .bodyShade: 0xe27c12, .mark: 0xfd921e, .mark2: 0x5b5257, .belly: 0xffffff,
                     .markShade: 0x8e6768, .eye: 0x2b2738, .nose: 0x2b2738, .inner: 0xffffff]
-        case .redPanda:     // the reference's rust orange, cream face, plum-black legs and belly, red-brown tear marks
-            return [.body: 0xcc7846, .bodyShade: 0xa85f38, .bodyLight: 0xdc8c5a, .belly: 0xf0d8c4, .bellyShade: 0xdcbfa9,
-                    .mark: 0x332a34, .markShade: 0x241e27, .mark2: 0xebcdb3, .accent: 0x84543c,
-                    .eye: 0x241e27, .nose: 0x241e27, .inner: 0x332a34, .mouth: 0x6a3038, .tongue: 0xe58a95, .outline: 0x3c1e30]
+        case .redPanda:     // sonik's favourite picture: soft salmon fur, white face markings, dark red-brown legs, chest and ear insides
+            return [.body: 0xd68468, .bodyShade: 0xbf6e55, .bodyLight: 0xe29a80, .belly: 0xfaf6f0, .bellyShade: 0xe8ddd2,
+                    .mark: 0x852e1e, .markShade: 0x6e2418, .mark2: 0xa8442e, .accent: 0x6e2418,
+                    .eye: 0x1a1010, .eyeHi: 0xffffff, .nose: 0x1a1010, .inner: 0x852e1e, .mouth: 0x852e1e, .tongue: 0xe58a95,
+                    .blush: 0xf4a0a0, .outline: 0x1a1010]
         case .turtle:       // the reference picture's colours: olive skin, brown shell, a blue nightcap with yellow dots
             return [.body: 0xa8a848, .bodyShade: 0x607818, .bodyLight: 0xb4b456, .mark: 0xa87830, .markShade: 0xa86030,
                     .mark2: 0xc0a860, .accent: 0x784800, .inner: 0xc07848, .belly: 0xc0a848, .bellyShade: 0xa89038,
@@ -612,13 +613,11 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
         c.hline(hx - 1, hx + 1, ht + 4, .belly); c.hline(hx + 7, hx + 9, ht + 4, .belly)
         c.set(hx - 1, ht + 5, .belly); c.set(hx + 9, ht + 5, .belly); c.hline(hx, hx + 1, ht + 5, .belly); c.hline(hx + 7, hx + 8, ht + 5, .belly)
     case .redPanda:
-        // white brows, cheeks and muzzle; red-brown tear marks from the eyes to the corners of the mouth
+        // white brows, cheeks and muzzle (no tear marks: the mouth never touches the eyes)
         c.set(hx + 2, ht + 1, .belly); c.set(hx + 6, ht + 1, .belly)
         c.hline(hx, hx + 1, ht + 4, .belly); c.hline(hx + 7, hx + 8, ht + 4, .belly)
         c.set(hx, ht + 5, .belly); c.set(hx + 8, ht + 5, .belly)
         c.rect(hx + 2, ht + 4, 5, 4, .belly)
-        c.hline(hx + 2, hx + 2, ht + 4, .accent); c.set(hx + 6, ht + 4, .accent)
-        c.set(hx + 3, ht + 5, .accent); c.set(hx + 5, ht + 5, .accent)
     case .calico:
         c.rect(hx, ht, 3, 2, .mark2); c.set(hx, ht + 2, .mark2)
         c.hline(hx + 6, hx + 8, ht, .mark)
@@ -812,6 +811,7 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         case .redPanda:
             // black chest down to the front legs, rounded at the top
             c.paint(.body, .mark) { x, y in x >= cx + 1 && x <= cx + 5 && y >= top + (x <= cx + 1 ? 6 : 4) && y <= g - 5 }
+            c.paint(.mark, .belly) { x, y in x == cx + 3 && y >= top + 4 && y <= g - 6 }     // the white stripe down its tummy
             c.hline(cx - 8, cx - 4, g, .mark)                              // hind foot
         case .tabby, .tabbyWhite: c.rect(cx + 1, top + 3, 2, q.coat == .tabbyWhite ? 6 : 4, .belly)
         case .calico:
@@ -989,7 +989,9 @@ private func drawQuadFront(_ c: inout Canvas, _ sp: Species, _ q: QuadSpec, _ p:
     switch q.coat {
     case .spots: for (dx, dy) in [(-3, 9), (2, 10), (-1, 13)] { c.set(cx + dx, ht + dy, .mark) }
     case .calico: c.patch(.mark) { x, y in y > ht + 7 && y < ht + 11 && x < cx - 1 }
-    case .redPanda: c.spans(cx, ht + 8, [(-2, 1), (-3, 2), (-3, 2), (-3, 2), (-3, 2), (-3, 2), (-3, 2), (-2, 1)], .mark)
+    case .redPanda:
+        c.spans(cx, ht + 8, [(-2, 1), (-3, 2), (-3, 2), (-3, 2), (-3, 2), (-3, 2), (-3, 2), (-2, 1)], .mark)
+        c.rect(cx - 1, ht + 10, 1, 5, .belly)                                       // the white stripe down its tummy
     default: c.spans(cx, ht + 8, [(-1, 0), (-2, 1), (-2, 1), (-2, 1), (-2, 1), (-2, 1), (-1, 0)], .belly)
     }
     var lp = (cx - 5, ht + 13 + k), rp = (cx + 4, ht + 14 - k)
@@ -1270,7 +1272,6 @@ private func redPandaGlassFace(_ s: inout Canvas, open: Bool) {
                    (20, 12), (20, 13), (21, 13),
                    (13, 12), (14, 12), (15, 12), (16, 12), (13, 13), (16, 13), (13, 14), (16, 14), (13, 15), (14, 15), (15, 15), (16, 15)] { s.set(x, y, W) }   // muzzle
     s.set(14, 13, .nose); s.set(15, 13, .nose); s.set(17, 15, .body)
-    for (x, y) in [(11, 12), (17, 14)] { s.set(x, y, .accent) }    // little tear marks under its eyes, clear of its mouth
     s.set(14, 14, open ? .mouth : .accent); s.set(15, 14, open ? .mouth : .accent)
 }
 
@@ -1585,6 +1586,7 @@ private func drawStandingRedPanda(_ c: inout Canvas, _ sp: Species, _ p: Pose, c
     ringedTail(&c, [(cx - 2, g - 2), (cx - 7, g - 2), (cx - 11, g - 6), (cx - 11 + sw, g - 12)], 4)
     c.spans(cx, g - 14, [(-3, 3), (-4, 4), (-5, 4), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-4, 4), (-4, 4), (-3, 3), (-3, 3)], .mark)
     c.paint(.mark, .body) { x, y in (x <= cx - 5 || x >= cx + 5) && y < g - 6 }        // red fur down the sides
+    c.paint(.mark, .belly) { x, y in x == cx && y >= g - 12 && y <= g - 4 }               // the white stripe down its tummy
     c.hline(cx - 5, cx - 1, g, .markShade); c.hline(cx + 1, cx + 5, g, .markShade)    // feet
     let hx = cx - 4 + p.headDX, ht = g - 22 + p.headDY
     if p.arm == .raised {
@@ -1600,60 +1602,60 @@ private func drawStandingRedPanda(_ c: inout Canvas, _ sp: Species, _ p: Pose, c
 }
 
 /// A red panda's head, after the references: big, round and wide, rounded ears with cream rims and dark insides,
-/// big white brows over small dark eyes, white cheeks and muzzle, short red-brown tear marks under its eyes, a little smile.
+/// big white brow patches, dark eyes in the rust with short rust stripes under them, white cheeks and muzzle, a small
+/// dark nose and a tiny w mouth.
 /// hx/ht are where a cat's 9-wide head would go; this one is 11 wide, one cell wider each side and one taller.
 private let redPandaFace = [
     ".WW.....WW.",
     "WIIW...WIIW",
-    "WIOOOOOOOIW",
-    "OOOOOOOOOOO",
+    "WIIOOOOOIIW",
     "OOWWOOOWWOO",
     "OOOOOOOOOOO",
     "OOOOOOOOOOO",
-    "WWBWWNWWBWW",
-    "WWWWWWWWWWW",
-    ".WWWWWWWWW.",
+    "WOOOOWOOOOW",
+    "WWOOWWWOOWW",
+    ".WWWWNWWWW.",
     "..WWWWWWW..",
+    "...WWWWW...",
 ]
 
 private func redPandaHead(_ c: inout Canvas, _ hx: Int, _ ht: Int, _ p: Pose) {
     let L = hx - 1, T = ht - 3
     var rows = redPandaFace
     if p.earsFlat || p.outfit.hat.wide {
-        // ears back (or under a wide hat): just their cream rims at the sides
+        // ears back (or under a wide hat): just their white rims at the sides
         rows[0] = "..........."; rows[1] = "..........."; rows[2] = "WOOOOOOOOOW"
     }
-    c.sprite(L, T, rows, ["O": .body, "W": .belly, "I": .inner, "B": .accent, "N": .nose])
+    c.sprite(L, T, rows, ["O": .body, "W": .belly, "I": .inner, "N": .nose])
+    // dark eyes set in the rust under the white brows, a white sparkle top-left
     let l = L + 2, r = L + 7, ey = ht + 2
     switch p.eyes {
-    case .open:
+    case .open, .wide:
         c.rect(l, ey, 2, 2, .eye); c.rect(r, ey, 2, 2, .eye); c.set(l, ey, .eyeHi); c.set(r, ey, .eyeHi)
+    case .up:
+        c.rect(l, ey - 1, 2, 2, .eye); c.rect(r, ey - 1, 2, 2, .eye); c.set(l, ey - 1, .eyeHi); c.set(r, ey - 1, .eyeHi)
     case .half, .closed:
         c.hline(l, l + 1, ey + 1, .eye); c.hline(r, r + 1, ey + 1, .eye)
-    case .up:
-        c.rect(l, ey - 1, 2, 2, .eye); c.rect(r, ey - 1, 2, 2, .eye); c.set(l + 1, ey - 1, .eyeHi); c.set(r + 1, ey - 1, .eyeHi)
-    case .wide:
-        c.rect(l, ey - 1, 2, 3, .eye); c.rect(r, ey - 1, 2, 3, .eye); c.set(l, ey - 1, .eyeHi); c.set(r, ey - 1, .eyeHi)
-    case .happy:
-        c.set(l - 1, ey + 1, .eye); c.set(l, ey, .eye); c.set(l + 1, ey + 1, .eye)
-        c.set(r, ey + 1, .eye); c.set(r + 1, ey, .eye); c.set(r + 2, ey + 1, .eye)
+    case .happy:                                            // ^ ^
+        c.set(l - 1, ey + 1, .eye); c.hline(l, l + 1, ey, .eye); c.set(l + 2, ey + 1, .eye)
+        c.set(r - 1, ey + 1, .eye); c.hline(r, r + 1, ey, .eye); c.set(r + 2, ey + 1, .eye)
     case .angry:
         c.hline(l, l + 1, ey + 1, .eye); c.hline(r, r + 1, ey + 1, .eye); c.set(l, ey, .eye); c.set(r + 1, ey, .eye)
     case .sad:
         c.hline(l, l + 1, ey + 1, .eye); c.hline(r, r + 1, ey + 1, .eye); c.set(l + 1, ey, .eye); c.set(r, ey, .eye)
     case .dizzy:
-        for (dx, dy) in [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)] { c.set(l - 1 + dx, ey - 1 + dy, .eye); c.set(r - 1 + dx, ey - 1 + dy, .eye) }
+        for (dx, dy) in [(0, -1), (2, -1), (1, 0), (0, 1), (2, 1)] { c.set(l - 1 + dx, ey + dy, .eye); c.set(r - 1 + dx, ey + dy, .eye) }
     default:
         c.rect(l, ey, 2, 2, .eye); c.rect(r, ey, 2, 2, .eye); c.set(l, ey, .eyeHi); c.set(r, ey, .eyeHi)
     }
-    // the little smile, well clear of the eyes
+    // a tiny w under the nose, well clear of the eyes
     let my = ht + 6
     switch p.mouth {
-    case .closed: c.set(L + 4, my, .accent); c.set(L + 5, my + 1, .accent); c.set(L + 6, my, .accent)    // a little v smile
-    case .open: c.hline(L + 4, L + 6, my, .mouth); c.set(L + 5, my + 1, .mouth)
+    case .closed: c.set(L + 4, my, .mouth); c.set(L + 6, my, .mouth)
+    case .open: c.hline(L + 4, L + 6, my, .mouth)
     case .tongue: c.set(L + 4, my, .mouth); c.set(L + 6, my, .mouth); c.set(L + 5, my + 1, .tongue)
     }
-    if p.blush { c.set(L + 1, ht + 4, .blush); c.set(L + 9, ht + 4, .blush) }
+    if p.blush { c.set(L, ht + 4, .blush); c.set(L + 10, ht + 4, .blush) }
 }
 
 private func redPandaAnchors(_ hx: Int, _ ht: Int) -> Anchors {
