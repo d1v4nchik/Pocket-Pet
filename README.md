@@ -13,7 +13,7 @@
 It wanders around, naps when you're away, types along with you,<br>
 watches videos with popcorn and listens to your music in tiny headphones.
 
-<a href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20%20Download-Pocket%20Pet-ff6fb0?style=for-the-badge&labelColor=211a29" alt="Download Pocket Pet" height="38"></a>
+<a href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20%20Download-Pocket%20Pet-ff6fb0?style=for-the-badge&labelColor=211a29" alt="Download Pocket Pet" height="38"></a>
 <a href="https://d1v4nchik.github.io/Pocket-Pet/"><img src="https://img.shields.io/badge/%F0%9F%A9%B7%20%20Visit-the%20website-211a29?style=for-the-badge&labelColor=ff6fb0" alt="Visit the Pocket Pet website" height="38"></a>
 
 </div>
@@ -28,7 +28,8 @@ The easiest way, with no warnings and no admin password: open **Terminal** and p
 curl -fsSL https://raw.githubusercontent.com/d1v4nchik/Pocket-Pet/main/install.sh | bash
 ```
 
-Or **[get Pocket Pet.dmg](https://github.com/d1v4nchik/Pocket-Pet/releases/latest)** (see [Installing](#-installing)).
+Or **[download Pocket Pet.dmg](https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg)** (see [Installing](#-installing)), or pick a version from the
+[releases](https://github.com/d1v4nchik/Pocket-Pet/releases).
 macOS 13 or newer, Apple Silicon or Intel. Once installed, it updates itself and tells you when there's a new version.
 
 ## 🩷 What It Is
@@ -58,7 +59,7 @@ screen with you and reacts to what you do.
 
 <table align="center">
 <tr>
-<td align="center"><img src="assets/readme/pets/goose.gif" width="112" alt="Goose"><br><sub>flying around, honking, cookies</sub></td>
+<td align="center"><img src="assets/readme/pets/goose.gif" width="112" alt="Goose"><br><sub>flying around, honking, flopping on its belly</sub></td>
 <td align="center"><img src="assets/readme/pets/parrot.gif" width="112" alt="Parrot"><br><sub>saying hello, berries, showing off its tail</sub></td>
 <td align="center"><img src="assets/readme/pets/ginger.gif" width="112" alt="Ginger cat"><br><sub>fish and chasing your cursor</sub></td>
 <td align="center"><img src="assets/readme/pets/siamese.gif" width="112" alt="Siamese cat"><br><sub>yarn and long grooming sessions</sub></td>
@@ -73,27 +74,32 @@ screen with you and reacts to what you do.
 <td align="center"><img src="assets/readme/pets/shark.gif" width="112" alt="Bubbles the shark"><br><sub>swimming anywhere, crawling about on land</sub></td>
 <td align="center"><img src="assets/readme/pets/rat.gif" width="112" alt="Pip the white rat"><br><sub>cheese, its propeller tail, teasing the cats</sub></td>
 </tr>
+<tr>
+<td align="center" colspan="6"><img src="assets/readme/pets/sheep.gif" width="112" alt="Puff the lamb"><br><sub>Puff the lamb: hopping down from cloud to cloud, giving Pip rides</sub></td>
+</tr>
 </table>
 
 <p align="center">
   <img src="assets/readme/closet.gif" width="100%" alt="The goose, cats, dalmatian, fox, bat and parrot trying on hats, glasses, scarves and bow ties">
 </p>
 
-Dress any of them up from the **Closet**: hats (including a Santa hat), glasses and neckwear.
+Dress any of them up from the **Closet**: hats (including a Santa hat), glasses and neckwear. Each pet wears them its
+own way: Puff's hats sit snug in its wool, and round glasses make everyone's eyes look big.
 
 Want more than one? Switch on **Several pets at once** in Settings and bring up to five along, each with its own name.
 They get along like real animals: cats touch noses, groom each other and play-fight, dogs and foxes play-bow and chase,
 a cat and a dog are careful with each other, the goose honks everyone off, and the parrot copies whoever it meets.
 Pip the rat is tiny next to them: a cat stalks it, wiggles and pounces, Pip squeaks and gets away, then sneaks back to
-boop the cat on the nose (or they just make friends, and the cat washes its head).
+boop the cat on the nose (or they just make friends, and the cat washes its head). Drop Pip onto Puff the lamb and it
+climbs up to ride on Puff's woolly head, which is also where it hides when a cat spots it.
 
 ## ✨ How It Plays
 
 1. Open Pocket Pet. Your pet drops in and starts exploring.
 2. Keep it happy: the three meters in its menu are **food**, **happiness** and **energy**.
-3. Feed it a fish, a bone or a cookie, throw it a toy, let a butterfly out (no two look alike), or stroke it with the cursor.
+3. Feed it (its favourite food is always the first button), throw it a toy, let a butterfly out (no two look alike), or stroke it with the cursor.
 4. Pick it up and throw it. With gravity on, cats float down on a little umbrella, Pip floats down on its spinning tail,
-   and the bat just flies back up.
+   Puff hops down from cloud to cloud, and the bat just flies back up.
 5. Leave it alone for a while and it settles down for a nap.
 
 ![The menu with every pet, today's calendar, the music card and a water break](docs/menu.png)
@@ -121,8 +127,7 @@ about apps downloaded by a browser, so there's no "malicious software" message t
 
 **With the DMG:**
 
-1. Download **Pocket.Pet.dmg** from the [latest release](https://github.com/d1v4nchik/Pocket-Pet/releases/latest) and
-   open it.
+1. Download **[Pocket.Pet.dmg](https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg)** (the latest release) and open it.
 2. Drag Pocket Pet onto **Applications**. Not an admin on your Mac? Use the Applications folder inside your home folder
    instead (Finder › Go › Home); it works from anywhere.
 3. Open it. The first time, macOS says it can't check the app for malicious software, because it isn't from the App

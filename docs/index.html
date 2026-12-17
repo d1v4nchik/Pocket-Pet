@@ -167,7 +167,7 @@
         <a href="#pets">Pets</a>
         <a href="#install">Install</a>
         <a href="privacy.html">Privacy</a>
-        <a class="cta" href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest">Download</a>
+        <a class="cta" href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg">Download</a>
       </div>
     </div>
   </nav>
@@ -178,10 +178,10 @@
       reminds you to drink water, and keeps an eye on your calendar: it tells you what's on today, nudges you before each
       event, and reminds you about homework that's due soon.</p>
     <div class="buttons">
-      <a class="btn primary" href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest">⬇ Download for Mac</a>
+      <a class="btn primary" href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg">⬇ Download for Mac</a>
       <a class="btn ghost" href="https://github.com/d1v4nchik/Pocket-Pet">View on GitHub</a>
     </div>
-    <p class="small">Free and open source · macOS 13 or newer · Apple Silicon and Intel</p>
+    <p class="small">Free and open source · macOS 13 or newer · Apple Silicon and Intel · <a href="#install">How to install</a></p>
     <div class="stage" id="stage"><span class="hint pixel">click a pet ♥</span></div>
   </header>
 
@@ -200,13 +200,13 @@
       <div class="card glass"><div class="art"><img src="img/water.gif" alt="The parrot with a glass of water"></div>
         <h3>Looks after you</h3><p>Water reminders that keep pace with your day, your own habits, calendar nudges and homework that's due soon.</p></div>
       <div class="card glass"><div class="art"><img src="img/umbrella.gif" alt="A Siamese cat floating down on an umbrella"></div>
-        <h3>Pick it up and throw it</h3><p>Cats float down on a little umbrella, Pip on its spinning tail. The bat just flies back up.</p></div>
+        <h3>Pick it up and throw it</h3><p>Cats float down on a little umbrella, Pip on its spinning tail, and Puff hops down from cloud to cloud. The bat just flies back up.</p></div>
     </div>
   </section>
 
   <section id="pets">
     <h2><span class="pixel">Meet the pets</span>Choose your buddy</h2>
-    <p class="sub">Click one to take it along: it follows your cursor along the bottom of this page. In the app you can bring up to five at once, and they play together: cats chase Pip the rat, and Pip sneaks back to boop them.</p>
+    <p class="sub">Click one to take it along: it follows your cursor along the bottom of this page. In the app you can bring up to five at once, and they play together: cats chase Pip the rat, Pip sneaks back to boop them, and Pip rides around on Puff the lamb's woolly head.</p>
     <div class="pets" id="pet-tiles"></div>
     <div class="wide glass">
       <img src="img/closet.gif" alt="Pets trying on hats, glasses, scarves and bow ties">
@@ -232,7 +232,7 @@
       <div class="glass">
         <h3>With the DMG</h3>
         <ol>
-          <li>Download <a href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest">Pocket Pet.dmg</a> and open it.</li>
+          <li>Download <a href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg">Pocket Pet.dmg</a> and open it.</li>
           <li>Drag Pocket Pet onto Applications.</li>
           <li>The first time, open System Settings › Privacy &amp; Security and click <b>Open Anyway</b>.</li>
         </ol>
@@ -275,6 +275,7 @@
     { id: 'bat', name: 'Bat', likes: 'Hanging upside down, fruit', w: 40, h: 30, flies: true },
     { id: 'shark', name: 'Bubbles', likes: 'Swimming anywhere, crawling on land', w: 30, h: 25 },
     { id: 'rat', name: 'Pip', likes: 'Cheese, its propeller tail, teasing cats', w: 37, h: 22, size: .7 },
+    { id: 'sheep', name: 'Puff', likes: 'Hopping down on clouds, giving Pip rides', w: SHEEP_W, h: SHEEP_H },
   ];
   const byId = Object.fromEntries(PETS.map(p => [p.id, p]));
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
