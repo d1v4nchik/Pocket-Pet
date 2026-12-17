@@ -180,11 +180,36 @@ private let puffSideNecks: [Neckwear: ([String], [Character: Col], Int)] = [
     ], m(["B": .bandana, "W": .white]), 4),
 ]
 
+/// Its scarf side on, facing right, from 7 cells behind and 6 above the neck point under its chin.
+private let puffSideScarf = [
+    "RR...........",
+    ".RR..........",
+    ".RR..........",
+    ".RR..........",
+    "..RRR........",
+    "...RRRRR.....",
+    ".....RRRRRRRR",
+    "......dRRdddd",
+    ".......RSR...",
+    ".......RS.R..",
+    ".......d..d..",
+]
+
 func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
-    guard a.neck.0 >= 0, let (rows, map, half) = (a.upright ? puffNecks : puffSideNecks)[n] else { return }
+    guard a.neck.0 >= 0 else { return }
+    let lowest = c.h - 3                                   // lying down its chin is near the floor: nothing goes below it
+    if n == .scarf && !a.upright {
+        // side on: wrapped round its neck along the seam from the back of its head down under its chin, the back of the
+        // wrap and its underside in the darker red, the knot and its two ends hanging under its chin
+        let y0 = a.neck.1 - 6
+        c.sprite(a.neck.0 - 7, y0, Array(puffSideScarf.prefix(max(0, lowest - y0 + 1))), m(["R": .scarf, "S": .scarfStripe, "d": .berryDark]))
+        return
+    }
+    guard let (rows, map, half) = (a.upright ? puffNecks : puffSideNecks)[n] else { return }
     let y = a.neck.1 - (a.upright && n == .bell ? 1 : 0)
-    // lying down its chin is near the floor: whatever would go below its tummy is tucked under it
-    let fit = Array(rows.prefix(max(0, (c.h - 3) - y + 1)))
+    var fit = Array(rows.prefix(max(0, lowest - y + 1)))
+    // cut short by the floor, the bell or the bandana would only show a sliver of itself: just the collar band, then
+    if fit.count < rows.count && (n == .bell || n == .bandana) { fit = Array(fit.prefix(1)) }
     c.sprite(a.neck.0 - half, y, fit, map)
 }
 

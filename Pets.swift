@@ -3524,6 +3524,8 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         c.rect(l, ny, r - l + 1, 2, .scarf)
         c.set(r, ny, .scarfStripe)
         c.rect(l - 1, ny + 1, 2, 3, .scarf); c.set(l - 1, ny + 2, .scarfStripe)  // the end flapping down its back
+    case .scarf where a.wideHead:
+        drawWrappedScarf(&c, nx: nx, ny: ny, half: 4, endDX: -3)
     case .scarf:
         c.rect(nx - nh, ny, nh * 2 + 1, 2, .scarf)
         for x in stride(from: nx - nh + 1, through: nx + nh, by: 2) { c.set(x, ny, .scarfStripe) }
@@ -3823,6 +3825,29 @@ private func quadGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         }
         for y in (gt - 1)...gb { c.set(L + 3, y, .frame) }     // the shared middle bar, stopping above its nose
     }
+}
+
+/// A scarf wrapped all the way round a big neck (Maple's, Puff's): a two-row knitted band across the front of the neck,
+/// only ever on the pet itself (cut to its fur, so it never sticks out into the air or onto the floor), its two edges
+/// in the darker shade where it wraps round out of sight behind, and one end hanging down the front from a knot.
+/// `nx, ny`: the middle of the neck, just under the chin; `half`: how far either side it may reach; `endDX`: where the
+/// hanging end falls, from the middle.
+func drawWrappedScarf(_ c: inout Canvas, nx: Int, ny: Int, half: Int, endDX: Int) {
+    let floor = c.h - 2
+    func fur(_ x: Int, _ y: Int) -> Bool { let v = c.get(x, y); return y <= floor && v != 0 && v != Col.outline.rawValue }
+    for (i, y) in [ny, ny + 1].enumerated() {
+        let xs = ((nx - half)...(nx + half)).filter { fur($0, y) }
+        guard let l = xs.min(), let r = xs.max() else { continue }
+        for x in xs {
+            let col: Col = x == l || x == r ? .berryDark : (i == 0 && (x - nx) % 3 == 0 ? .scarfStripe : .scarf)
+            c.set(x, y, col)
+        }
+    }
+    // the knot, then the end hanging from it, a stripe across it and a dark fringe at the bottom
+    let kx = nx + endDX
+    let end: [(Int, Int, Col)] = [(0, 2, .scarf), (1, 2, .scarf), (0, 3, .scarfStripe), (1, 3, .scarf),
+                                  (0, 4, .scarf), (1, 4, .scarfStripe), (0, 5, .berryDark), (1, 5, .berryDark)]
+    for (dx, dy, col) in end where fur(kx + dx, ny + dy) { c.set(kx + dx, ny + dy, col) }
 }
 
 /// Neckwear on the tortoise's side view. Its neck runs sideways out of the shell, so a collar is an upright band round
