@@ -8,6 +8,8 @@ final class Synth {
     private let fmt = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
     private var bufs: [String: AVAudioPCMBuffer] = [:]
     private var stopWork: DispatchWorkItem?
+    /// When the sound system last failed to start: it's tried again at most every few seconds, silent meanwhile.
+    private var failedAt = -1e9
     var enabled = true
     private var volumes: [String: Double] = [:]
 
@@ -28,6 +30,13 @@ final class Synth {
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: fmt)
         engine.mainMixerNode.outputVolume = 0.55
+        // the output changed (headphones in or out, a new default device): macOS stops the engine, so start fresh
+        // with the next sound rather than keep using one that no longer runs
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.stopWork?.cancel()
+            self.player.stop(); self.engine.stop()
+        }
         let tau = 2 * Double.pi
         bufs["honk"] = honk(0.2, 520)
         bufs["squawk"] = honk(0.12, 720)
@@ -168,10 +177,17 @@ final class Synth {
         let vol = volumes[Self.category[name] ?? "toys"] ?? 1
         guard enabled, vol > 0.01, let b = bufs[name] else { return }
         player.volume = Float(vol)
+        guard player.engine === engine else { return }
         // The engine only runs while something plays, so it never keeps the Mac awake.
-        if !engine.isRunning { do { try engine.start() } catch { return } }
+        if !engine.isRunning {
+            let now = CACurrentMediaTime()
+            guard now - failedAt > 5 else { return }                      // the sound system was stuck a moment ago
+            let out = engine.outputNode.outputFormat(forBus: 0)
+            guard out.sampleRate > 0, out.channelCount > 0 else { failedAt = now; return }
+            do { try engine.start() } catch { failedAt = now; return }
+        }
         player.scheduleBuffer(b, at: nil, options: [], completionHandler: nil)
-        if !player.isPlaying { player.play() }
+        playWhenFlowing(10)
         stopWork?.cancel()
         let w = DispatchWorkItem { [weak self] in
             self?.player.stop()
@@ -179,5 +195,20 @@ final class Synth {
         }
         stopWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: w)
+    }
+
+    /// The player is only started once sound is really flowing out: when the sound system is stuck, macOS says the
+    /// engine is running but never asks it for audio, and starting the player then crashes the app (an error Swift
+    /// can't catch). So it waits up to 0.2 s for the output to start, and otherwise gives up and stays quiet.
+    private func playWhenFlowing(_ tries: Int) {
+        guard engine.isRunning, !player.isPlaying else { return }
+        if engine.outputNode.lastRenderTime?.isSampleTimeValid == true { player.play(); return }
+        guard tries > 0 else {
+            failedAt = CACurrentMediaTime()
+            stopWork?.cancel()
+            player.stop(); engine.stop()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in self?.playWhenFlowing(tries - 1) }
     }
 }
