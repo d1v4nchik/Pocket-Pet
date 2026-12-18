@@ -1613,30 +1613,31 @@ private func drawTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
 
 // MARK: - Red panda
 
-/// Sitting up facing you, like the pictures: a round salmon body under its head, chocolate front legs and paws, and the
-/// ringed tail standing up beside it, dark tip on top. Column 13 is the middle of its head; the last row is the ground.
-/// A outline, D fur, H chocolate, G rings, F the tail's dark tip.
+/// Sitting up facing you, like the pictures: a chocolate chest and tummy from under its chin down, like its dark chest
+/// standing up, two front legs split down the middle, round hind feet at the sides with toe marks, salmon fur round
+/// the edges, and the ringed tail standing up beside it, dark tip on top. Column 13 is the middle of its head; the
+/// last row is the ground.
+/// A outline, D fur, H chocolate, I dark chocolate, G rings, F the tail's dark tip.
 private let redPandaSitting = [
     ".........ADDDDDDDA......",
-    "........ADDDDDDDDDA.....",
-    ".AAAA..ADDDDDDDDDDDA....",
-    "AFFFFA.ADDDDDDDDDDDA....",
-    "AFFFFAADDDDDDDDDDDDDA...",
-    "ADDDDAADDDDDDDDDDDDDA...",
-    "AGGGGAADDDHHDDDHHDDDA...",
-    "ADDDDAADDDHHDDDHHDDDA...",
-    "ADDDDAADDDHHDDDHHDDDA...",
-    "AGGGGAADDDHHDDDHHDDDA...",
-    "ADDDDAADDDHHDDDHHDDDA...",
-    "ADDDDDADDDHHDDDHHDDDA...",
-    ".AGGGGADDDHHDDDHHDDDA...",
-    "..ADDDADDHHHADHHHDDA....",
+    "........ADDHHHHHDDA.....",
+    ".AAAA..ADDHHHHHHHDDA....",
+    "AFFFFA.ADDHHHHHHHDDA....",
+    "AFFFFAADDHHHHHHHHHDDA...",
+    "ADDDDAADDHHHHHHHHHDDA...",
+    "AGGGGAADDHHHHHHHHHDDA...",
+    "ADDDDAADDHHHHIHHHHDDA...",
+    "ADDDDAADDHHHHIHHHHDDA...",
+    "AGGGGAADHHHHHIHHHHHDA...",
+    "ADDDDAAAHHHHHIHHHHHAA...",
+    "ADDDDDAHAHHHHIHHHHAHA...",
+    ".AGGGGAHHAHHHIHHHAHHA...",
+    "..ADDDAHHAIHIAIHIAHHA...",
     "...AAAAAAAAAAAAAAAAA....",
 ]
 
 /// Draws the sitting body (the head goes on afterwards). Only the outlines between the tail and the body are drawn
-/// here; the outline round the outside comes from the canvas's own outline pass. A front leg that's busy (eating,
-/// typing, holding something) leaves its stripe, as it's drawn reaching up instead.
+/// here; the outline round the outside comes from the canvas's own outline pass.
 private func sittingRedPanda(_ c: inout Canvas, _ p: Pose, cx: Int, g: Int) {
     var rows = redPandaSitting.map { Array($0) }
     let sway = Int(sin(p.tail).rounded())
@@ -1648,9 +1649,8 @@ private func sittingRedPanda(_ c: inout Canvas, _ p: Pose, cx: Int, g: Int) {
             if sway > 0 { rows[r][0] = "." }
         }
     }
-    if ![.rest, .down].contains(p.arm) { for r in 6...12 { rows[r][15] = "D"; rows[r][16] = "D" } }
     let ox = cx + 1 - 13, oy = g - 13
-    let map: [Character: Col] = ["D": .body, "H": .mark, "G": .mark2, "F": .accent, "A": .outline]
+    let map: [Character: Col] = ["D": .body, "H": .mark, "I": .markShade, "G": .mark2, "F": .accent, "A": .outline]
     func cell(_ r: Int, _ i: Int) -> Character { r >= 0 && r < rows.count && i >= 0 && i < rows[r].count ? rows[r][i] : "." }
     for (r, row) in rows.enumerated() {
         for (i, ch) in row.enumerated() where ch != "." {
