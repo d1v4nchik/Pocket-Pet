@@ -195,6 +195,17 @@ private let puffSideScarf = [
     ".......d..d..",
 ]
 
+/// Its scarf facing you, from 7 cells left of and 3 above the neck point under its chin.
+private let puffFrontScarf = [
+    "RR...........RR",
+    "RRR.........RRR",
+    "dRRRR.....RRRRd",
+    ".dRRRRRRRRRRRdRRR",
+    "..ddddddddddRRRRR",
+    "............KRdRR",
+    "...............dR",
+]
+
 func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
     guard a.neck.0 >= 0 else { return }
     let lowest = c.h - 3                                   // lying down its chin is near the floor: nothing goes below it
@@ -203,6 +214,11 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
         // wrap and its underside in the darker red, the knot and its two ends hanging under its chin
         let y0 = a.neck.1 - 6
         c.sprite(a.neck.0 - 7, y0, Array(puffSideScarf.prefix(max(0, lowest - y0 + 1))), m(["R": .scarf, "S": .scarfStripe, "d": .berryDark]))
+        return
+    }
+    if n == .scarf {
+        // facing you: hugging its chin, the tail flung back over its right shoulder
+        c.sprite(a.neck.0 - 7, a.neck.1 - 3, puffFrontScarf, m(["R": .scarf, "d": .berryDark, "K": .berryDark]))
         return
     }
     guard let (rows, map, half) = (a.upright ? puffNecks : puffSideNecks)[n] else { return }
