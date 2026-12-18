@@ -1148,6 +1148,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         let state = info?["Player State"] as? String ?? ""
         let title = info?["Name"] as? String ?? ""
         let playing = state == "Playing"
+        player.heard(info, from: app)
         notifiedPlaying = playing
         if playing { pausedPlayers.remove(app) } else { pausedPlayers.insert(app); if heard == app { heard = nil } }
         if playing && (title != musicTitle || !musicPlaying) && !title.isEmpty {

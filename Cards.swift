@@ -236,6 +236,15 @@ struct MusicCardView: View {
                 .buttonStyle(.plain)
                 .help(searching ? "Close search" : "Search and play")
             }
+            if sp.full && sp.permission == AE.notAllowed {
+                Button {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
+                } label: {
+                    Text("Allow Pocket Pet to control \(sp.appName) for the cover and buttons")
+                        .font(.system(size: 10.5)).foregroundStyle(.secondary).underline()
+                }
+                .buttonStyle(.plain)
+            }
             // only ticks while playing, and only while the card is up
             TimelineView(.periodic(from: .now, by: sp.playing ? 1 : 3600)) { _ in
                 let dur = sp.song?.duration ?? 0, at = sp.elapsed

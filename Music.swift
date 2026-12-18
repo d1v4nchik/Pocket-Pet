@@ -112,12 +112,15 @@ final class MusicPlayer {
             let pick = [rs, rm].compactMap { $0 }.first { $0.playing } ?? rs ?? rm
             DispatchQueue.main.async {
                 self.pending = false
-                guard let r = pick else { return }
+                guard var r = pick else { return }
+                self.fillFromHeard(&r)
                 if !r.playing && self.otherPlaying {          // something else is the one actually playing
                     self.app = .other; self.song = nil; self.playing = true; self.changed(); return
                 }
                 self.app = r.app
                 self.permission = r.permission
+                // macOS hasn't asked yet (its question was missed or closed): ask again next time you look
+                if r.permission == AE.notAsked { self.asked.remove(self.bid) }
                 var song = r.song
                 let reported = song?.art.flatMap { $0.isEmpty ? nil : Self.https($0) }      // "" is no cover at all
                 song?.art = reported
@@ -136,6 +139,36 @@ final class MusicPlayer {
                 self.changed()
                 if let s = song, s.art == nil { self.coverMissing(s) }
             }
+        }
+    }
+
+    /// What Spotify and Apple Music last said in their own "playback changed" broadcasts. Hearing those needs no
+    /// permission, so when Pocket Pet can't ask the app directly (Automation not allowed yet, or the app not
+    /// answering) the card and the menu still show the song, its time and its cover instead of an empty player.
+    private var broadcast: [PlayerApp: (song: Song, playing: Bool, position: Double, at: Date)] = [:]
+
+    func heard(_ info: [AnyHashable: Any]?, from name: String) {
+        guard let info else { return }
+        let spotify = name == "Spotify"
+        let app: PlayerApp = spotify ? .spotify : .music
+        func num(_ k: String) -> Double { (info[k] as? NSNumber)?.doubleValue ?? 0 }
+        let id = spotify ? info["Track ID"] as? String ?? ""
+                         : (info["PersistentID"] as? NSNumber).map { String(format: "%016llX", $0.uint64Value) } ?? ""
+        let title = info["Name"] as? String ?? ""
+        guard !id.isEmpty || !title.isEmpty else { broadcast[app] = nil; return }
+        let key = id.isEmpty ? "\(name):\(title)" : id
+        let ms = spotify ? num("Duration") : num("Total Time")              // both in milliseconds
+        let song = Song(id: key, name: title, artist: info["Artist"] as? String ?? "", art: artCache[key], duration: ms / 1000)
+        broadcast[app] = (song, info["Player State"] as? String == "Playing", spotify ? num("Playback Position") : 0, Date())
+    }
+
+    /// Fills a reading the app itself couldn't give from what it last broadcast.
+    private func fillFromHeard(_ r: inout Reading) {
+        guard r.song == nil, let h = broadcast[r.app] else { return }
+        r.song = h.song
+        if r.permission != noErr {                    // nothing came back at all: the broadcast's state and time too
+            r.playing = h.playing
+            r.position = h.position + (h.playing ? Date().timeIntervalSince(h.at) : 0)
         }
     }
 
