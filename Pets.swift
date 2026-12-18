@@ -3387,6 +3387,11 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             hoof = up ? (fx + 8, fy + 11) : (ox + 16, oy + 18)
         }
         if p.arm == .raised && hoof == nil { hoof = (ox + 20, oy + 9) }       // a wave (typing: hooray, done!)
+        if p.prop == .laptop && p.outfit.neck != .none {
+            // its neckwear goes on first, so the laptop's lid and keyboard sit in front of it (drawPet leaves it off after)
+            drawPuffNeck(&c, p.outfit.neck, Anchors(headX: fx + 6, headTop: top, headW: 17, eyes: [], profile: false,
+                                                    neck: (fx + 6, fy + 10), upright: true, woolly: true))
+        }
         if p.prop == .laptop {
             // the same laptop everyone has, from the front: dark lid with a light edge and a little logo, the light
             // keyboard on its lap below; its hooves rest on the keyboard's two ends, tapping in turn
@@ -3762,6 +3767,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         if p.stance == .curl { p.nightcap = false }                          // curled up asleep, it wears its own
     case .sheep:
         a = drawSheep(&c, p, cx: cx); p.phones = false          // it wears its own, on its ears
+        if p.prop == .laptop { p.outfit.neck = .none }           // drawn already, behind the laptop
         if p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // asleep: round ones come off, shades stay on
     case .turtle: a = drawTurtle(&c, p, cx: cx)
     case .redPanda where p.headDY == 99:                  // just its face, for the pet picker
