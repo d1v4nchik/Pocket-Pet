@@ -116,6 +116,12 @@ final class MusicPlayer {
             if s { askOnce(Self.spotifyID) }
             if m { askOnce(Self.musicID) }
         }
+        // Spotify won't answer Pocket Pet (each try costs ~2 s of waiting): go straight to your account, and give
+        // Spotify itself another try every few minutes
+        if s && !m && connected && spotifyRefuses && Date() < retrySpotifyAt {
+            applyOrAskWeb(Reading(app: .spotify, permission: AE.notAsked))
+            return
+        }
         pending = true
         readStarted = Date()
         q.async { [self] in
@@ -130,6 +136,7 @@ final class MusicPlayer {
         }
     }
     private var readStarted: Date?
+    private var spotifyRefuses = false, retrySpotifyAt = Date.distantPast
 
     /// macOS's "may Pocket Pet control Spotify?" question, once per app per launch, on its own thread (it blocks
     /// until answered). Once answered, the song is looked at again straight away.
@@ -160,6 +167,10 @@ final class MusicPlayer {
     /// Spotify won't answer Pocket Pet itself (macOS hasn't let it): with your Spotify account connected, the song,
     /// its cover, the time and the state come from there instead. One small request, only when something looks.
     private func applyOrAskWeb(_ r: Reading) {
+        if r.app == .spotify {
+            if r.permission == noErr { spotifyRefuses = false }
+            else if !spotifyRefuses || Date() >= retrySpotifyAt { spotifyRefuses = true; retrySpotifyAt = Date().addingTimeInterval(300) }
+        }
         guard r.app == .spotify, r.permission != noErr, connected, !webLooking else { apply(r); return }
         webLooking = true
         api("GET", "/v1/me/player") { [weak self] json, _ in
@@ -231,7 +242,19 @@ final class MusicPlayer {
         let key = id.isEmpty ? "\(name):\(title)" : id
         let ms = spotify ? num("Duration") : num("Total Time")              // both in milliseconds
         let song = Song(id: key, name: title, artist: info["Artist"] as? String ?? "", art: artCache[key], duration: ms / 1000)
-        broadcast[app] = (song, info["Player State"] as? String == "Playing", spotify ? num("Playback Position") : 0, Date())
+        let now = (song, info["Player State"] as? String == "Playing", spotify ? num("Playback Position") : 0, Date())
+        broadcast[app] = now
+        // show it right away (the card and menu don't wait for a look at the player): same song keeps its cover
+        guard !previewing, self.app == app || self.song == nil else { return }
+        var shown = song
+        let same = self.song?.id == shown.id
+        if shown.art == nil, same { shown.art = self.song?.art }
+        self.app = app
+        self.song = shown
+        playing = now.1
+        if spotify { position = now.2; positionAt = Date() } else if !same { position = 0; positionAt = Date() }
+        commandAt = .distantPast             // the player has spoken: believe it over the button's guess
+        changed()
     }
 
     /// Fills a reading the app itself couldn't give from what it last broadcast.
