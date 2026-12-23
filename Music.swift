@@ -379,6 +379,7 @@ final class MusicPlayer {
     func setShuffle(_ on: Bool) {
         guard full else { return }
         shuffle = on; changed()
+        if viaWeb { api("PUT", "/v1/me/player/shuffle", ["state": on ? "true" : "false"]) { [weak self] _, c in self?.log?("button shuffle via account: \(c)") }; return }
         let bid = self.bid, music = app == .music
         q.async { AE.set(bid, AE.prop(music ? "pShE" : "pShu"), NSAppleEventDescriptor(boolean: on)) }
     }
@@ -386,6 +387,7 @@ final class MusicPlayer {
     func setRepeat(_ on: Bool) {
         guard full else { return }
         repeating = on; changed()
+        if viaWeb { api("PUT", "/v1/me/player/repeat", ["state": on ? "context" : "off"]) { [weak self] _, c in self?.log?("button repeat via account: \(c)") }; return }
         let bid = self.bid, music = app == .music
         q.async {
             AE.set(bid, AE.prop(music ? "pRpt" : "pRep"),
@@ -429,8 +431,12 @@ final class MusicPlayer {
         upNext.removeFirst(index + 1)
         song = target; playing = true; position = 0; positionAt = Date()
         changed()
-        q.async {
-            for _ in 0...index { AE.send(Self.spotifyID, "spfy", "Next"); usleep(120_000) }
+        if viaWeb {
+            // through your account: one skip after another, each once the last has gone through
+            func step(_ n: Int) { guard n > 0 else { return }; api("POST", "/v1/me/player/next") { _, _ in step(n - 1) } }
+            step(index + 1)
+        } else {
+            cmdQ.async { for _ in 0...index { AE.send(Self.spotifyID, "spfy", "Next"); usleep(120_000) } }
         }
         later(0.8) { self.refresh(); self.refreshUpNext() }
     }
