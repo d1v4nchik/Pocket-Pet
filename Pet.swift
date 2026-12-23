@@ -795,6 +795,11 @@ final class Pet {
         if !inAir && !cannot.contains(mode) && !(mode == .ball && t < playUntil) {
             if world.typingNow && allowed(.typing) { begin(.typing); return }
             if world.videoPlaying && mode != .listening && allowed(.watching) { begin(.watching); return }
+            // music that's just started is answered at once, not once a little routine (begging, a yowl, zoomies) ends
+            if world.musicPlaying && world.musicStartedAt > t - modeT && !following && allowed(.listening),
+               [.beg, .vocal, .zoomies, .hunt, .tired, .butterfly].contains(mode) {
+                begin(.listening); return
+            }
         }
         if ratWatch() { return }
         switch mode {
