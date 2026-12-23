@@ -378,7 +378,10 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var fullscreenUp: Bool { fullscreenApp && fullscreenClimb }
     private var lastFullscreenApp = false
     private var fsOffSince: Double?
-    var musicPlaying = false { didSet { if musicPlaying && !oldValue { musicStartedAt = t } } }
+    var musicPlaying = false { didSet {
+        if musicPlaying && !oldValue { musicStartedAt = t }
+        if musicPlaying != oldValue { musicLog((musicPlaying ? "music ON, pets: " : "music off, pets: ") + pets.map { "\($0.name)=\($0.mode)" }.joined(separator: " ")) }
+    } }
     var musicStartedAt = -1e9            // music starting mid-nap startles the pet
     var musicTitle = "", musicApp = ""
 
@@ -1036,6 +1039,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             return
         }
         heardOnce = false
+        if h != heard { musicLog("Core Audio hears \(h ?? "nothing")") }
         heard = h
         if notifiedPlaying != true, let h { musicApp = h }
         settleMusic()
@@ -1148,6 +1152,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         let state = info?["Player State"] as? String ?? ""
         let title = info?["Name"] as? String ?? ""
         let playing = state == "Playing"
+        musicLog("\(app) says \(state)")
         player.heard(info, from: app)
         notifiedPlaying = playing
         if playing { pausedPlayers.remove(app) } else { pausedPlayers.insert(app); if heard == app { heard = nil } }
@@ -1201,6 +1206,18 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         guard defaults.bool(forKey: "bellLog") else { return }
         let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Pocket Pet bell.log")
         let text = "\(Date()) t=\(Int(t)) \(line)\n"
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(Data(text.utf8)); try? h.close() }
+        else { try? text.write(to: url, atomically: true, encoding: .utf8) }
+    }
+
+    /// Troubleshooting how fast pets notice music: `defaults write local.honk.desktopgoose musicLog -bool true`
+    /// (then relaunch) writes to ~/Library/Logs/Pocket Pet music.log when players announce, music turns on/off,
+    /// and pets start or stop listening. Off by default; read once at launch.
+    lazy var musicLogOn = defaults.bool(forKey: "musicLog")
+    func musicLog(_ line: @autoclosure () -> String) {
+        guard musicLogOn else { return }
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Pocket Pet music.log")
+        let text = String(format: "%.3f", Date().timeIntervalSince1970) + " t=\(String(format: "%.2f", t)) \(line())\n"
         if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(Data(text.utf8)); try? h.close() }
         else { try? text.write(to: url, atomically: true, encoding: .utf8) }
     }

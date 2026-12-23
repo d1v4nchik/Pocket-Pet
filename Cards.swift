@@ -236,10 +236,8 @@ struct MusicCardView: View {
                 .buttonStyle(.plain)
                 .help(searching ? "Close search" : "Search and play")
             }
-            if sp.full && sp.permission == AE.notAllowed {
-                Button {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
-                } label: {
+            if sp.full && (sp.permission == AE.notAllowed || sp.permission == AE.notAsked) {
+                Button { sp.askAgain() } label: {
                     Text("Allow Pocket Pet to control \(sp.appName) for the cover and buttons")
                         .font(.system(size: 10.5)).foregroundStyle(.secondary).underline()
                 }

@@ -88,11 +88,13 @@ final class MusicPlayer {
     var elapsed: Double { min(song?.duration ?? 0, playing ? position + Date().timeIntervalSince(positionAt) : position) }
 
     private struct Reading {
-        var app: PlayerApp, permission: OSStatus, song: Song?, playing: Bool, position: Double, shuffle: Bool, repeating: Bool
+        var app: PlayerApp, permission: OSStatus, song: Song? = nil, playing = false, position = 0.0, shuffle = false, repeating = false
     }
 
     /// Asks Spotify and Apple Music (whichever are open) what's playing; the one that's playing wins.
-    /// The first time per app, macOS asks you once whether Pocket Pet may control it.
+    /// The first time per app, macOS asks you once whether Pocket Pet may control it. That question is asked on a
+    /// thread of its own: macOS can take forever to answer it (it never did on sonik's Mac), and the song, the
+    /// time and the buttons must never wait on it.
     /// `quiet`: a look in the background (the song changed while the menu is closed), never asking for permission.
     func refresh(quiet: Bool = false) {
         guard !previewing else { return }
@@ -101,45 +103,83 @@ final class MusicPlayer {
             if song != nil || app != .other || playing != otherPlaying { song = nil; app = .other; playing = otherPlaying; changed() }
             return
         }
-        guard !pending else { return }
+        if pending {
+            // a look that hasn't come back within a couple of seconds: show what the player last announced meanwhile
+            if let at = readStarted, Date().timeIntervalSince(at) > 2.5 {
+                apply(s ? Reading(app: .spotify, permission: AE.notAsked) : Reading(app: .music, permission: AE.notAsked))
+            }
+            return
+        }
+        if !quiet {
+            if s { askOnce(Self.spotifyID) }
+            if m { askOnce(Self.musicID) }
+        }
         pending = true
-        let askS = !quiet && s && !asked.contains(Self.spotifyID), askM = !quiet && m && !asked.contains(Self.musicID)
-        if s && !quiet { asked.insert(Self.spotifyID) }
-        if m && !quiet { asked.insert(Self.musicID) }
+        readStarted = Date()
         q.async { [self] in
-            let rs = s ? Self.read(.spotify, ask: askS) : nil
-            let rm = m ? Self.read(.music, ask: askM) : nil
+            let rs = s ? Self.read(.spotify) : nil
+            let rm = m ? Self.read(.music) : nil
             let pick = [rs, rm].compactMap { $0 }.first { $0.playing } ?? rs ?? rm
             DispatchQueue.main.async {
                 self.pending = false
-                guard var r = pick else { return }
-                self.fillFromHeard(&r)
-                if !r.playing && self.otherPlaying {          // something else is the one actually playing
-                    self.app = .other; self.song = nil; self.playing = true; self.changed(); return
-                }
-                self.app = r.app
-                self.permission = r.permission
-                // macOS hasn't asked yet (its question was missed or closed): ask again next time you look
-                if r.permission == AE.notAsked { self.asked.remove(self.bid) }
-                var song = r.song
-                let reported = song?.art.flatMap { $0.isEmpty ? nil : Self.https($0) }      // "" is no cover at all
-                song?.art = reported
-                if let id = song?.id, song?.art == nil { song?.art = self.artCache[id] }
-                // Spotify can hand over the new song with the last song's cover for a moment: the same album, or
-                // stale. Show it, but look again quickly until the cover settles
-                let stale = song != nil && song?.id != self.song?.id && song?.art != nil && song?.art == self.song?.art
-                self.song = song
-                if stale, let s = song { self.recheckCover(s.id) }
-                ArtCache.prefetch([song?.art])
-                self.playing = r.playing
-                self.position = r.position
-                self.positionAt = Date()
-                self.shuffle = r.shuffle
-                self.repeating = r.repeating
-                self.changed()
-                if let s = song, s.art == nil { self.coverMissing(s) }
+                self.readStarted = nil
+                if let r = pick { self.apply(r) }
             }
         }
+    }
+    private var readStarted: Date?
+
+    /// macOS's "may Pocket Pet control Spotify?" question, once per app per launch, on its own thread (it blocks
+    /// until answered). Once answered, the song is looked at again straight away.
+    private func askOnce(_ bid: String) {
+        guard !asked.contains(bid) else { return }
+        asked.insert(bid)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard AE.permission(bid, ask: false) == AE.notAsked else { return }
+            let answer = AE.permission(bid, ask: true)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if answer == AE.notAsked { self.asked.remove(bid) }     // closed without an answer: ask next time
+                self.refresh(quiet: true)
+            }
+        }
+    }
+
+    /// Ask macOS again (the card's and menu's Allow link): the question if it was never answered, else its settings.
+    func askAgain() {
+        asked.remove(bid)
+        if permission == AE.notAllowed {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
+        } else {
+            askOnce(bid)
+        }
+    }
+
+    private func apply(_ reading: Reading) {
+        var r = reading
+        fillFromHeard(&r)
+        if !r.playing && otherPlaying {          // something else is the one actually playing
+            app = .other; song = nil; playing = true; changed(); return
+        }
+        app = r.app
+        permission = r.permission
+        var song = r.song
+        let reported = song?.art.flatMap { $0.isEmpty ? nil : Self.https($0) }      // "" is no cover at all
+        song?.art = reported
+        if let id = song?.id, song?.art == nil { song?.art = artCache[id] }
+        // Spotify can hand over the new song with the last song's cover for a moment: the same album, or
+        // stale. Show it, but look again quickly until the cover settles
+        let stale = song != nil && song?.id != self.song?.id && song?.art != nil && song?.art == self.song?.art
+        self.song = song
+        if stale, let s = song { recheckCover(s.id) }
+        ArtCache.prefetch([song?.art])
+        playing = r.playing
+        position = r.position
+        positionAt = Date()
+        shuffle = r.shuffle
+        repeating = r.repeating
+        changed()
+        if let s = song, s.art == nil { coverMissing(s) }
     }
 
     /// What Spotify and Apple Music last said in their own "playback changed" broadcasts. Hearing those needs no
@@ -172,13 +212,16 @@ final class MusicPlayer {
         }
     }
 
-    private static func read(_ app: PlayerApp, ask: Bool) -> Reading {
+    /// Never asks macOS anything that waits for you (that's askOnce's job), so it always comes back quickly.
+    private static func read(_ app: PlayerApp) -> Reading {
         let bid = app == .music ? musicID : spotifyID
-        var r = Reading(app: app, permission: AE.permission(bid, ask: ask), song: nil, playing: false, position: 0, shuffle: false, repeating: false)
-        guard r.permission == noErr else { return r }
+        // no separate permission check (macOS's can hang): the first question's own answer says if it's allowed
+        let (state, status) = AE.get(bid, AE.prop("pPlS"))
+        var r = Reading(app: app, permission: status)
+        guard status == noErr else { return r }
         let trk = AE.prop("pTrk")
         func get(_ c: String, track: Bool = true) -> NSAppleEventDescriptor? { AE.get(bid, AE.prop(c, of: track ? trk : .null())).0 }
-        r.playing = get("pPlS", track: false)?.enumCodeValue == AE.code("kPSP")
+        r.playing = state?.enumCodeValue == AE.code("kPSP")
         r.position = get("pPos", track: false)?.doubleValue ?? 0
         if app == .spotify {
             r.shuffle = get("pShu", track: false)?.booleanValue ?? false

@@ -655,6 +655,7 @@ final class Pet {
     // MARK: Brain
 
     func setMode(_ m: Mode) {
+        if (m == .listening) != (mode == .listening) { world.musicLog("\(name) \(mode) -> \(m)") }
         if inPlace && [.walk, .zoomies, .hunt].contains(m) {      // staying put: a calm moment instead of wandering off
             if mode != .idle { mode = .idle; modeT = 0 }
             act = [.groom, .stretch, .look, .sit].randomElement()!
