@@ -1693,29 +1693,34 @@ private func drawStandingRedPanda(_ c: inout Canvas, _ sp: Species, _ p: Pose, c
 /// A red panda's head, after the references: big, round and wide, rounded ears with cream rims and dark insides,
 /// big white brow patches, dark eyes in the rust with short rust stripes under them, white cheeks and muzzle, a small
 /// dark nose and a tiny w mouth.
-/// hx/ht are where a cat's 9-wide head would go; this one is 11 wide, one cell wider each side and one taller.
+/// hx/ht are where a cat's 9-wide head would go; this one is 11 wide, one cell wider each side and one taller. Its big
+/// fluffy-rimmed ears stand two rows above that and a cell out past each cheek, wide dark insides with white fluff at
+/// the base, so they still peek out beside a hat.
 private let redPandaFace = [
-    ".WW.....WW.",
-    "WIIW...WIIW",
-    "WIIOOOOOIIW",
-    "OOWWOOOWWOO",
-    "OOOOOOOOOOO",
-    "OOOOOOOOOOO",
-    "WOOOOWOOOOW",
-    "WWOOWWWOOWW",
-    ".WWWWNWWWW.",
-    "..WWWWWWW..",
-    "...WWWWW...",
+    "WW.........WW",
+    "WIW.......WIW",
+    "WIIW.....WIIW",
+    "WIIWW...WWIIW",
+    ".WWIOOOOOIWW.",
+    ".OOWWOOOWWOO.",
+    ".OOOOOOOOOOO.",
+    ".OOOOOOOOOOO.",
+    ".WOOOOWOOOOW.",
+    ".WWOOWWWOOWW.",
+    "..WWWWNWWWW..",
+    "...WWWWWWW...",
+    "....WWWWW....",
 ]
 
 private func redPandaHead(_ c: inout Canvas, _ hx: Int, _ ht: Int, _ p: Pose) {
     let L = hx - 1, T = ht - 3
     var rows = redPandaFace
-    if p.earsFlat || p.outfit.hat.wide {
-        // ears back (or under a wide hat): just their white rims at the sides
-        rows[0] = "..........."; rows[1] = "..........."; rows[2] = "WOOOOOOOOOW"
+    if p.earsFlat {
+        // ears back: just their white rims at the sides
+        for r in 0...3 { rows[r] = "............." }
+        rows[4] = ".WOOOOOOOOOW."
     }
-    c.sprite(L, T, rows, ["O": .body, "W": .belly, "I": .inner, "N": .nose])
+    c.sprite(L - 1, T - 2, rows, ["O": .body, "W": .belly, "I": .inner, "N": .nose])
     // dark eyes set in the rust under the white brows, a white sparkle top-left
     let l = L + 2, r = L + 7, ey = ht + 2
     switch p.eyes {
@@ -3592,14 +3597,12 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             c.rect(hx - 2, top + 1, 2, 3, .phonesPad)
             c.set(hx - 2, top, .phones)
         } else if a.wideHead {
-            // an alice band behind its ears: it shows between and beside them, the ears in front, the cups on the
-            // sides of its head
+            // an alice band behind its big ears: it shows between them, the ears in front, and the cups sit on the
+            // outsides of the ear bases
             if band {
-                for x in (hx - half - 1)...(hx + half + 1) where [0, Col.body.rawValue].contains(c.get(x, top - 1)) { c.set(x, top - 1, .phones) }
+                for x in (hx - half + 1)...(hx + half - 1) where [0, Col.body.rawValue].contains(c.get(x, top - 1)) { c.set(x, top - 1, .phones) }
             }
-            let from = band ? top - 1 : top
-            c.rect(hx - half - 1, from, 1, top - from + 1, .phones); c.rect(hx + half + 1, from, 1, top - from + 1, .phones)
-            c.rect(hx - half - 2, top + 1, 2, 3, .phonesPad); c.rect(hx + half + 1, top + 1, 2, 3, .phonesPad)
+            c.rect(hx - half - 2, top - 1, 2, 3, .phonesPad); c.rect(hx + half + 1, top - 1, 2, 3, .phonesPad)
         } else {
             if band { c.hline(hx - half - 1, hx + half + 1, top - 2, .phones) }
             c.rect(hx - half - 1, top - (band ? 1 : 0), 1, band ? 2 : 1, .phones); c.rect(hx + half + 1, top - (band ? 1 : 0), 1, band ? 2 : 1, .phones)
