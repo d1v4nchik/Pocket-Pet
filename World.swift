@@ -812,6 +812,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             assertionsChanged = false
             let candidates = Self.screenAwakeApps()
             isNew = candidates.contains { c in !videoCandidates.contains { $0.pid == c.pid } }
+            if isNew || candidates.count != videoCandidates.count { musicLog("screen-awake holds: " + candidates.map { "\($0.pid) \($0.name)" }.joined(separator: ", ")) }
             videoCandidates = candidates
             if candidates.isEmpty { soundingNow = [] }
         }
@@ -872,6 +873,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         // still noticed within a couple of seconds); stopping: straight away (pets keep watching a few seconds anyway)
         if let f = found, videoPID != f {
             if pendingVideo != f {
+                musicLog("video candidate \(f) sounding=\(soundingNow.joined(separator: ","))")
                 pendingVideo = f; pendingVideoSince = t
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
                     guard let self = self, !self.paused, self.pendingVideo == f else { return }
@@ -881,6 +883,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             if t - pendingVideoSince < 0.8 { found = videoPID }
         } else if found == nil { pendingVideo = nil }
         let changed = found != videoPID
+        if changed { musicLog(found == nil ? "video off" : "video ON (\(NSRunningApplication(processIdentifier: found!)?.localizedName ?? "?")), pets: " + pets.map { "\($0.name)=\($0.mode)" }.joined(separator: " ")) }
         videoPID = found
         if found != nil { lastVideoSeen = t }
         if changed { checkFullscreen() }          // finds the video's window, so pets know where to sit
