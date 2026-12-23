@@ -88,7 +88,7 @@ final class MusicPlayer {
     var elapsed: Double { min(song?.duration ?? 0, playing ? position + Date().timeIntervalSince(positionAt) : position) }
 
     private struct Reading {
-        var app: PlayerApp, permission: OSStatus, song: Song? = nil, playing = false, position = 0.0, shuffle = false, repeating = false
+        var app: PlayerApp, permission: OSStatus, song: Song? = nil, playing = false, position = 0.0, shuffle = false, repeating = false, viaWeb = false
     }
 
     /// Asks Spotify and Apple Music (whichever are open) what's playing; the one that's playing wins.
@@ -106,7 +106,7 @@ final class MusicPlayer {
         if pending {
             // a look that hasn't come back within a couple of seconds: show what the player last announced meanwhile
             if let at = readStarted, Date().timeIntervalSince(at) > 2.5 {
-                apply(s ? Reading(app: .spotify, permission: AE.notAsked) : Reading(app: .music, permission: AE.notAsked))
+                applyOrAskWeb(s ? Reading(app: .spotify, permission: AE.notAsked) : Reading(app: .music, permission: AE.notAsked))
             }
             return
         }
@@ -123,7 +123,7 @@ final class MusicPlayer {
             DispatchQueue.main.async {
                 self.pending = false
                 self.readStarted = nil
-                if let r = pick { self.apply(r) }
+                if let r = pick { self.applyOrAskWeb(r) }
             }
         }
     }
@@ -155,6 +155,32 @@ final class MusicPlayer {
         }
     }
 
+    /// Spotify won't answer Pocket Pet itself (macOS hasn't let it): with your Spotify account connected, the song,
+    /// its cover, the time and the state come from there instead. One small request, only when something looks.
+    private func applyOrAskWeb(_ r: Reading) {
+        guard r.app == .spotify, r.permission != noErr, connected, !webLooking else { apply(r); return }
+        webLooking = true
+        api("GET", "/v1/me/player") { [weak self] json, _ in
+            guard let self else { return }
+            self.webLooking = false
+            guard let json, let item = json["item"] as? [String: Any], var song = Self.song(item) else { self.apply(r); return }
+            let images = (item["album"] as? [String: Any])?["images"] as? [[String: Any]] ?? []
+            if let u = (images.dropFirst().first ?? images.first)?["url"] as? String { song.art = u }   // the 300 px one
+            var w = r
+            w.permission = noErr                 // nothing for you to allow: it all works through your account
+            w.viaWeb = true
+            w.song = song
+            w.playing = json["is_playing"] as? Bool ?? false
+            w.position = Double(json["progress_ms"] as? Int ?? 0) / 1000
+            w.shuffle = json["shuffle_state"] as? Bool ?? false
+            w.repeating = (json["repeat_state"] as? String ?? "off") != "off"
+            self.apply(w)
+        }
+    }
+    private var webLooking = false
+    /// The song came through your Spotify account (Spotify itself won't take Pocket Pet's buttons either).
+    private(set) var viaWeb = false
+
     private func apply(_ reading: Reading) {
         var r = reading
         fillFromHeard(&r)
@@ -163,6 +189,7 @@ final class MusicPlayer {
         }
         app = r.app
         permission = r.permission
+        viaWeb = r.viaWeb
         var song = r.song
         let reported = song?.art.flatMap { $0.isEmpty ? nil : Self.https($0) }      // "" is no cover at all
         song?.art = reported
@@ -435,6 +462,11 @@ final class MusicPlayer {
     private func command(_ id: String, _ key: Int32) {
         commandAt = Date()
         switch app {
+        case .spotify where viaWeb:
+            // through your account: play/pause/next/previous (needs Premium; otherwise the media keys)
+            let (method, path) = id == "PlPs" ? ("PUT", playing ? "/v1/me/player/play" : "/v1/me/player/pause")
+                               : ("POST", id == "Next" ? "/v1/me/player/next" : "/v1/me/player/previous")
+            api(method, path) { _, code in if !(200..<300).contains(code) { MediaKey.press(key) } }
         case .spotify, .music:
             let bid = self.bid, cls = app == .music ? "hook" : "spfy"
             cmdQ.async {
