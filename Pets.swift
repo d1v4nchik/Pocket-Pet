@@ -307,6 +307,8 @@ func drawPopcorn(_ c: inout Canvas, bx: Int, g: Int) {
 /// x, y: its top-left; it's 17 wide and 6 tall, so y = the floor row - 5.
 /// (lastBook: where it went, so its edge can be lined where it meets the pet: white fur and white pages would merge.)
 var lastBook: (x: Int, y: Int, w: Int, h: Int)?
+/// Puff's neckwear was put on already, under whatever it holds in front of it (drawSheep), so drawPet leaves it off.
+var puffNeckDrawn = false
 
 func drawBook(_ c: inout Canvas, x: Int, y: Int, turn: Double = -1) {
     lastBook = (x, y - 6, 17, 12)            // the turning page reaches up above it
@@ -3350,6 +3352,17 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     let restingProp = p.prop == .book
     var fx = 0, fy = 0, top = 0
     var side = false, asleep = false       // neckwear: side on (standing, lying) it sits under its chin; asleep it's hidden
+    func anchors() -> Anchors {
+        Anchors(headX: fx + 6, headTop: top, headW: 17, eyes: [(fx + 2, fy + 3), (fx + 9, fy + 3)],
+                profile: false, neck: asleep ? (-1, -1) : (fx + (side ? 3 : 6), fy + 10), upright: !side, backFace: .mark2,
+                woolly: true)
+    }
+    // its neckwear goes on before anything it holds or uses in front of it (popcorn, laptop, book, calendar, glass, a
+    // hoof reaching out), so those sit in front of the scarf; drawPet leaves it off afterwards
+    func neckNow() {
+        guard p.outfit.neck != .none && !puffNeckDrawn else { return }
+        drawPuffNeck(&c, p.outfit.neck, anchors()); puffNeckDrawn = true
+    }
 
     if ([.sit, .held, .umbrella, .front, .upright].contains(st) && !restingProp) || p.prop == .laptop || p.prop == .popcorn {
         // facing you: sat for its picture, held up, gliding down under the umbrella, up against the glass, holding
@@ -3372,6 +3385,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         c.sprite(ox, oy, sheepSit, sheepMap)
         fx = ox + 5; fy = oy + 6; top = oy
         sheepFace(&c, p, fx, fy, top: top)
+        neckNow()
         if popcorn {
             drawPopcorn(&c, bx: cx + 1, g: g)
             if p.arm == .toMouth && p.mouth == .open { c.set(fx + 6, fy + 8, .popCream) }        // a mouthful
@@ -3387,11 +3401,6 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             hoof = up ? (fx + 8, fy + 11) : (ox + 16, oy + 18)
         }
         if p.arm == .raised && hoof == nil { hoof = (ox + 20, oy + 9) }       // a wave (typing: hooray, done!)
-        if p.prop == .laptop && p.outfit.neck != .none {
-            // its neckwear goes on first, so the laptop's lid and keyboard sit in front of it (drawPet leaves it off after)
-            drawPuffNeck(&c, p.outfit.neck, Anchors(headX: fx + 6, headTop: top, headW: 17, eyes: [], profile: false,
-                                                    neck: (fx + 6, fy + 10), upright: true, woolly: true))
-        }
         if p.prop == .laptop {
             // the same laptop everyone has, from the front: dark lid with a light edge and a little logo, the light
             // keyboard on its lap below; its hooves rest on the keyboard's two ends, tapping in turn
@@ -3427,6 +3436,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         c.sprite(ox, oy, sheepLie, sheepMap)
         fx = ox + 15; fy = oy + 5; top = oy; side = true
         sheepFace(&c, p, fx, fy, top: top)
+        neckNow()
         if p.prop == .book { drawBook(&c, x: fx - 2, y: g - 5, turn: p.turn) }        // open in front of its chin
     } else {
         // standing, walking (hopping: every step a little bounce, landing squashed), crouched, leaping, eating
@@ -3463,9 +3473,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         fx = ox + 14; fy = oy + 5; top = oy; side = true
         sheepFace(&c, p, fx, fy, top: top)
     }
-    return Anchors(headX: fx + 6, headTop: top, headW: 17, eyes: [(fx + 2, fy + 3), (fx + 9, fy + 3)],
-                   profile: false, neck: asleep ? (-1, -1) : (fx + (side ? 3 : 6), fy + 10), upright: !side, backFace: .mark2,
-                   woolly: true)
+    return anchors()
 }
 
 // MARK: - Outfits & extras
@@ -3743,7 +3751,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         p.nightcap = false; p.outfit = Outfit(); p.phones = false
     }
     if sp == .turtle && p.tuck > 0.3 { p.outfit.neck = .none }      // its neck is drawing in: the collar goes first
-    lastBook = nil
+    lastBook = nil; puffNeckDrawn = false
     // Maple in round glasses: startled or looking up, its eyes stay the usual size, so they sit in the lenses the way they
     // do when it sits (big eyes filled the lenses and read as two dark slabs)
     if sp == .redPanda && p.outfit.glasses == .round && [.wide, .up, .dizzy].contains(p.eyes) { p.eyes = .open }
@@ -3767,7 +3775,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         if p.stance == .curl { p.nightcap = false }                          // curled up asleep, it wears its own
     case .sheep:
         a = drawSheep(&c, p, cx: cx); p.phones = false          // it wears its own, on its ears
-        if p.prop == .laptop { p.outfit.neck = .none }           // drawn already, behind the laptop
+        if puffNeckDrawn { p.outfit.neck = .none }               // drawn already, behind what it's holding
         if p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // asleep: round ones come off, shades stay on
     case .turtle: a = drawTurtle(&c, p, cx: cx)
     case .redPanda where p.headDY == 99:                  // just its face, for the pet picker
