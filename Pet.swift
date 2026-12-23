@@ -1409,7 +1409,7 @@ final class Pet {
 
     func watchThink(_ dt: Double) {
         if world.typingNow { begin(.typing); return }
-        if !world.videoPlaying && t - world.lastVideoSeen > 4 {
+        if !world.videoPlaying && t - world.lastVideoSeen > 1.5 {      // paused: done watching within a couple of seconds
             say(["THAT WAS FUN!"], 2.2)
             setMode(.idle)
             return
