@@ -48,6 +48,8 @@ final class MusicPlayer {
     private var artTries: [String: Int] = [:]
     private let q = DispatchQueue(label: "pocketpet.music", qos: .userInitiated)
     var onChange: (() -> Void)?
+    /// Where the music log goes (World.musicLog, off unless switched on).
+    var log: ((String) -> Void)?
 
     /// Set by World from what's actually making sound, for players that can't be asked directly.
     var otherName = "", otherPlaying = false
@@ -187,6 +189,7 @@ final class MusicPlayer {
         if !r.playing && otherPlaying {          // something else is the one actually playing
             app = .other; song = nil; playing = true; changed(); return
         }
+        log?("player \(r.app) perm=\(r.permission) web=\(r.viaWeb) song=\(r.song?.name ?? "-") playing=\(r.playing) at=\(Int(r.position))/\(Int(r.song?.duration ?? 0)) art=\(r.song?.art != nil)")
         app = r.app
         permission = r.permission
         viaWeb = r.viaWeb
@@ -466,11 +469,15 @@ final class MusicPlayer {
             // through your account: play/pause/next/previous (needs Premium; otherwise the media keys)
             let (method, path) = id == "PlPs" ? ("PUT", playing ? "/v1/me/player/play" : "/v1/me/player/pause")
                                : ("POST", id == "Next" ? "/v1/me/player/next" : "/v1/me/player/previous")
-            api(method, path) { _, code in if !(200..<300).contains(code) { MediaKey.press(key) } }
+            api(method, path) { [weak self] _, code in
+                self?.log?("button \(id) via account: \(code)")
+                if !(200..<300).contains(code) { MediaKey.press(key) }
+            }
         case .spotify, .music:
             let bid = self.bid, cls = app == .music ? "hook" : "spfy"
             cmdQ.async {
                 let (_, status) = AE.send(bid, cls, id, timeout: 1)
+                DispatchQueue.main.async { self.log?("button \(id) via app: \(status)") }
                 if status == AE.notAllowed || status == AE.notAsked { DispatchQueue.main.async { MediaKey.press(key) } }
             }
         case .other: MediaKey.press(key)

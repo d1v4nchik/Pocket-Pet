@@ -518,6 +518,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         tabWatcher.onRead = { [weak self] id in if self?.notice?.tabID == id { self?.dismissBell() } }   // read it in the browser already
         updater.onChange = { [weak self] in self?.updateBadge(); if self?.popover.isShown == true { self?.ui.refresh() } }
         UNUserNotificationCenter.current().delegate = self
+        player.log = { [weak self] in self?.musicLog($0) }
         player.onChange = { [weak self] in
             guard let self else { return }
             if self.popover.isShown { self.ui.refresh() }
