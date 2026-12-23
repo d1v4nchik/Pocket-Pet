@@ -1059,12 +1059,14 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         guard musicPlaying else { musicQuietSince = nil; return }
         let since = musicQuietSince ?? t
         musicQuietSince = since
-        let grace = notifiedPlaying == false ? 4.0 : 9.0
+        // pressing pause is believed within about a second (a skip's "paused" blip is shorter than that)
+        let grace = notifiedPlaying == false ? 1.2 : 9.0
         if t - since >= grace { musicPlaying = false; musicQuietSince = nil; return }
-        // while it's quiet, listen again every couple of seconds so it picks up again (or lets go) on time
+        // while it's quiet, listen again every couple of seconds (or right when a pause's grace runs out) so it
+        // picks up again or lets go on time
         guard !quietTick else { return }
         quietTick = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + min(2, max(0.2, grace - (t - since) + 0.05))) { [weak self] in
             guard let self else { return }
             self.quietTick = false
             if self.musicAppRunning == true && !self.audioScanning { self.scanAudio() } else { self.settleMusic() }
