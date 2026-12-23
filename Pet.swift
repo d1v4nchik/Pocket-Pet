@@ -676,6 +676,7 @@ final class Pet {
             world.synth.play("yawn")
         case .watching:
             seated = false; seatLeft = nil
+            if !inAir { spawnBang() }          // a "!" the moment it notices, before it runs over
             nextReact = t + rnd(30, 60)
         case .ball:
             kicks = 0
@@ -1427,7 +1428,9 @@ final class Pet {
             if seated && abs(trackDelta(target)) > 140 { seated = false }
             if !seated {
                 // hurry over so it doesn't miss the start
-                if go(target, speed: abs(trackDelta(target)) > 400 ? 260 : 160, dt, run: true) { seated = true; popT = 0 } else { return }
+                // fast enough to get there in about a second from anywhere on the screen
+                let dist = abs(trackDelta(target))
+                if go(target, speed: min(700, max(180, dist / 1.1)), dt, run: true) { seated = true; popT = 0 } else { return }
             }
             if edge == 0 { facing = f.midX > x ? 1 : -1 }
         } else {

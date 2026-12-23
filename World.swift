@@ -869,18 +869,18 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         } else {
             found = videoCandidates.first?.pid
         }
-        // starting: only once the same app still looks like a video a moment later (checked again in ~0.9s, so it's
+        // starting: only once the same app still looks like a video a moment later (checked again in ~0.6s, so it's
         // still noticed within a couple of seconds); stopping: straight away (pets keep watching a few seconds anyway)
         if let f = found, videoPID != f {
             if pendingVideo != f {
                 musicLog("video candidate \(f) sounding=\(soundingNow.joined(separator: ","))")
                 pendingVideo = f; pendingVideoSince = t
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                     guard let self = self, !self.paused, self.pendingVideo == f else { return }
                     self.nextAudioScan = 0; self.checkMedia(fresh: false)
                 }
             }
-            if t - pendingVideoSince < 0.8 { found = videoPID }
+            if t - pendingVideoSince < 0.55 { found = videoPID }
         } else if found == nil { pendingVideo = nil }
         let changed = found != videoPID
         if changed { musicLog(found == nil ? "video off" : "video ON (\(NSRunningApplication(processIdentifier: found!)?.localizedName ?? "?")), pets: " + pets.map { "\($0.name)=\($0.mode)" }.joined(separator: " ")) }
