@@ -831,6 +831,9 @@ extension Pet {
             if dog { p.mouth = .tongue }
         case .pounce:
             p.stance = hopY > 0 ? .leap : .crouch; p.eyes = .wide; p.mouth = .open; p.earsFlat = family == .cat
+        case .swat where species == .sheep:                // sheep don't box: heads down, they butt
+            let hit = Int((t + swatOffset) / 0.28) % 2 == 0
+            p.stance = .stand; p.tilt = -0.25; p.planted = true; p.slide = hit ? 3 : -1; p.eyes = hit ? .closed : .open
         case .swat:
             let hit = Int((t + swatOffset) / 0.14) % 2 == 0
             p.stance = .upright; p.arm = hit ? .raised : .forward
@@ -841,6 +844,10 @@ extension Pet {
             if dog { p.mouth = .tongue }
         case .bow where family == .rodent:                 // a rat asks to play up on its hind legs, bright-eyed
             p.stance = .upright; p.eyes = .happy; p.tailUp = true; p.tail = t * 6
+        case .bow where dog && species != .sheep:          // a real play bow: chest right down, rump up, tail going
+            p.stance = .stretch; p.tailUp = true; p.tail = t * (species == .fox ? 6 : 18); p.eyes = .happy; p.mouth = k < 0.35 ? .open : .tongue
+        case .bow where species == .sheep:                 // lambs ask with a springy little bounce on the spot
+            p.stance = .stand; p.eyes = .happy; p.hop = Int((abs(sin(k * 9)) * 3).rounded())
         case .bow:
             p.stance = .crouch; p.tailUp = true; p.tail = t * 18; p.eyes = .happy; p.mouth = dog ? .tongue : .open
             if k < 0.35 { p.mouth = .open }

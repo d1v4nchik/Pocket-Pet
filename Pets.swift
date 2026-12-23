@@ -66,6 +66,14 @@ struct Pose {
     var running = false      // walking fast: the rat bounds instead of trotting
     var turn = -1.0          // study mode: a page turning over, 0 (lifting on the right) to 1 (landed on the left); -1 none
     var hatTip = false       // Puff with Pip up on its head: its hat knocked askew
+    var tilt = 0.0           // the whole body tipped: nose up (+) or down (-), cells of rise per cell along (a pounce, a kick of the heels)
+    var planted = false      // tipped with its feet still flat on the ground (the sheep's head down in the grass)
+    var knead = 0            // the cats: treading with their front paws, the near one (1) or the far one (2) pushed out
+    var foot = 0             // the parrot: a foot lifted off the ground (1), or right up to scratch its head (2)
+    var wings = 0            // the bat, hanging on by its feet: one wing stretched out (1 or 2) or both (3)
+    var fan = 0.0            // ... and how far up they're held, 0...1
+    var rise = 0             // the tortoise: up high on straight legs (rows)
+    var chew: Int? = nil     // the sheep chewing the cud: its jaw goes round, left (-1), middle, right (1)
 }
 
 /// Where the head ended up, so outfits, bubbles and particles can follow it.
@@ -841,10 +849,19 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
             : [(-2, 2), (-3, 3), (-4, 3), (-5, 4), (-6, 4), (-6, 4), (-7, 4), (-7, 4), (-8, 4), (-8, 4), (-8, 4), (-8, 4), (-7, 4)]
         c.spans(cx, top, torso, .body)
         c.hline(cx - 8, cx - 1, g, .body)
-        c.rect(cx + 1, g - 5, 2, 6, legCol(q, far: false))
-        c.rect(cx + 3, g - 5, 2, 6, legCol(q, far: false))
-        c.set(cx + 2, g - 4, legCol(q, far: true)); c.set(cx + 2, g - 2, legCol(q, far: true))
-        c.hline(cx + 1, cx + 4, g, sk)
+        if p.knead == 0 {
+            c.rect(cx + 1, g - 5, 2, 6, legCol(q, far: false))
+            c.rect(cx + 3, g - 5, 2, 6, legCol(q, far: false))
+            c.set(cx + 2, g - 4, legCol(q, far: true)); c.set(cx + 2, g - 2, legCol(q, far: true))
+            c.hline(cx + 1, cx + 4, g, sk)
+        } else {
+            // treading: one paw pushed out flat in front of it while the other lifts a little, then the other way round
+            let near = p.knead == 1
+            c.thick(cx + 3, g - 5, near ? cx + 4 : cx + 6, near ? g - 3 : g - 1, 2, legCol(q, far: true))
+            if !near { c.hline(cx + 6, cx + 8, g, sk == .body ? .belly : sk) }
+            c.thick(cx + 1, g - 5, near ? cx + 5 : cx + 2, near ? g - 1 : g - 3, 2, legCol(q, far: false))
+            if near { c.hline(cx + 5, cx + 7, g, sk == .body ? .belly : sk) }
+        }
         c.hline(cx - 8, cx - 5, g, sk)
         switch q.coat {
         case .fox: c.rect(cx + 1, top + 2, 3, 6, .belly)
@@ -1592,8 +1609,17 @@ private func drawTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     case .closed: put(5, 5, "K"); put(6, 5, "K")
     case .open, .tongue: put(5, 5, "K"); put(6, 5, "T"); put(6, 6, "T")
     }
-    blit(grid, dy: p.bob + Int((k * 4).rounded()))
-    let sink = Int((k * 4).rounded())
+    // up high on straight legs: the shell and head lifted, the legs drawn longer under them
+    let high = k > 0 ? 0 : p.rise
+    if high > 0 {
+        var legs = grid
+        for r in 0..<(h - 3) { legs[r] = [Character](repeating: ".", count: w) }
+        for x in 20...23 { for r in (h - 3)..<h { legs[r][x] = "." } }            // no tummy down between its feet
+        for d in 0...high { blit(legs, dy: -d) }
+        blit(legs)
+    }
+    blit(high > 0 ? Array(grid.dropLast(2)) : grid, dy: p.bob + Int((k * 4).rounded()) - high)
+    let sink = Int((k * 4).rounded()) - high
     let ex = at(6 + hdx), ey = oy + top + 2 + p.bob + sink
     switch p.eyes {
     case .open, .up: c.rect(ex - 1, ey + (p.eyes == .up ? -1 : 0), 2, 2, .eye); c.set(ex - 1, ey + (p.eyes == .up ? -1 : 0), .eyeHi)
@@ -1876,7 +1902,7 @@ private func drawParrot(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         c.sprite(ox - 10, g - 3, macawTailGround, macawMap)
         if !sitting {
             let step = st == .walk ? (sin(p.phase) > 0 ? 1 : 0) : 0
-            for (i, fx) in [ox + 5, ox + 8].enumerated() {
+            for (i, fx) in [ox + 5, ox + 8].enumerated() where !(i == 1 && p.foot > 0) {
                 let lift = i == step && st == .walk ? 1 : 0
                 c.rect(fx + 1, g - 2, 1, 2 - lift, .feet); c.hline(fx, fx + 2, g - lift, .feet)
             }
@@ -1916,6 +1942,15 @@ private func drawParrot(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         }
         c.rect(hx + 4, hy + 4, 2, 3, .phonesPad)
         c.set(hx + 3, hy + 5, .phones)
+    }
+
+    // a foot up: held out in front of its tummy, toes curled, or reaching up to scratch the side of its head
+    if p.foot == 1 {
+        c.thick(ox + 9, oy + 16, ox + 11, oy + 14, 1, .feet); c.hline(ox + 11, ox + 13, oy + 13, .feet); c.set(ox + 13, oy + 14, .feet)
+    } else if p.foot == 2 {
+        // its knee out in front, the toes up against its cheek below the beak
+        c.polyline([(ox + 10, oy + 16), (ox + 14, oy + 15), (ox + 14, oy + 13), (hx + 11, hy + 11)], 1, .feet)
+        c.hline(hx + 9, hx + 11, hy + 10, .feet); c.set(hx + 9, hy + 9, .feet); c.set(hx + 11, hy + 9, .feet)
     }
 
     switch p.arm {
@@ -3016,7 +3051,8 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     let dozing = p.prop == .book && p.onBook
     let st = p.prop == .book && p.stance == .lie ? .sit : p.stance
     // dozing: its head (the top 12 rows of its sitting sprite) sunk forward and down onto the book
-    let nod = dozing ? (2, 3) : (0, 0)
+    let bopping = st == .sit && p.prop == .none && p.arm == .rest && p.headDY == 1
+    let nod = dozing ? (2, 3) : bopping ? (0, 1) : (0, 0)
     let hatted = (p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower) || p.nightcap
         || (p.phones && st != .curl)        // headphones on: its ear lies back too, out of the way of the band
     // its long tail, from the rump: trailing along behind (drooping, lifted, swaying gently) or hanging straight down
@@ -3126,6 +3162,9 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             put(Array(art.prefix(12)), ox + nod.0, oy + nod.1)
             if let b = lastBook { lineBook(&c, b, inFront: false) }       // and its head rests on the pages
             lastBook = nil
+        } else if bopping {                                         // its head dips on the beat, its body stays put
+            put(art, ox, oy)
+            put(Array(art.prefix(12)), ox, oy + 1)
         } else {
             put(art, ox, oy)
         }
@@ -3336,6 +3375,8 @@ private func sheepFace(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top: 
     case .tongue: c.set(fx + 6, fy + 9, .tongue); c.set(fx + 6, fy + 10, .tongue)
     case .open: c.hline(fx + 5, fx + 7, fy + 8, .mouth); c.set(fx + 6, fy + 9, .mouth)
     }
+    // chewing the cud: its lips slide over to one side and round to the other
+    if let j = p.chew { c.hline(fx + 5 + j, fx + 7 + j, fy + (j == 0 ? 9 : 8), .inner) }
     sheepPhones(&c, p, fx, fy, top: top)
 }
 
@@ -3672,9 +3713,10 @@ private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
 /// Wings wrap the body at rest and spread (flapping with `phase`) when it flies, is thrown or is held.
 private func drawBat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     let g = c.h - 2
+    var cx = cx
     let flying = [.leap, .held, .fly, .umbrella, .squash].contains(p.stance)
     let wig = p.stance == .walk ? (sin(p.phase) > 0 ? 1 : 0) : 0
-    let bodyTop: Int, ht: Int
+    let bodyTop: Int; var ht: Int
     if flying {
         bodyTop = g - 14
         ht = bodyTop - 7
@@ -3701,7 +3743,17 @@ private func drawBat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         for y in (bodyTop + 1)...(bodyTop + 9) { c.set(cx - 4, y, .wingDark); c.set(cx + 3, y, .wingDark) }
         c.spans(cx, bodyTop, [(-2, 1), (-3, 2), (-3, 2), (-2, 1), (-1, 0)], .belly)
         c.set(cx - 2, g, .mark); c.set(cx - 2, g - 1, .mark); c.set(cx + 1, g, .mark); c.set(cx + 1, g - 1, .mark)
+        // still hanging on by its feet, a wing (or both) unwrapped and stretched out to the side
+        for (side, bit) in [(1, 1), (-1, 2)] where p.wings & bit != 0 {
+            let x0 = side > 0 ? cx + 5 : cx - 6
+            for dx in 0...13 {
+                let top = bodyTop + 1 - Int((Double(dx) * (0.75 * p.fan - 0.2)).rounded())
+                let depth = max(1, 9 - dx / 2 - (dx % 5 == 4 ? 3 : 0))
+                for y in top...(top + depth) { c.set(x0 + side * dx, y, y == top || (dx % 5 == 0 && dx > 0) ? .wingDark : .wing) }
+            }
+        }
     }
+    if !flying && p.prop == .none { cx += p.headDX; ht += p.headDY }          // looking round, or bent to a wing it's licking
     // head (flowing into the body) and big ears; under a hat the ears tip out to the sides so the hat sits on the head
     c.spans(cx, ht, [(-3, 2), (-4, 3), (-5, 4), (-5, 4), (-5, 4), (-5, 4), (-5, 4)], .body)
     let hatted = p.outfit.hat != .none || p.nightcap
@@ -4026,19 +4078,35 @@ func turnFrame(_ c: inout Canvas, _ a: Anchors, cx: Int, angle: Double, hop: Int
 }
 
 /// The music dance on top of a drawn pet: the spin, leaning into the sway (its top further over than its feet),
-/// stepping side to side and bouncing up off the ground.
+/// stepping side to side, bouncing up off the ground and tipping nose up or down.
 func danceFrame(_ c: inout Canvas, _ a: Anchors, cx: Int, _ p: Pose) {
     if p.twirl != 0 { turnFrame(&c, a, cx: cx, angle: p.twirl, hop: 0) }
-    guard p.lean != 0 || p.hop != 0 || p.slide != 0 else { return }
+    guard p.lean != 0 || p.hop != 0 || p.slide != 0 || p.tilt != 0 else { return }
     let g = c.h - 2
+    // tipped nose up or down: each column rises with how far along the body it is; the head moves as one piece, so
+    // the face never skews
+    var rise = [Int](repeating: 0, count: c.w)
+    if p.tilt != 0 {
+        let half = a.headW / 2 + 1
+        for x in 0..<c.w {
+            let at = abs(x - a.headX) <= half || x > a.headX ? a.headX : x
+            rise[x] = Int((p.tilt * Double(at - cx)).rounded())
+        }
+    }
+    // tipped over, whatever ends up lowest touches the ground instead of sinking into it
+    var lift = p.hop
+    if p.tilt != 0 && !p.planted {
+        for x in 0..<c.w { if let low = (0..<c.h).last(where: { c.px[$0 * c.w + x] != 0 }) { lift = max(lift, low - rise[x] - g) } }
+    }
+    let feet = p.planted ? g - 2 : c.h                  // from this row down, planted feet stay where they are
     var out = [UInt8](repeating: 0, count: c.w * c.h)
     for y in 0..<c.h {
-        let ny = y - p.hop
-        guard ny >= 0, ny < c.h else { continue }
         let dx = p.slide + Int((Double(p.lean * max(0, g - y)) / 16).rounded())
         for x in 0..<c.w {
-            let v = c.px[y * c.w + x], nx = x + dx
-            if v != 0, nx >= 0, nx < c.w { out[ny * c.w + nx] = v }
+            let v = c.px[y * c.w + x], nx = x + dx, up = y >= feet ? 0 : rise[x], ny = y - lift - up
+            guard v != 0, nx >= 0, nx < c.w, ny >= 0, ny < c.h, !(ny >= feet && y < feet && c.px[ny * c.w + x] != 0) else { continue }
+            out[ny * c.w + nx] = v
+            if p.planted && y == feet - 1 && up > 0 && c.px[feet * c.w + x] != 0 { for yy in ny...y { out[yy * c.w + nx] = v } }   // its back legs reach up
         }
     }
     c.px = out
