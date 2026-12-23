@@ -9,17 +9,19 @@ private func m(_ extra: [Character: Col]) -> [Character: Col] { wool.merging(ext
 
 /// Each hat: its rows and colours, and the row of the head (from the top of the wool) its bottom row sits on.
 private let puffHats: [Hat: ([String], [Character: Col], Int)] = [
+    // small and cocked to one side, its tip flopping back with the pom
     .santa: ([
-        ".....RRRRRR........",
-        "...RRRRRRRRRR......",
-        "..RRRRRRRRRRRR.....",
-        ".RRRRRRRRRRRRRR....",
-        "RRRRRRRRRRRRRRRR...",
-        "RRWWRRRRRRRRRRRRR..",
-        ".WWWWRRRRRRRRRRRR..",
-        ".WWWWWWWWWWWWWWWWW.",
-        "..WWcWWcWWcWWcWWcW.",
-    ], m(["R": .hatBand, "W": .white]), 3),
+        "...........hRRRRRr..",
+        ".........hRRRRRRRrr.",
+        "........hRRRRRRRRr.W",
+        ".......hRRRRRRRRRWWW",
+        ".......RRRRRRRRRrWWW",
+        "......WWWWRRRRRRr.W.",
+        ".....WWWWWWWWRRRr...",
+        ".....gWWWWWWWWWWW...",
+        "......ggWWWWWWWWWW..",
+        ".........gggWWWWg...",
+    ], m(["R": .hatBand, "r": .santaDark, "h": .santaLight, "W": .white, "g": .santaCuff]), 2),
     .topHat: ([
         "..KKKKKKKH..",
         "..KKKKKKKH..",
@@ -103,6 +105,7 @@ func drawPuffHat(_ c: inout Canvas, _ h: Hat, _ a: Anchors, tip: Bool) {
     switch h {
     case .bow: x0 = hx + 2; y0 = top - 2
     case .flower: x0 = hx - 9; y0 = top
+    case .santa: x0 = hx - 11
     default: break
     }
     if tip {
