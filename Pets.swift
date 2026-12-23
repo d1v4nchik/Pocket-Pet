@@ -3197,7 +3197,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
                 // seen side on, the band goes straight up from the cup and over the top of its head (across it, away
                 // from you), so it shows as a short upright strap rising from the cup, rounding over its crown
                 let top = oy + hy - 1
-                for yy in top..<(uy - 2) { c.set(ux + 1, yy, .phones) }
+                for yy in stride(from: top, to: uy - 2, by: 1) { c.set(ux + 1, yy, .phones) }
                 c.set(ux + 2, top - 1, .phones); c.set(ux + 3, top - 1, .phones)
             }
             c.sprite(ux - 2, uy - 2, [".KKK.", "KPPPK", "KPPPK", "KPPPK", ".KKK."], ["K": .phones, "P": .phonesPad])
