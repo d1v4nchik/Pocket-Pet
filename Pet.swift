@@ -307,12 +307,19 @@ final class Pet {
         if mode == .held || mode == .glide || mode == .drift || hopY > 0 { return 30 }
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
         if stillness == 2 && !inAir && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
+        if mode == .watching && moving { return 30 }      // the quick dash to its seat: smooth, and only for a second
         if inAir || running { return family == .bat && inAir ? 30 : 20 }      // a bat's quick wing beats need more frames
         if moving { return 15 }                           // its pixels are 4 pt wide, so walking looks the same at 15
         switch mode {
         case .sleeping, .catnap: return 4                // drifting Zzz read fine at 4
         case .study: return studyState == 1 ? 12 : (studyState == 2 ? 4 : (t < pageUntil + 0.2 ? 16 : 6))
         default: break
+        }
+        if mode == .watching && !inAir {
+            // popcorn: munching and the scoop to the mouth get even frames (the mouth moves 6 times a second), the
+            // still stretches in between barely any
+            let cyc = popT.truncatingRemainder(dividingBy: 3.4)
+            return cyc < 1.0 || cyc > 1.9 ? 12 : (particles.isEmpty ? 6 : 12)
         }
         if !particles.isEmpty { return 12 }               // hearts and notes float slowly
         switch mode {
@@ -1498,7 +1505,7 @@ final class Pet {
                 // hurry over so it doesn't miss the start
                 // fast enough to get there in about a second from anywhere on the screen
                 let dist = abs(trackDelta(target))
-                if go(target, speed: min(700, max(180, dist / 1.1)), dt, run: true) { seated = true; popT = 0 } else { return }
+                if go(target, speed: min(480, max(180, dist / 1.2)), dt, run: true) { seated = true; popT = 0 } else { return }
             }
             if edge == 0 { facing = f.midX > x ? 1 : -1 }
         } else {
@@ -2379,7 +2386,7 @@ final class Pet {
             if cyc < 2.05 {
                 p.eyes = blink ? .closed : .up
                 if species == .goose { p.headDY = -1 }
-                if cyc < 1.0 { p.mouth = Int(cyc * 8) % 2 == 0 ? .open : .closed }
+                if cyc < 1.0 { p.mouth = Int(cyc * 6) % 2 == 0 ? .open : .closed }
             } else if cyc < 2.45 {
                 switch species {
                 case .goose: p.headDX = 4; p.headDY = 13; p.eyes = .closed
@@ -2388,7 +2395,7 @@ final class Pet {
             } else {
                 p.eyes = .up
                 if !isBird { p.arm = .toMouth } else if species == .goose { p.headDY = -1 }
-                p.mouth = Int(cyc * 8) % 2 == 0 ? .open : .closed
+                p.mouth = Int(cyc * 6) % 2 == 0 ? .open : .closed
             }
         case .listening:
             if moving { break }

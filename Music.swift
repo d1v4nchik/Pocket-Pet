@@ -173,9 +173,11 @@ final class MusicPlayer {
         self.song = song
         if stale, let s = song { recheckCover(s.id) }
         ArtCache.prefetch([song?.art])
-        playing = r.playing
-        position = r.position
-        positionAt = Date()
+        if Date().timeIntervalSince(commandAt) > 1.0 {
+            playing = r.playing
+            position = r.position
+            positionAt = Date()
+        }
         shuffle = r.shuffle
         repeating = r.repeating
         changed()
@@ -427,14 +429,25 @@ final class MusicPlayer {
         return err == nil ? r?.stringValue : nil
     }
 
+    /// The buttons go out on their own queue, never behind a look at what's playing, and fall back to the
+    /// keyboard's media keys if the app won't take them (not allowed to control it yet). What changed comes back
+    /// through the player's own announcement within about a second; the look afterwards is only a backup.
     private func command(_ id: String, _ key: Int32) {
+        commandAt = Date()
         switch app {
-        case .spotify: q.async { AE.send(Self.spotifyID, "spfy", id) }
-        case .music: q.async { AE.send(Self.musicID, "hook", id) }
+        case .spotify, .music:
+            let bid = self.bid, cls = app == .music ? "hook" : "spfy"
+            cmdQ.async {
+                let (_, status) = AE.send(bid, cls, id, timeout: 1)
+                if status == AE.notAllowed || status == AE.notAsked { DispatchQueue.main.async { MediaKey.press(key) } }
+            }
         case .other: MediaKey.press(key)
         }
-        later(0.4) { self.refresh(); self.refreshUpNext() }
+        later(1.2) { self.refresh(); self.refreshUpNext() }
     }
+    private let cmdQ = DispatchQueue(label: "pocketpet.music.buttons", qos: .userInteractive)
+    /// Just pressed play/pause: a look that set off before the press mustn't flip the button back.
+    private var commandAt = Date.distantPast
 
     private func later(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
     private func changed() { onChange?() }
