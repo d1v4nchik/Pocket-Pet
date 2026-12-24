@@ -26,7 +26,8 @@ enum IdleAct { case stand, look, preen, peck, sit, vocal, yawn, flap, hop, gaze,
                 wing,       // the bat: stretching out one wing, then the other
                 nod,        // the tortoise: slow head bobs
                 chafe,      // the shark: wriggling its belly on the ground, scratching an itch
-                gape }      // the shark: opening and shutting its jaws to settle them
+                gape,       // the shark: opening and shutting its jaws to settle them
+                habit }     // its own little habit (Habits.swift)
 enum FlyGoal { case wander, land }
 
 /// Things a pet has to be on the floor for.
@@ -169,6 +170,7 @@ final class Pet {
     // brain
     var mode: Mode = .glide, modeT = 0.0
     var act: IdleAct = .stand, actT = 0.0, actDur = 2.0
+    var nextHabit = rnd(8, 40)                       // when it may next do its own little habit (Habits.swift)
     var walkTarget: CGFloat = 0
     var flyGoal: FlyGoal = .land, afterLand: Mode?, flyTarget: CGPoint?, nextFlyPick = 0.0
     var nextBlink = 2.0, blinkUntil = 0.0, blushUntil = 0.0
@@ -355,6 +357,7 @@ final class Pet {
         case .idle where act == .press: return 15            // the paw on the glass is animated
         case .listening where species != .bat && dancingShow(): return 14     // its own dance has jumps in it (about 7 s in every 40)
         case .idle where act == .shakeOff: return 20         // a second of quick shaking
+        case .idle where act == .habit: return species == .siamese || species == .dalmatian || species == .bat ? 6 : 10
         case .idle where act == .cud || act == .nod || act == .wing: return 6
         case .idle, .listening, .watching, .agenda, .beg: return 8
         case .typing: return 12
@@ -1087,6 +1090,7 @@ final class Pet {
             if Int(actT / 0.9) != Int((actT - dt) / 0.9) && chance(0.5) && edge == 0 { facing = -facing; turnAt = t }
         case .press:
             break
+        case .habit: habitThink(dt)
         case .mousing:
             // the spring: up and forward onto whatever it heard
             if actT >= Pet.mouseLeapAt && actT - dt < Pet.mouseLeapAt && edge == 0 && stillness < 2 {
@@ -1115,6 +1119,7 @@ final class Pet {
 
     func nextAct() {
         actT = 0
+        if startHabit() { return }
         let r = Double.random(in: 0..<1)
         if ceilingMode {
             // Fullscreen app: pad along the top edge upside down, now and then stopping to look around.
@@ -3047,6 +3052,7 @@ final class Pet {
 
     func idlePose(_ p: inout Pose) {
         let blink = t < blinkUntil
+        if act == .habit { habitPose(&p, blink: blink); return }
         switch family {
         case .bird:
             switch act {
@@ -3227,6 +3233,7 @@ final class Pet {
         var c = Canvas(cw, chh)
         let a = drawPet(&c, species, pose, cx: cx)
         drawBlower(&c, species, a, length: pose.blower)
+        drawHabit(&c, species, pose, a, cx: cx)
         danceFrame(&c, a, cx: cx, pose)                                     // dancing to the music
         if mirrored { c.mirror(around: cx) }
         // hopping down onto clouds: the window reaches further down so the cloud under it fits, and the pet is

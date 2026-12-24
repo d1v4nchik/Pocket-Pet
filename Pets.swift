@@ -81,6 +81,7 @@ struct Pose {
     var doze = false         // the giraffe: only nodding off, its head still up
     var rise = 0             // the tortoise: up high on straight legs (rows)
     var chew: Int? = nil     // the sheep and the giraffe chewing the cud: the jaw goes round, left (-1), middle, right (1)
+    var habit = -1.0         // seconds into its own little habit (Habits.swift); -1: not now
     var stretch = 0          // the giraffe: how many rows longer its neck is than usual (squashed shorter below 0)
 }
 

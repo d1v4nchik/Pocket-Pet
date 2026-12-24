@@ -1,0 +1,301 @@
+// Each pet's own little habit: a few seconds it slips in between its everyday moments now and then.
+// `habitPose` says how it holds itself, `drawHabit` adds what the usual drawing doesn't have (a box, a cup, a visitor),
+// and `habitThink` does the odd heart or sound. Rare on purpose, and drawn with few frames, so it costs next to nothing.
+
+import Cocoa
+
+extension Species {
+    /// How long its habit lasts (seconds); nil: it hasn't got one.
+    var habitLength: Double? {
+        switch self {
+        case .goose: return 8.4          // rests on one leg, nods off, nearly topples over
+        case .parrot: return 6           // fluffs up and blushes
+        case .ginger: return 6.5         // stops halfway through a wash with its tongue still out
+        case .siamese: return 5.5        // a long slow blink at you
+        case .tuxedo: return 9           // pushes a cup over, looking you in the eye
+        case .calico: return 9.6         // hides in a cardboard box
+        case .dalmatian: return 5.6      // tips its head one way, then the other
+        case .redPanda: return 8         // hugs its own tail
+        case .turtle: return 10          // a little bird lands on its shell, and it stands up tall for it
+        case .bat: return 8.4            // wraps itself right up and peeks out
+        case .shark: return 6            // blows a bubble, until it pops
+        case .rat: return 8              // nibbles a crumb of cheese, eyes boggling with joy
+        case .sheep: return 5            // its tail won't stop wagging
+        case .fox, .giraffe: return nil
+        }
+    }
+}
+
+extension Pet {
+    /// Starts its habit if it's time for one and there's nothing in the way.
+    func startHabit() -> Bool {
+        guard let len = species.habitLength, t > nextHabit, !inAir, hopY == 0, stillness < 2,
+              family == .bat ? edge == 2 : edge == 0 && !wallMode && !ceilingMode,
+              !world.pets.contains(where: { $0 !== self && $0.mode == .idle && $0.act == .habit }) else { return false }
+        act = .habit; actT = 0; actDur = len
+        // about every two to five minutes, and far less often when nobody's been around to see it
+        nextHabit = t + rnd(120, 300) * (t - world.lastPlay > 180 ? 3 : 1)
+        return true
+    }
+
+    func habitThink(_ dt: Double) {
+        func at(_ s: Double) -> Bool { actT >= s && actT - dt < s }
+        let f = Double(facing), hx = Double(head.x), hy = Double(head.y)
+        func heart() { spawn(.softHeart, hx + f * 6, hy - 1, vx: f * 0.3, vy: -2.4, life: 1.8) }
+        switch species {
+        case .siamese: if at(2.8) { heart() }
+        case .parrot: if at(2.2) { heart() }
+        case .rat: if at(5) || at(6.2) { heart() }
+        case .redPanda: if at(3.4) { heart() }
+        case .dalmatian: if at(0.7) { spawn(.question, hx + 1, hy - 4, vy: -2, life: 1.3) }
+        case .turtle: if at(4) { heart() }
+        default: break
+        }
+    }
+
+    func habitPose(_ p: inout Pose, blink: Bool) {
+        let k = actT
+        p.habit = k; p.bob = 0; p.mouth = .closed
+        switch species {
+        case .goose:
+            guard k < 7.2 else { p.eyes = blink ? .closed : .open; return }
+            if k < 1.4 { p.eyes = blink ? .closed : .open }
+            else if k < 4.6 {                                   // nodding off: its head sinks a little at a time
+                p.eyes = k < 2 ? .half : .closed; p.headDY = min(5, Int((k - 1.4) * 1.8))
+                p.lean = k > 3.8 ? 1 : 0
+            } else if k < 6.6 {                                 // whoa: tipping, wings out, the other way, steady
+                p.eyes = .wide; p.lean = k < 5 ? 2 : k < 5.5 ? -2 : k < 6 ? 1 : 0
+                p.arm = Int(k / 0.12) % 2 == 0 ? .raised : .rest
+                p.mouth = k < 5.2 ? .open : .closed
+            } else { p.eyes = .open }
+        case .parrot:
+            p.eyes = k < 0.6 ? .open : k < 5.2 ? .happy : .open
+            p.headDY = k > 0.6 && k < 5.2 ? 1 : 0; p.headDX = [0, 0, -1, -1, 0, 0][min(5, Int(k))]
+        case .ginger:
+            p.stance = .sit; p.tailUp = false
+            if k < 1.6 { p.eyes = .closed; p.arm = .lick; p.mouth = Int(k / 0.2) % 2 == 0 ? .tongue : .closed; p.headDY = p.mouth == .tongue ? 1 : 0 }
+            else { p.eyes = blink || (k > 3.6 && k < 3.75) ? .closed : .open }
+        case .siamese:
+            p.stance = .sit; p.tailUp = false
+            p.eyes = k < 0.9 ? .open : k < 1.6 ? .half : k < 3 ? .closed : k < 3.8 ? .half : .open
+            p.blush = k > 1.6 && k < 5
+        case .tuxedo:
+            p.stance = .sit; p.tailUp = false; p.tail = t * 3
+            let push = [1.4, 3.2, 5].contains { k >= $0 && k < $0 + 0.5 }
+            p.eyes = push || k > 6.4 ? .open : blink ? .closed : .open
+            p.headDX = k < 0.8 || (k > 2.1 && k < 2.9) || (k > 3.9 && k < 5.6) ? 0 : k < 6.4 ? 1 : -1       // (at you, then at the cup)
+            if k > 6.4 { p.eyes = blink ? .closed : .up }                                                       // who, me?
+        case .calico:
+            p.stance = .sit; p.tailUp = false
+            p.eyes = blink ? .closed : k > 6 && k < 8.4 ? .happy : .open
+            p.headDX = k > 2.6 && k < 3.3 ? -1 : k > 3.3 && k < 4 ? 1 : 0
+        case .dalmatian:
+            p.stance = .sit; p.tailUp = false; p.tail = t * 1.6
+            p.eyes = blink ? .closed : .open
+        case .redPanda:
+            p.stance = .sit; p.tailUp = false; p.blush = k > 0.8
+            p.eyes = k < 0.8 ? .open : k < 6.8 ? .happy : .open
+            p.headDY = k > 0.8 && k < 6.8 ? 1 : 0
+            p.headDX = k > 1.6 && k < 5.6 ? Int(k / 0.8) % 2 : 0                                              // rubbing its cheek on it
+        case .turtle:
+            let up = k > 2.2 && k < 8.2
+            p.rise = !up ? 0 : k < 2.6 || k > 7.8 ? 1 : 2
+            p.stance = p.rise == 2 ? .stretch : .stand
+            p.eyes = blink ? .closed : k < 2.2 ? .up : up ? .happy : .open
+        case .bat:
+            p.eyes = blink || (k > 5.4 && k < 5.55) ? .closed : .open
+        case .shark:
+            p.stance = .stand; p.chomp = true
+            p.eyes = k < 4 ? .open : k < 4.8 ? .wide : .open
+            if k >= 4 && k < 4.8 { p.tilt = 0.1; p.mouth = .open } else if k >= 4.8 { p.mouth = .open }
+        case .rat:
+            p.stance = .sit
+            if k < 4.6 { p.arm = .toMouth; p.headDY = Int(k / 0.14) % 2; p.eyes = blink ? .closed : .open }
+            else { p.eyes = .open }
+        case .sheep:
+            p.stance = .stand; p.eyes = k > 0.5 && k < 4.5 ? .happy : .open
+            p.blush = true
+        case .fox, .giraffe: break
+        }
+    }
+}
+
+private let finch = ["..YYY.", "..YEYb", "SYSSYY", ".YYYY.", "...f.."], finchFly = ["S..SYYY.", ".S.SYYEYb", "..YSYYYY.", "SSYYYYY.."], finchFlap = ["....YYY.", "....YYEYb", "SSYSSYYY.", "..YSYYY..", "...S....."]
+private let finchMap: [Character: Col] = ["Y": .popYellow, "S": .cookieDark, "E": .lapDark, "b": .popRed, "f": .handle]
+
+/// What its habit adds on top of the pet as drawn (facing right, before the outline goes round everything).
+func drawHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, cx: Int) {
+    let k = p.habit, g = c.h - 2
+    guard k >= 0 else { return }
+    let hatted = p.outfit.hat != .none
+    /// A sprite with its own line round it, for something in front of the pet.
+    func front(_ x: Int, _ y: Int, _ rows: [String], _ map: [Character: Col]) {
+        var s = Canvas(c.w, c.h)
+        s.sprite(x, y, rows, map); s.outline()
+        for i in s.px.indices where s.px[i] != 0 { c.px[i] = s.px[i] }
+    }
+    switch sp {
+    case .goose:
+        guard k > 0.4 && k < 6.6 else { return }
+        for y in (g - 2)...g { for x in (cx - 5)...(cx + 5) where c.get(x, y) == Col.feet.rawValue { c.set(x, y, .clear) } }
+        c.rect(cx - 1, g - 2, 1, 2, .feet); c.hline(cx - 1, cx + 1, g, .feet)
+        c.hline(cx + 3, cx + 5, g - 3, .feet); c.set(cx + 5, g - 4, .feet)                                 // the other foot, tucked up in its feathers
+    case .parrot:
+        guard k > 0.6 && k < 5.2 else { return }
+        // the bare skin of its cheek goes pink, and the feathers round it puff out
+        for y in a.headTop...(a.headTop + 10) { for x in (a.headX - 7)...(a.headX + 5) where c.get(x, y) == Col.belly.rawValue { c.set(x, y, .blush) } }
+        let puffed = k > 0.9
+        if puffed {
+            func edge(_ y: Int, _ from: Int, _ dir: Int) -> Int? { var x = from; for _ in 0..<14 { if c.get(x, y) != 0 { return x }; x += dir }; return nil }
+            for (i, y) in stride(from: a.headTop + 3, through: a.headTop + 9, by: 2).enumerated() {
+                if let x = edge(y, a.headX - 12, 1) { c.set(x - 1, y, i % 2 == 0 ? .body : .bodyShade) }
+            }
+            if !hatted { for (dx, h) in [(-2, 1), (0, 2), (2, 1)] {
+                let x = a.headX + dx
+                if let y = (0..<c.h).first(where: { c.get(x, $0) != 0 }) { for q in 1...h { c.set(x, y - q, .body) } }
+            } }
+        }
+    case .ginger:
+        guard k >= 1.6 && k < 5.9, let l = a.eyes.first, let r = a.eyes.last else { return }
+        let x = (l.0 + r.0) / 2 + 1, y = l.1 + 3
+        c.rect(x - 1, y, 2, 2, .tongue); c.set(x, y + 1, .nose)
+    case .tuxedo:
+        // the cup: nudged twice, then over it goes
+        let slid = k < 1.6 ? 0 : k < 3.4 ? 1 : 3, x = cx + 10 + slid
+        let push = [1.4, 3.2, 5].first { k >= $0 && k < $0 + 0.5 }
+        if k < 5.2 { c.sprite(x, g - 5, ["WWWW.", "PPPPP", "PPPPP", "PPPPP", "DDDD."], ["W": .waterLight, "P": .mugPink, "D": .mugPinkDark]); c.set(x + 4, g - 3, .outline) }
+        else if k < 8.7 {
+            let spill = min(5, Int((k - 5.2) * 8))
+            c.sprite(x, g - 3, ["DPPP", "DPPP", "DPPP", "DPPP"], ["P": .mugPink, "D": .mugPinkDark])
+            if spill > 0 { c.hline(x + 4, x + 3 + spill, g, .waterLight); if spill > 2 { c.hline(x + 4, x + 2 + spill / 2, g - 1, .waterLight) } }
+        }
+        if push != nil {                                       // a paw, reaching out low
+            let reach = x - 1
+            c.rect(cx + 5, g - 3, reach - cx - 6, 2, .body); c.rect(reach - 1, g - 3, 1, 2, .belly)
+            c.hline(cx + 5, reach - 1, g - 4, .outline); c.hline(cx + 5, reach - 1, g - 1, .outline)
+        }
+    case .calico:
+        let rise = min(10, Int(min(k, max(0, 9.6 - k)) / 0.03))
+        // how far down it's ducked: right out of sight, ears, eyes, all the way up, down again and a last pop up
+        let duck = k < 0.6 ? 0 : k < 0.8 ? 7 : k < 1.6 ? 13 : k < 2.2 ? 11 : k < 4.2 ? 6 : k < 5.4 ? 13 : k < 5.6 ? 6 : k < 8.6 ? 1 : 0
+        if duck > 0 {
+            let was = c
+            for y in 0..<c.h { for x in 0..<c.w { c.px[y * c.w + x] = y >= duck ? was.px[(y - duck) * c.w + x] : 0 } }
+        }
+        guard rise > 0 else { return }
+        let top = g - rise + 1, L = cx - 11, R = cx + 9
+        for y in top...(g + 1) where y < c.h { for x in (L - 1)...(R + 1) { c.set(x, y, .clear) } }
+        for y in top...g { c.hline(L, R, y, .bread); c.set(R, y, .crust); c.set(R - 1, y, .crust) }
+        c.hline(L - 1, R + 1, top - 1, .outline); c.hline(L, R, g, .crust)
+        if rise == 10 {
+            c.hline(L, R, top, .crust)
+            c.rect(cx - 2, top, 3, 4, .cheeseLight)                             // the tape down the middle
+            c.sprite(L + 2, g - 5, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .berry])  // a heart on the front
+            for i in 0..<3 { c.hline(L - 2 - i, L - 1 - i, top + i, .crust); c.hline(R + 1 + i, R + 2 + i, top + i, .crust) }   // flaps folded out
+        }
+    case .dalmatian:
+        let to = k < 0.4 || k > 5 ? 0.0 : k < 0.55 ? 0.12 : k < 2.5 ? 0.26 : k < 2.7 ? 0 : k < 4.8 ? -0.26 : -0.12
+        // round puzzled eyes and a button nose, put on after the head is tipped so they stay clear little squares
+        let face = to != 0 && p.outfit.glasses == .none && p.eyes != .closed && a.eyes.count == 2
+        let ey = a.eyes.first?.1 ?? 0
+        if face { c.rect(a.eyes[0].0, ey - 2, a.eyes[1].0 + 2 - a.eyes[0].0, 6, .body) }
+        tipHead(&c, a, to)
+        guard face else { return }
+        func tipped(_ x: Double, _ y: Double) -> (Int, Int) {
+            let u = x - Double(a.headX), v = y - Double(a.headTop + 5)
+            return (Int((u - to * v).rounded()) + a.headX, Int((v + to * u).rounded()) + a.headTop + 5)
+        }
+        for e in a.eyes { let (x, y) = tipped(Double(e.0), Double(ey)); c.rect(x, y, 2, 2, .eye) }
+        let (nx, ny) = tipped(Double(a.eyes[0].0 + a.eyes[1].0) / 2, Double(ey + 3)); c.hline(nx, nx + 1, ny, .eye)
+    case .redPanda:
+        guard k > 0.8 && k < 6.8 else { return }
+        for y in 0...g { for x in 0..<(cx - 6) { c.set(x, y, .clear) } }        // its tail isn't behind it...
+        front(cx - 7, g - 11, [                                                       // ... it's in its arms
+            ".......aaaa..", "......aaaaaa.", "......oooooo.", "......oooooo.", "......rrrrrr.", "......oooooo.", ".....oooooo..",
+            "....orrrrr...", "...ooorrr....", "oorroooo.....", "oorrooo......", ".orro........"], ["a": .accent, "o": .body, "r": .mark2])
+        front(cx - 3, g - 6, ["mmm", ".mm"], ["m": .mark]); front(cx + 4, g - 7, ["mmm", "mm."], ["m": .mark])
+    case .turtle:
+        let x0 = cx - 5
+        guard let top: Int = (0..<c.h).first(where: { c.get(x0, $0) != 0 }) else { return }
+        let flap = Int(k / 0.1) % 2 == 0
+        if k < 1.6 || k > 8.6 {
+            // in over its head from the front, and off again behind
+            let q = k < 1.6 ? 1 - k / 1.6 : (k - 8.6) / 1.4, s = k < 1.6 ? 1.0 : -1.0
+            let x = x0 - 2 + Int(s * q * 26), y = top - 4 - Int(q * 14)
+            let art = flap ? finchFly : finchFlap
+            c.sprite(x, y, art.map { String($0.reversed()) }, finchMap)
+        } else {
+            let hop = [3.4, 3.8, 6.6, 7].contains { k >= $0 && k < $0 + 0.15 } ? 1 : 0
+            let dx = k < 3.4 ? 0 : k < 6.6 ? 3 : 1, peck = k > 4.4 && k < 6.2 && Int(k / 0.2) % 2 == 0 ? 1 : 0
+            let yy: Int = (0..<c.h).first(where: { c.get(x0 + dx, $0) != 0 }) ?? top
+            front(x0 - 2 + dx, yy - 4 - hop + peck, finch, finchMap)
+        }
+    case .bat:
+        // its wings come up over its face from both sides, and open just enough for one eye
+        let ht = a.headTop, h = a.headX
+        let shut = k < 0.6 || k > 7.8 ? 0 : k < 0.8 || k > 7.6 ? 1 : 2
+        guard shut > 0 else { return }
+        let y0 = shut == 1 ? ht + 4 : ht + 1
+        let foot = ht + (p.outfit.neck == .none ? 9 : 13)                         // over whatever it wears round its neck too
+        for y in y0...foot {
+            let wide = y < ht + 2 ? 4 : y < ht + 7 ? 5 : 6
+            c.hline(h - wide - 1, h + wide, y, .wing)
+        }
+        c.hline(h - 5, h + 4, y0, .wingDark)
+        for y in y0...foot { c.set(h - 1 + (y - y0) / 4, y, .wingDark) }     // where one wing folds over the other
+        let peek = shut < 2 ? 0 : k > 2.4 && k < 4 ? -1 : k > 4.8 && k < 6.8 ? 1 : 0
+        if peek != 0 {
+            let x = peek < 0 ? h - 5 : h + 1
+            c.rect(x, ht + 1, 4, 4, .body)
+            if p.eyes == .closed { c.hline(x + (peek < 0 ? 1 : 0), x + (peek < 0 ? 3 : 2), ht + 3, .eye) }
+            else { let ex = x + (peek < 0 ? 1 : 0); c.rect(ex, ht + 2, 3, 2, .eyeHi); c.set(ex + 1, ht + 3, .eye) }
+            c.hline(x, x + 3, ht + 5, .wingDark)
+        }
+    case .shark:
+        let x = cx + 15, y = g - 16
+        if k > 0.6 && k < 4 {
+            let r = min(5.2, 0.8 + (k - 0.6) * 1.5) + (k > 3.4 && Int(k / 0.1) % 2 == 0 ? 0.4 : 0), bx = Double(x) + r - 0.5, by = Double(y) - r * 0.25
+            for yy in Int(by - r - 1)...Int(by + r + 1) { for xx in Int(bx - r - 1)...Int(bx + r + 1) {
+                let d = hypot(Double(xx) - bx, Double(yy) - by)
+                if d <= r { c.set(xx, yy, d > r - 1.1 && r > 1.6 ? .waterLight : .glass) }
+            } }
+            if r > 2.4 { c.set(Int(bx - r * 0.4), Int(by - r * 0.4), .white); c.set(Int(bx + r * 0.5), Int(by + r * 0.4), .waterLight) }
+        } else if k >= 4 && k < 4.35 {
+            for (dx, dy) in [(0, -7), (6, -5), (9, 0), (6, 5), (0, 6), (11, -6), (11, 6)] { c.set(x + 4 + dx - 4, y - 1 + dy, .waterLight) }
+        }
+    case .rat:
+        guard let e = a.eyes.first else { return }
+        if k < 4.6 {
+            let n = max(1, 3 - Int(k / 1.5))                                    // smaller with every nibble
+            front(e.0 + 3, e.1 + 4 - p.headDY, Array(repeating: String(repeating: "C", count: n), count: n), ["C": .cheese])
+        } else if k < 7.4 && Int(k / 0.13) % 2 == 0 {
+            c.rect(e.0 - 1, e.1 - 1, 3, 3, .eye); c.set(e.0 - 1, e.1 - 1, .white)     // boggling: its eyes pop in and out
+        }
+    case .sheep:
+        let s = k > 0.3 && k < 4.7 ? (Int(k / 0.11) % 2 == 0 ? 1 : -1) : 0
+        // a long woolly tail, swinging out and back from where it joins its rump
+        let art = s == 0 ? [".WWW", ".WWW", "WWWW", "WWW.", "WWW.", "WWW.", ".cc."]
+            : s > 0 ? ["....WWW", "..WWWWW", ".WWWWW.", "WWWW...", "WWW....", ".cc...."] : ["WWW", "WWW", "WWW", "WWWW", ".WWW", ".WWW", "..cc"]
+        let x = s > 0 ? cx - 20 : cx - 16 - (s == 0 ? 1 : 0)
+        front(x, g - 12, art, ["W": .body, "c": .bodyShade])
+        c.rect(cx - 13, g - 11, 2, 3, .body)                                  // joined on: no line across the root
+    case .siamese, .fox, .giraffe: break
+    }
+}
+
+/// Tips a head to one side, everything it wears along with it.
+private func tipHead(_ c: inout Canvas, _ a: Anchors, _ k: Double) {
+    guard k != 0 else { return }
+    let half = a.headW / 2 + 5, bottom = a.headTop + 8, mid = a.headTop + 5, was = c
+    let xs = (a.headX - half)...(a.headX + half)
+    for y in 0...bottom { for x in xs { c.set(x, y, .clear) } }
+    for y in 0..<c.h { for x in xs {
+        // looked up backwards, so there are no holes
+        let u = Double(x - a.headX), v = Double(y - mid)
+        let sx = Int((u + k * v).rounded()) + a.headX, sy = Int((v - k * u).rounded()) + mid
+        guard xs.contains(sx), sy <= bottom, sy >= 0, sy < c.h else { continue }
+        let q = was.get(sx, sy)
+        if q != 0 { c.px[y * c.w + x] = q }
+    } }
+    for y in mid...(bottom + 1) { for x in (a.headX - 3)...(a.headX + 2) where c.get(x, y) == 0 { c.set(x, y, .body) } }     // its neck stays joined
+}
