@@ -30,7 +30,7 @@ if [[ "${1:-}" == "--new-signing-identity" ]]; then
     exit 0
 fi
 
-SOURCES=(main.swift PuffDress.swift Art.swift Pets.swift Pet.swift ItemArt.swift World.swift Google.swift MacCalendar.swift ICSCalendar.swift
+SOURCES=(main.swift PuffDress.swift Art.swift Pets.swift Giraffe.swift Pet.swift ItemArt.swift World.swift Google.swift MacCalendar.swift ICSCalendar.swift
          Cards.swift AppleEvents.swift Music.swift Notifications.swift Updater.swift UI.swift Sound.swift Sheet.swift Social.swift)
 
 # Version and update settings live in small files next to this script (release.sh sets VERSION).

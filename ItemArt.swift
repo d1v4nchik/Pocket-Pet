@@ -2,7 +2,7 @@
 
 import Cocoa
 
-enum ItemKind: String { case fish, bone, milk, bread, cheese, berry, sausage, cookie, ball, yarn, butterfly, bamboo }
+enum ItemKind: String { case fish, bone, milk, bread, cheese, berry, sausage, cookie, ball, yarn, butterfly, bamboo, leaves }
 
 private let sprites: [ItemKind: ([String], [Character: Col])] = [
     .fish: ([
@@ -22,6 +22,15 @@ private let sprites: [ItemKind: ([String], [Character: Col])] = [
         "bbbbbNbbbbNbb",
         ".ddddNddddNd.",
     ], ["l": .leaf, "L": .leafDark, "h": .bambooLight, "b": .bamboo, "d": .bambooDark, "N": .bambooDark]),
+    .leaves: ([                // a sprig of acacia, a giraffe's favourite
+        "...gg...gg...",
+        "..gGg..gGg.gg",
+        "gg.ggb.gg.gGg",
+        "gGgbbbbbbbbg.",
+        ".ggb.gg..gg..",
+        "....gGg.gGg..",
+        "....gg..gg...",
+    ], ["g": .leaf, "G": .leafDark, "b": .handle]),
     .bone: ([
         ".HH......HW.",
         "HWWW....WWWS",

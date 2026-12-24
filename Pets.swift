@@ -73,7 +73,8 @@ struct Pose {
     var wings = 0            // the bat, hanging on by its feet: one wing stretched out (1 or 2) or both (3)
     var fan = 0.0            // ... and how far up they're held, 0...1
     var rise = 0             // the tortoise: up high on straight legs (rows)
-    var chew: Int? = nil     // the sheep chewing the cud: its jaw goes round, left (-1), middle, right (1)
+    var chew: Int? = nil     // the sheep and the giraffe chewing the cud: the jaw goes round, left (-1), middle, right (1)
+    var stretch = 0          // the giraffe: how many rows longer its neck is than usual (squashed shorter below 0)
 }
 
 /// Where the head ended up, so outfits, bubbles and particles can follow it.
@@ -109,7 +110,7 @@ struct QuadSpec {
 }
 
 enum Species: String, CaseIterable, Identifiable, Codable {
-    case goose, parrot, ginger, siamese, tuxedo, calico, dalmatian, fox, turtle, redPanda, bat, shark, rat, sheep
+    case goose, parrot, ginger, siamese, tuxedo, calico, dalmatian, fox, turtle, redPanda, bat, shark, rat, sheep, giraffe
     /// The pets you can pick.
     static var lineup: [Species] { allCases }
     var id: String { rawValue }
@@ -129,7 +130,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
     var family: Family {
         switch self {
         case .goose, .parrot, .shark: return .bird          // the shark swims where birds fly
-        case .dalmatian, .fox, .sheep: return .dog          // the sheep hops about with its tongue out, like a puppy
+        case .dalmatian, .fox, .sheep, .giraffe: return .dog          // the sheep hops about with its tongue out, like a puppy
         case .bat: return .bat
         case .turtle: return .turtle
         case .rat: return .rodent
@@ -137,6 +138,8 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         }
     }
     var isBird: Bool { family == .bird }
+    /// Hooves, not paws: they never put one up on the glass, wave or swat with it.
+    var hoofed: Bool { self == .sheep || self == .giraffe }
 
     var title: String {
         switch self {
@@ -154,6 +157,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .shark: return "Shark"
         case .rat: return "Rat"
         case .sheep: return "Sheep"
+        case .giraffe: return "Giraffe"
         }
     }
 
@@ -176,6 +180,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .shark: return "Bubbles"
         case .rat: return "Pip"
         case .sheep: return "Puff"
+        case .giraffe: return "Noodle"
         }
     }
 
@@ -183,6 +188,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         if self == .parrot { return (["HELLO!", "SQUAWK!", "HI THERE", "PRETTY BIRD"].randomElement()!, "squawk") }
         if self == .fox { return ("YIP", "woof") }
         if self == .sheep { return (["BAA!", "MEEH", "BAA BAA"].randomElement()!, "baa") }
+        if self == .giraffe { return (["HUMMM", "HMM?", "MMMM"].randomElement()!, "hum") }     // giraffes hum, very low
         if self == .shark { return (["CHOMP!", "BLUB", "NOM NOM"].randomElement()!, "pop") }
         if self == .redPanda { return ("EEP", "chirp") }          // a red panda's twitter
         switch family {
@@ -204,6 +210,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         case .parrot, .fox, .bat: return (.berry, "Berries")
         case .redPanda: return (.bamboo, "Bamboo")             // bamboo is nearly all a red panda eats
         case .rat: return (.cheese, "Cheese")
+        case .giraffe: return (.leaves, "Leaves")              // acacia, mostly
         }
     }
 
@@ -213,6 +220,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         if self == .shark { return [.fish, .sausage] }
         if self == .fox { return [.berry, .sausage, .bone] }
         if self == .sheep { return [.bread, .cookie, .berry] }      // grass would do, but treats are better
+        if self == .giraffe { return [.leaves, .berry] }
         if self == .redPanda { return [.bamboo, .berry, .cookie] }   // bamboo is nearly all a red panda eats
         switch family {
         case .bird: return [.bread, .cookie, .berry]
@@ -277,6 +285,9 @@ enum Species: String, CaseIterable, Identifiable, Codable {
                     .mark2: 0x4a3c40, .markShade: 0x3a2f33, .eye: 0x17111a, .eyeHi: 0xffffff, .inner: 0xb8a8b0,
                     .blush: 0xec8ea6, .mouth: 0x8a3b52, .tongue: 0xff8fa6, .accent: 0xe8d2a8, .feet: 0xc4a274,
                     .outline: 0x3a2e32]
+        case .giraffe:      // the reference picture's colours: pale yellow with an orange-cream shade, orange patches, a dark red line
+            return [.body: 0xfef492, .bodyShade: 0xffc965, .mark: 0xef762d, .belly: 0xffffff, .blush: 0xfc8e73, .eye: 0x720b0e,
+                    .outline: 0x720b0e, .whisker: 0x720b0e, .mouth: 0x9c3a4a, .tongue: 0x8a6aa8]
         case .calico:
             return [.body: 0xffffff, .bodyShade: 0xdfe0e8, .mark: 0xf4a24a, .mark2: 0x3b3645, .belly: 0xffffff]
         case .dalmatian:
@@ -3833,6 +3844,18 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         if puffNeckDrawn { p.outfit.neck = .none }               // drawn already, behind what it's holding
         if p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // asleep: round ones come off, shades stay on
     case .turtle: a = drawTurtle(&c, p, cx: cx)
+    case .giraffe:
+        a = drawGiraffe(&c, p, cx: cx); p.phones = false        // it wears its own, over its ear
+        if p.outfit.glasses == .round { p.outfit.glasses = .none }   // drawn round its eye already
+        if p.stance == .curl {
+            // asleep with its head back on its rump: drawn facing its tail, nightcap and all, then turned round
+            p.outfit.neck = .none; p.outfit.glasses = .none
+            drawExtras(&c, p, a)
+            c.mirror(around: cx)
+            var b = a
+            b.headX = 2 * cx - a.headX; b.eyes = a.eyes.map { (2 * cx - $0.0, $0.1) }
+            return b
+        }
     case .redPanda where p.headDY == 99:                  // just its face, for the pet picker
         let hx = cx - 4, ht = c.h - 14
         redPandaHead(&c, hx, ht, p); a = redPandaAnchors(hx, ht)
@@ -3841,7 +3864,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     if let b = lastBook { lineBook(&c, b, inFront: !p.onBook) }
     if sp == .turtle && !a.profile { p.phones = false }          // sitting up, it wears its own big headphones
     if sp == .fox && p.frontSit && p.stance == .sit { p.outfit.glasses = .none }   // drawn to fit its tipped head already
-    let quad = ![.goose, .parrot, .shark, .bat, .rat, .turtle].contains(sp) && !sp.isBird
+    let quad = ![.goose, .parrot, .shark, .bat, .rat, .turtle, .giraffe].contains(sp) && !sp.isBird
     if quad && p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // curled up asleep: taken off
     if quad && !a.profile && a.eyes.count == 2 && a.eyes[1].0 - a.eyes[0].0 == 5 && p.outfit.glasses != .none {   // made for its narrow face
         quadGlasses(&c, p, a); p.outfit.glasses = .none

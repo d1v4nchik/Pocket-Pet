@@ -17,7 +17,7 @@ final class Synth {
     static let categories: [(key: String, name: String)] = [("voice", "Voice"), ("purr", "Purring"), ("chime", "Reminders and bell"),
                                                             ("eating", "Eating"), ("toys", "Toys and bumps")]
     private static let category: [String: String] = [
-        "honk": "voice", "squawk": "voice", "quack": "voice", "meow": "voice", "mrrp": "voice", "woof": "voice", "dook": "voice", "baa": "voice",
+        "honk": "voice", "squawk": "voice", "quack": "voice", "meow": "voice", "mrrp": "voice", "woof": "voice", "dook": "voice", "baa": "voice", "hum": "voice",
         "chirp": "voice", "hiss": "voice", "yawn": "voice", "purr": "purr", "chime": "chime", "chomp": "eating",
         "pop": "toys", "boing": "toys", "kick": "toys", "poof": "toys", "whoosh": "toys"]
 
@@ -69,6 +69,14 @@ final class Synth {
             ph -= floor(ph)
             let x = 0.45 * sin(tau * ph) + 0.25 * (2 * ph - 1) + 0.12 * sin(2 * tau * ph)
             return x * (0.65 + 0.35 * sin(tau * 9 * t)) * min(1, t / 0.03) * pow(1 - p, 1.5) * 0.25
+        }
+        ph = 0
+        bufs["hum"] = make(0.7) { t, p in
+            // a giraffe's hum: low, soft and closed-mouthed, up a little and down again
+            ph += (128 + 26 * sin(Double.pi * p)) / 44100
+            ph -= floor(ph)
+            let x = 0.5 * sin(tau * ph) + 0.4 * sin(2 * tau * ph) + 0.2 * sin(3 * tau * ph)
+            return x * (0.88 + 0.12 * sin(tau * 6 * t)) * min(1, t / 0.08) * min(1, (1 - p) / 0.35) * 0.24
         }
         ph = 0
         bufs["dook"] = make(0.3) { t, p in

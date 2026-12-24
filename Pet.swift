@@ -19,7 +19,8 @@ enum IdleAct { case stand, look, preen, peck, sit, vocal, yawn, flap, hop, gaze,
                 shakeOff,   // a whole-body shake, like coming out of the water
                 pump,       // the goose: head pumping down and up on its long neck
                 graze,      // the sheep: head down, nibbling
-                cud,        // the sheep: lying down chewing the cud
+                cud,        // the sheep and the giraffe: lying down chewing the cud
+                browse,     // the giraffe: neck stretched right up, nibbling leaves
                 scratch,    // the parrot: a foot up to scratch its head
                 wing,       // the bat: stretching out one wing, then the other
                 nod,        // the tortoise: slow head bobs
@@ -130,7 +131,9 @@ final class Pet {
     var palette: [CGColor]
     var fullness: Double, happiness: Double, energy: Double
 
-    let cw = canvasW, chh = canvasH, cx = canvasW / 2
+    let cw = canvasW, cx = canvasW / 2
+    /// Rows in its picture: always the same, but the giraffe's gets taller while its neck is stretched.
+    var chh: Int { canvasH + tall }
     var g: Int { chh - 2 }
     /// Points per pixel: the rat is drawn smaller than the others, so it's a little thing next to a cat or a dog.
     var s: CGFloat { world.scale * species.bodySize }
@@ -215,6 +218,11 @@ final class Pet {
     // the rat riding on the sheep's head: whose head, how far up it is (0 on the floor, 1 on top), where it hopped from
     weak var riding: Pet?
     var rideHop = 0.0, rideStart: CGFloat = 0
+    // the giraffe's stretchy neck (Giraffe.swift): how many rows longer than usual it is and how fast that's changing,
+    // how far its head is to one side of its body, where its head is held or left hanging, whether its feet are on the
+    // floor (and since when), and the extra rows its window has for all that
+    var neck = 0.0, neckV = 0.0, neckLean = 0.0, tall = 0
+    var hang: CGPoint?, hangV = CGVector.zero, feetDown = false, feetAt = -10.0
     // study mode: 0 reading, 1 thinking very hard, 2 dozing over the book, 3 jolted awake
     var studyState = 0, studyUntil = 0.0, nextThink = 0.0, nextPage = 0.0, pageUntil = 0.0, dozeAt = 0.0
     var followUntil = 0.0             // "come here": tags along after the cursor until then (forever = until you stop it)
@@ -305,6 +313,7 @@ final class Pet {
     var wantsFPS: Double {
         // As few frames as each moment needs: being dragged or thrown is the only thing that gets 30.
         if mode == .held || mode == .glide || mode == .drift || hopY > 0 { return 30 }
+        if neck != 0 { return 30 }                        // the giraffe's neck springing back
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
         if stillness == 2 && !inAir && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
         if mode == .watching && moving { return 30 }      // the quick dash to its seat: smooth, and only for a second
@@ -336,7 +345,7 @@ final class Pet {
     // MARK: Window & geometry
 
     func buildWindow() {
-        side = CGFloat(max(cw, chh) + 4) * s
+        side = CGFloat(max(cw, canvasH) + 4) * s
         if panel == nil {
             panel = Panel(size: CGSize(width: side, height: side))
             view = PetView(frame: NSRect(x: 0, y: 0, width: side, height: side))
@@ -345,10 +354,19 @@ final class Pet {
             panel.acceptsMouseMovedEvents = true
             if !world.hidden { panel.orderFrontRegardless() }
         } else {
-            panel.setContentSize(NSSize(width: side, height: side))
-            view.frame = NSRect(x: 0, y: 0, width: side, height: side)
+            sizeWindow()
         }
         drawnEdge = -1
+    }
+
+    /// How tall the window is: as tall as it's wide, except while the giraffe's neck is stretched.
+    var sideH: CGFloat { side + CGFloat(tall) * s }
+
+    func sizeWindow() {
+        guard panel != nil else { return }
+        panel.setContentSize(NSSize(width: side, height: sideH))
+        view.frame = NSRect(x: 0, y: 0, width: side, height: sideH)
+        drawnEdge = -1                       // drawn afresh at its new size
     }
 
     func close() {
@@ -363,7 +381,7 @@ final class Pet {
         case 1: return CGPoint(x: side - s, y: side / 2)
         case 2: return CGPoint(x: side / 2, y: s)
         case 3: return CGPoint(x: s, y: side / 2)
-        default: return CGPoint(x: side / 2, y: side - s)
+        default: return CGPoint(x: side / 2, y: sideH - s)
         }
     }
 
@@ -378,12 +396,14 @@ final class Pet {
 
     func cellToScreen(_ cxp: Double, _ cyp: Double) -> CGPoint {
         let v = toView(cxp, cyp)
-        return CGPoint(x: panel.frame.minX + v.x, y: panel.frame.minY + side - v.y)
+        return CGPoint(x: panel.frame.minX + v.x, y: panel.frame.minY + sideH - v.y)
     }
 
     func localX(_ lx: Int) -> Double { Double(facing > 0 ? lx : 2 * cx - lx) }
+    /// How far in front of its middle its mouth is when it eats off the ground (cells).
+    var mouthReach: Int { species == .giraffe ? 16 : 12 }
     func mouthPoint() -> CGPoint {
-        family == .bat ? cellToScreen(Double(cx), Double(head.y + 6)) : cellToScreen(localX(cx + 12), Double(chh - 6))
+        family == .bat ? cellToScreen(Double(cx), Double(head.y + 6)) : cellToScreen(localX(cx + mouthReach), Double(chh - 6))
     }
     func centerPoint() -> CGPoint { cellToScreen(Double(cx), Double(chh - 12)) }
 
@@ -400,7 +420,7 @@ final class Pet {
     func place() {
         let av = anchorView(), up = upVec()
         let o = NSPoint(x: (x + up.dx * hopY - av.x).rounded(),
-                        y: (y + up.dy * hopY - (side - av.y) - CGFloat(cloudRoom) * s).rounded())
+                        y: (y + up.dy * hopY - (sideH - av.y) - CGFloat(cloudRoom) * s).rounded())
         if panel.frame.origin != o { panel.setFrameOrigin(o) }
     }
 
@@ -512,7 +532,7 @@ final class Pet {
 
     func flyBounds() -> CGRect {
         let a = area()
-        return CGRect(x: a.minX + margin, y: a.minY + 10, width: max(1, a.width - 2 * margin), height: max(1, a.height - CGFloat(chh) * s - 20))
+        return CGRect(x: a.minX + margin, y: a.minY + 10, width: max(1, a.width - 2 * margin), height: max(1, a.height - CGFloat(canvasH) * s - 20))
     }
 
     /// Turn toward a point, with a dead zone and a short cooldown so it never flickers.
@@ -533,7 +553,7 @@ final class Pet {
         if x == 0 || !r.contains(x) { x = main.visibleFrame.midX + CGFloat.random(in: -250...250) }
         x = clamp(x, r.lowerBound, r.upperBound)
         let a = world.area(near: CGPoint(x: x, y: main.frame.midY))
-        y = a.maxY - CGFloat(chh) * s * 0.9
+        y = a.maxY - CGFloat(canvasH) * s * 0.9
         apexY = y
         edge = 0
         mode = .idle
@@ -558,6 +578,7 @@ final class Pet {
             think(dt)
             physics(dt)
         }
+        if species == .giraffe { neckSettle(dt) } else if tall != 0 { neck = 0; setTall(0) }
         updateParticles(dt)
         let old = canvas.px
         renderCanvas()
@@ -594,7 +615,7 @@ final class Pet {
             releaseFood()
             spawnBang()
             say([family == .cat ? eek : "WHOA!"], 1.4)
-            world.synth.play(family == .cat ? "hiss" : "woof")
+            world.synth.play(family == .cat ? "hiss" : species == .giraffe ? "hum" : "woof")
             hopY = 0; hopV = 0; umbrella = false
             vx = 0; vy = 1500 * s / 4
             setMode(.drift)
@@ -611,7 +632,7 @@ final class Pet {
                 let asleep = keepSleeping()
                 let a = area()
                 x = clamp(x, a.minX + margin, a.maxX - margin)
-                y = clamp(y, a.minY, a.maxY - CGFloat(chh) * s * 0.8)
+                y = clamp(y, a.minY, a.maxY - CGFloat(canvasH) * s * 0.8)
                 edge = 0
                 startFalling()
                 quickDrop = true
@@ -825,7 +846,7 @@ final class Pet {
         }
         if ratWatch() { return }
         switch mode {
-        case .held: break
+        case .held: if species == .giraffe { neckHeld(dt) }
         case .fly: flyThink(dt)
         case .glide: glideThink(dt)
         case .drift: driftThink(dt)
@@ -1002,7 +1023,7 @@ final class Pet {
         if let c = fleeFrom, family == .rodent { bolt(from: c); return }
         if ambientInterrupt() { return }
         // your cursor resting on it: it comes right up to the glass and presses a paw against it
-        if mouseInside && t - cursorMovedAt > 1.0 && act != .press && (edge == 0 || family == .bat) && !isBird && family != .turtle && family != .rodent && species != .sheep && chance(dt * 1.5) {   // (not Puff: no hoof up on the glass)
+        if mouseInside && t - cursorMovedAt > 1.0 && act != .press && (edge == 0 || family == .bat) && !isBird && family != .turtle && family != .rodent && !species.hoofed && chance(dt * 1.5) {   // (no hoof up on the glass)
             act = .press; actT = 0; actDur = rnd(3, 4.5)
             world.synth.play(family == .cat ? mrrp : "chirp")
             return
@@ -1077,7 +1098,7 @@ final class Pet {
             return
         }
         // now and then, while you're at the computer: up to the glass to say hi
-        if edge == 0 && !isBird && family != .bat && family != .turtle && family != .rodent && species != .sheep && world.idleSecs < 10 && chance(0.03) {
+        if edge == 0 && !isBird && family != .bat && family != .turtle && family != .rodent && !species.hoofed && world.idleSecs < 10 && chance(0.03) {
             act = .press; actDur = rnd(3, 4.5)
             return
         }
@@ -1085,7 +1106,7 @@ final class Pet {
             // Left alone for a few minutes, pets settle down like real ones: longer rests, fewer walks (and much less power).
             act = isBird ? (species == .goose ? [.sit, .pose, .sit, .stand] : [.sit, .stand, .sit]).randomElement()! : [.lie, .sit, .lie, family == .cat || family == .rodent ? .groom : .lie].randomElement()!
             actDur = rnd(10, 25)
-            if species == .sheep || family == .bat { trueToLife() }           // resting sheep chew the cud
+            if species.hoofed || family == .bat { trueToLife() }           // resting sheep chew the cud
             return
         }
         if wallMode && edge != 0 {
@@ -1218,6 +1239,14 @@ final class Pet {
             case .lie: now(.cud, 12, 24)
             case .stretch, .gaze: now(.graze, 5, 10)
             case .hop: actDur = rnd(1.6, 2.4)
+            default: break
+            }
+        case .giraffe:                        // it browses high up, chews the cud lying down, and washes its nose with its tongue
+            switch act {
+            case .lie, .sit: now(.cud, 10, 22)
+            case .stretch, .gaze: now(.browse, 5, 8)
+            case .hop: if chance(0.6) { now(.browse, 5, 8) }
+            case .look: if chance(0.4) { now(.groom, 2.4, 3.6) }
             default: break
             }
         case .rat: if act == .hop { actDur = rnd(1.2, 1.8) }
@@ -1369,6 +1398,7 @@ final class Pet {
 
     /// Gravity on: pop an umbrella and float down.
     func glideThink(_ dt: Double) {
+        if species == .giraffe { neckGlide(dt); return }             // no umbrella: it comes down on its own neck
         let fdt = CGFloat(dt)
         let fl = world.floorY(x, y)
         if species == .sheep {
@@ -1424,7 +1454,7 @@ final class Pet {
             x += (inX - x) * min(1, fdt * 6)
             if (x < inX && vx < 0) || (x > inX && vx > 0) { vx *= CGFloat(pow(0.05, dt)) }
         }
-        let top = world.area(near: CGPoint(x: x, y: y)).maxY - CGFloat(chh) * s
+        let top = world.area(near: CGPoint(x: x, y: y)).maxY - CGFloat(canvasH) * s
         if y > top { y += (top - y) * min(1, fdt * 6); vy = min(vy, 0) }
         if y <= fl {
             y = fl; vx = 0; vy = 0
@@ -1548,12 +1578,12 @@ final class Pet {
         } else if world.gravity && !wallMode {
             if f.held || !f.onGround {
                 face(toward: CGPoint(x: f.x, y: f.y), dead: 10)
-                if !f.held && !inAir { go(f.x - CGFloat(facing) * 12 * s, speed: 120, dt, run: true) }
+                if !f.held && !inAir { go(f.x - CGFloat(facing * mouthReach) * s, speed: 120, dt, run: true) }
                 return
             }
             if inAir { begin(.eating); return }
             let dir: CGFloat = f.x >= x ? 1 : -1
-            let standX = f.x - dir * 12 * s
+            let standX = f.x - dir * CGFloat(mouthReach) * s
             if abs(standX - x) > 3 && !go(standX, speed: 130, dt, run: true) { return }
             facing = Int(dir)
         } else {
@@ -1575,7 +1605,7 @@ final class Pet {
         f.bites += 1
         world.synth.play("chomp")
         for _ in 0..<3 {
-            spawn(.crumb, localX(cx + 12) + rnd(-2, 2), Double(chh - 5), vx: rnd(-4, 4), vy: -rnd(4, 9), life: 1.2, g: 30)
+            spawn(.crumb, localX(cx + mouthReach) + rnd(-2, 2), Double(chh - 5), vx: rnd(-4, 4), vy: -rnd(4, 9), life: 1.2, g: 30)
         }
         if f.bites >= 3 {
             f.close()
@@ -1900,7 +1930,7 @@ final class Pet {
         if species == .shark { hearts(1); say(["♥"], 0.9); return }
         switch family {
         case .cat: say([["HSS!", "*SWAT*"].randomElement()!], 1.0); world.synth.play("hiss")
-        case .dog: say([species == .sheep ? "BAA!" : ["WOOF!", "WOOF WOOF!"].randomElement()!], 1.0); world.synth.play(species.vocal.sound)
+        case .dog: say([species == .sheep ? "BAA!" : species == .giraffe ? "HUMMM!" : ["WOOF!", "WOOF WOOF!"].randomElement()!], 1.0); world.synth.play(species.vocal.sound)
         case .bird, .bat:
             say([family == .bat ? "EEP!" : eek], 0.9); world.synth.play(isBird ? birdCall : species.vocal.sound)
             if inAir {                                   // darts off out of its way
@@ -2085,7 +2115,7 @@ final class Pet {
         guard world.startleOnMusic, world.musicPlaying, world.musicStartedAt > t - modeT else { return false }
         forcedNap = false
         spawnBang()
-        say([family == .cat ? eek : species == .sheep ? "MEEEH!" : family == .dog ? "YIKES!" : isBird ? "AAAH!" : "EEK!"], 1.6)
+        say([family == .cat ? eek : species == .sheep ? "MEEEH!" : species == .giraffe ? "HMPF!!" : family == .dog ? "YIKES!" : isBird ? "AAAH!" : "EEK!"], 1.6)
         world.synth.play(family == .cat ? "hiss" : family == .bird ? birdCall : species.vocal.sound)
         hopV = 260 * s / 4                     // a jolt, then it shrinks down and trembles
         scaredUntil = t + 2.4
@@ -2157,15 +2187,19 @@ final class Pet {
             umbrella = false
             // held by the scruff, just above the head; the tortoise pulls into its shell, so it's held by the shell,
             // which sits behind where its head was
+            let standing = !falling && !wallMode && !inAir
             grab = species == .turtle ? CGPoint(x: CGFloat(-8 * facing) * s, y: 11 * s) : CGPoint(x: 0, y: (isBird ? 14 : 22) * s)
             setMode(.held)
+            if species == .giraffe { neckGrabbed(at: m, standing: standing) }
             world.synth.play(family == .cat ? mrrp : (isBird ? birdCall : "chirp"))
             say([chance(0.5) ? "HEY!" : "WHEE!"], 1.2)
             world.closePopover()
         }
         guard dragging else { return }
-        x = m.x - grab.x
-        y = m.y - grab.y
+        if species != .giraffe {                  // (its head goes with your hand, its body follows: neckHeld)
+            x = m.x - grab.x
+            y = m.y - grab.y
+        }
         let n = now()
         if let last = samples.last {
             let dx = m.x - last.1.x
@@ -2220,6 +2254,7 @@ final class Pet {
             setMode(.fly)
         } else if !wallMode {
             umbrella = false
+            if species == .giraffe { neckLetGo(CGVector(dx: vx, dy: vy)) }
             setMode(.glide)
         } else {
             setMode(.drift)
@@ -2273,10 +2308,11 @@ final class Pet {
             setMode(.angry)
             let hiss = family == .cat
             say([hiss ? "HISS!" : "\(species.vocal.word)!!"], 1.4)
-            world.synth.play(hiss ? "hiss" : (isBird ? "honk2" : "woof"))
+            world.synth.play(hiss ? "hiss" : (isBird ? "honk2" : species == .giraffe ? "hum" : "woof"))
             happiness = max(0, happiness - 3)
             return
         }
+        if species == .giraffe { neckV += 55 }             // boing
         setMode(.vocal)
         modeT = 0
         say([species.vocal.word + "!"], 0.9)
@@ -2435,7 +2471,12 @@ final class Pet {
             }
         case .eating:
             if moving { p.eyes = .wide; break }
-            if let f = food, world.gravity, !wallMode, !f.onGround || f.held { p.eyes = .up; if species == .goose { p.headDY = -2 }; break }
+            if let f = food, world.gravity, !wallMode, !f.onGround || f.held {
+                p.eyes = .up
+                if species == .goose { p.headDY = -2 }
+                if species == .giraffe { p.stretch = Int(clamp((f.y - y) / s - 24, 0, 14)) }      // up on its neck towards it
+                break
+            }
             let k = t - peckStart
             let chew: Mouth = k < 0.5 && Int(k * 12) % 2 == 0 ? .open : .closed
             switch species {
@@ -2505,6 +2546,14 @@ final class Pet {
                 p.eyes = modeT < 0.6 ? .wide : (Int(mt / 1.5) % 3 == 0 ? .closed : .happy)
                 p.mouth = modeT < 0.6 ? .open : (family == .dog ? .tongue : .closed)
             }
+        case .held where species == .giraffe && feetDown:       // feet still on the floor, neck stretched up to your hand
+            p.bob = 0; p.mouth = .closed
+            p.eyes = modeT < 0.6 ? .wide : .happy
+        case .glide where species == .giraffe:                  // feet first; its head follows once they're down
+            p.bob = 0; p.mouth = .closed
+            p.stance = !feetDown ? .held : t - feetAt < 0.12 ? .squash : .stand
+            p.phase = t * 14
+            p.eyes = feetDown && neck < 10 ? .happy : .wide
         case .glide where species == .sheep:
             // bounding down: tucked up just after it springs, hooves reaching down as it drops to the next ledge
             // on a ledge: knees bent as it lands, then standing to look down for the next one
@@ -2591,12 +2640,14 @@ final class Pet {
         if species == .shark && [.vocal, .angry, .held, .watching, .tired].contains(mode) { p.chomp = true }
         // the sheep pokes its tongue out now and then, a little "bleh" for a couple of seconds, not all the time like a dog
         if species == .sheep && p.mouth == .tongue && t.truncatingRemainder(dividingBy: 9) > 2 { p.mouth = .closed }
+        // the giraffe's long tongue: only now and then too
+        if species == .giraffe && p.mouth == .tongue && p.arm != .lick && t.truncatingRemainder(dividingBy: 11) > 1.4 { p.mouth = .closed }
         // and it never lifts a hoof to wave or swat (it read oddly): both hooves stay down and it gives a big open-mouthed baa instead
-        if species == .sheep && p.arm == .raised { p.arm = .rest; p.mouth = .open; if p.eyes == .open { p.eyes = .happy } }
+        if species.hoofed && p.arm == .raised { p.arm = .rest; p.mouth = .open; if p.eyes == .open { p.eyes = .happy } }
         // "completely still": the same frame every time (no blinking, swaying, tapping or dancing; props stay)
         if stillness == 2 && [.idle, .typing, .watching, .listening].contains(mode) {
             p.bob = 0; p.phase = 0; p.tail = 0; p.wiggle = 0; p.headDX = 0; p.headDY = 0
-            p.lean = 0; p.hop = 0; p.slide = 0; p.twirl = 0; p.tilt = 0; p.foot = 0; p.knead = 0; p.wings = 0; p.rise = 0; p.chew = nil
+            p.lean = 0; p.hop = 0; p.slide = 0; p.twirl = 0; p.tilt = 0; p.foot = 0; p.knead = 0; p.wings = 0; p.rise = 0; p.chew = nil; p.stretch = 0
             if mode == .listening { p.stance = isBird || family == .turtle || family == .bat ? .stand : .sit }
             p.eyes = .open; p.mouth = family == .dog ? .tongue : .closed
             if p.arm == .tap { p.arm = .forward }
@@ -2640,6 +2691,10 @@ final class Pet {
             // tortoises bob slowly: down, and up again, once every four beats
             p.stance = .stand; p.bob = 0
             p.headDY = Int((1.5 - 1.5 * cos(2 * Double.pi * mt / 1.68)).rounded())
+        case .giraffe:
+            // stood swaying its long neck side to side, nodding on the beat
+            p.stance = .stand; p.headDY = beat; p.headDX = Int((2.4 * sin(Double.pi * mt / 0.84)).rounded())
+            if bar == 3 { p.eyes = .happy; p.blush = true; p.stretch = beat * 3 }
         case .sheep:
             p.stance = .sit; p.bob = beat
             if bar == 3 { p.lean = Int((1.6 * sin(Double.pi * mt / 0.42)).rounded()); p.eyes = .happy; p.blush = true }
@@ -2709,6 +2764,21 @@ final class Pet {
                 p.mouth = .open
                 if inBar < 2 { spin(height: 0) }
                 else { arc(through(2, 3.4), height: 8, tilt: 0.32); p.eyes = .happy; p.blush = true }
+            }
+        case .giraffe:
+            // all neck: big slow swings the way giraffes sway theirs side by side, pacing on the spot (both legs of one
+            // side at a time), up as tall as it goes a bit more on every beat, and low sweeping swings down and round
+            p.stance = .stand
+            switch bar {
+            case 0: p.headDX = Int((5 * sin(pi * beatT / 2)).rounded()); p.headDY = Int((2 * abs(sin(pi * beatT / 2))).rounded())
+            case 1: p.stance = .walk; p.phase = pi * beatT; p.headDX = Int((1.6 * sway).rounded()); p.stretch = nod ? 2 : 0
+            case 3:
+                let k = sin(pi * inBar / 4)
+                p.headDX = Int((9 * k).rounded()); p.headDY = Int((9 * k * k).rounded()); p.eyes = .happy
+            default:
+                let k = min(3, inBar.rounded(.down)) + min(1, b * 4) - 1
+                p.stretch = inBar < 3 ? Int((4 * max(0, k + 1)).rounded()) : Int((12 * max(0, 1 - b * 3)).rounded())
+                p.eyes = .happy; p.blush = true
             }
         case .sheep:
             // a lamb feeling the spring: bobbing, stiff-legged bounces off all four feet, a jump with a twist in the
@@ -2904,6 +2974,14 @@ final class Pet {
                 p.stance = .lie
                 p.eyes = actT.truncatingRemainder(dividingBy: 4) < 1.2 ? .closed : (blink ? .closed : .half)   // the slow blink
                 if family == .dog { p.mouth = .closed }
+            case .browse:                                     // up among the leaves: neck out, tongue curling round one, chewing
+                let k = min(1, actT / 0.9, max(0, actDur - actT) / 0.9), c = actT.truncatingRemainder(dividingBy: 2.4)
+                p.stance = .stand; p.stretch = Int((11 * k * k * (3 - 2 * k)).rounded()); p.mouth = .closed
+                p.eyes = blink ? .closed : k > 0.5 ? .up : .open
+                if k >= 1 { if c < 0.7 { p.arm = .lick; p.mouth = .tongue } else { p.chew = [0, 1, 0, -1][Int(actT / 0.18) % 4]; p.eyes = blink ? .closed : .happy } }
+            case .groom where species == .giraffe:            // its tongue is long enough to wash its own nose
+                let lick = Int(actT / 0.35) % 3 != 2
+                p.stance = .stand; p.eyes = .happy; p.arm = lick ? .lick : .rest; p.mouth = lick ? .tongue : .closed
             case .groom where family == .bat:                 // head turned to a wing held out, licking it clean
                 let right = Int(actT / 2.4) % 2 == 0, lick = Int(actT / 0.25) % 2 == 0
                 p.wings = right ? 1 : 2; p.fan = 0.25; p.headDX = right ? 2 : -2; p.headDY = lick ? 1 : 0
@@ -3024,6 +3102,9 @@ final class Pet {
         let topView = species == .shark && [.fly, .leap].contains(pose.stance)
         if topView && !inAir { pose.pitch = facing < 0 ? .pi : 0 }
         let mirrored = facing < 0 && !topView
+        if species == .giraffe {
+            pose.stretch += Int(neck.rounded()); pose.headDX += facing * Int(neckLean.rounded())
+        }
         var c = Canvas(cw, chh)
         let a = drawPet(&c, species, pose, cx: cx)
         danceFrame(&c, a, cx: cx, pose)                                     // dancing to the music
@@ -3149,13 +3230,13 @@ final class Pet {
 
     /// The window's picture at 2 pixels per cell (half-cell offsets stay exact), top row first.
     func spriteImage() -> CGImage? {
-        let n = Int((side / s).rounded()) * 2
+        let n = Int((side / s).rounded()) * 2, high = Int((sideH / s).rounded()) * 2
         // drawn straight in the screen's color space and native pixel order, so macOS doesn't convert every frame
         let space = panel?.screen?.colorSpace?.cgColorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let ctx = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+        guard let ctx = CGContext(data: nil, width: n, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return nil }
-        ctx.translateBy(x: 0, y: CGFloat(n))
+        ctx.translateBy(x: 0, y: CGFloat(high))
         ctx.scaleBy(x: 2 / s, y: -2 / s)
         ctx.setShouldAntialias(false)
         draw(ctx)
@@ -3178,7 +3259,7 @@ final class Pet {
         var pose = Pose()
         pose.outfit = outfit
         if !isBird { pose.stance = .sit; pose.tailUp = false }
-        if family == .dog { pose.mouth = .tongue }
+        if family == .dog && species != .giraffe { pose.mouth = .tongue }
         drawPet(&c, species, pose, cx: cx)
         c.outline()
         return c.trimmed(1).image(palette, scale: 6)

@@ -2290,7 +2290,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         var p = Pose()
         p.outfit = o
         if !sp.isBird { p.stance = .sit; p.tailUp = false }
-        if sp.family == .dog { p.mouth = .tongue }
+        if sp.family == .dog && sp != .giraffe { p.mouth = .tongue }
         var c = Canvas(canvasW, canvasH)
         drawPet(&c, sp, p, cx: canvasW / 2)
         c.outline()
@@ -2306,7 +2306,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         var p = Pose()
         p.outfit = o
         if !sp.isBird { p.stance = .sit; p.tailUp = false }
-        if sp.family == .dog { p.mouth = .tongue }
+        if sp.family == .dog && sp != .giraffe { p.mouth = .tongue }
         if sp == .turtle { p.stance = .upright; p.prop = .laptop; p.headDY = 99 }     // the front-facing face (no laptop drawn)
         if sp == .shark { p.prop = .laptop; p.headDY = 99 }                           // its round face from the front, grinning
         if sp == .rat || sp == .redPanda { p.headDY = 99 }                                               // its face from the front, big ears and all

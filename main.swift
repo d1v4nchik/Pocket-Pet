@@ -125,7 +125,7 @@ if args.contains("--mode-test") {
             let a = p.area()
             p.y = a.maxY - 200; p.vx = 0; p.vy = 0; p.startFalling()
         }
-        for sp in [Species.sheep, .ginger, .parrot, .bat] {
+        for sp in [Species.sheep, .giraffe, .ginger, .parrot, .bat] {
             w.setGravity(true)
             w.changeSpecies(to: sp)
             let p = w.pet!
@@ -136,7 +136,7 @@ if args.contains("--mode-test") {
             var restarts = 0, lastVy = p.vy
             w.toggleNap(for: p)
             let iconSays = p.napping
-            run(15) { if p.mode == .glide && p.vy == 0 && lastVy < -50 && !p.onLedge { restarts += 1 }; lastVy = p.vy }
+            run(15) { if p.mode == .glide && p.vy == 0 && lastVy < -50 && !p.onLedge && !p.feetDown { restarts += 1 }; lastVy = p.vy }   // (the giraffe's feet land before its head does)
             print("\(sp): nap while \(fallMode): button shows asleep \(iconSays), fall restarted \(restarts)x, now \(p.mode) forced \(p.forcedNap)")
             // 2. gravity off and back on while napping: still asleep when it's settled
             w.setGravity(false); run(10)
@@ -287,7 +287,8 @@ if args.contains("--social-test") {
             (.goose, .ginger, [.honk, .boop]), (.fox, .goose, [.honk]), (.parrot, .dalmatian, [.mimic]), (.calico, .parrot, [.mimic]),
             (.redPanda, .ginger, [.fight, .groom]), (.redPanda, .dalmatian, [.hiss]), (.goose, .redPanda, [.honk]),
             (.ginger, .rat, [.mouse, .mouse, .mouse, .mouse]), (.rat, .tuxedo, [.mouse]), (.rat, .dalmatian, [.sniff, .chase]),
-            (.rat, .fox, [.sniff, .boop]), (.sheep, .rat, [.ride, .ride]), (.rat, .sheep, [.ride])]
+            (.rat, .fox, [.sniff, .boop]), (.sheep, .rat, [.ride, .ride]), (.rat, .sheep, [.ride]),
+            (.giraffe, .fox, [.boop, .sniff, .fight, .chase]), (.giraffe, .ginger, [.boop, .wary])]
         for (a, b, games) in pairs {
             var plots = a == .ginger ? [0, 1, 3, 0] : [2]
             for c in w.companions { w.toggleCompanion(c.species) }

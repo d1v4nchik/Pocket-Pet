@@ -25,7 +25,7 @@ extension Pet {
     }
 
     /// From its middle to the tip of its nose, so two pets can meet nose to nose.
-    var noseReach: CGFloat { CGFloat(isBird ? (species == .goose ? 14 : 9) : species == .sheep ? 17 : 12) * s }
+    var noseReach: CGFloat { CGFloat(isBird ? (species == .goose ? 14 : 9) : species == .sheep ? 17 : species == .giraffe ? 16 : 12) * s }
 
     /// Half its body (without nose and tail): closer than two of these, two pets look stacked on top of each other.
     var bodyHalf: CGFloat { CGFloat(isBird ? (species == .goose ? 8 : 6) : species == .sheep ? 14 : 9) * s }   // the sheep's a big puff
@@ -283,7 +283,7 @@ extension Pet {
         case (.fight, _): break                            // the fight scene handles its own steps
         case (.chase, 1):
             join(.bow, f); f.join(.greet, self)
-            world.synth.play(species.vocal.sound); if chance(0.6) { say([family == .dog ? "RUFF!" : species.vocal.word + "!"], 1) }
+            world.synth.play(species.vocal.sound); if chance(0.6) { say([family == .dog && !species.hoofed ? "RUFF!" : species.vocal.word + "!"], 1) }
         case (.mouse, 1):
             let cat = family == .cat ? self : f, rat = cat === self ? f : self
             switch plot {
@@ -299,7 +299,7 @@ extension Pet {
             cat.join(.wary, dog); dog.join(.greet, cat)
         case (.snub, 1):
             join(.bow, f); f.join(.greet, self)
-            world.synth.play(species.vocal.sound); say(["RUFF!"], 1)
+            world.synth.play(species.vocal.sound); say([species.hoofed ? species.vocal.word : "RUFF!"], 1)
         case (.snub, 2): f.join(.snub, self)
         default: break
         }
@@ -375,8 +375,8 @@ extension Pet {
                 a.join(.pounce, b); b.join(.swat, a)
                 let travel = max(0, abs(b.x - a.x) - (a.noseReach + b.noseReach - 6 * s))
                 if !a.inPlace { a.hopV = 330 * s / 4; a.leapV = CGFloat(a.facing) * travel / 0.44 } else { a.hopV = 200 * s / 4 }
-                world.synth.play(a.family == .cat ? a.mrrp : "woof")
-                if chance(0.5) { a.say([a.species == .redPanda ? "HUFF!" : a.family == .cat ? "MRRP!" : "RUFF!"], 1) }
+                world.synth.play(a.family == .cat ? a.mrrp : a.species.hoofed ? a.species.vocal.sound : "woof")
+                if chance(0.5) { a.say([a.species == .redPanda ? "HUFF!" : a.family == .cat ? "MRRP!" : a.species.hoofed ? "HMPF!" : "RUFF!"], 1) }
             }
         case 2:                                                       // in the air
             if a.hopY == 0 && stageT > 0.2 {
@@ -706,7 +706,7 @@ extension Pet {
                 other.join(.startled, goose); other.spawnBang()
                 if !other.inPlace && other.family != .turtle { other.hopV = 250 * s / 4 }      // a turtle just pulls in
                 world.synth.play(other.species.vocal.sound)
-                other.say([other.family == .cat ? other.eek : other.species == .sheep ? "BAA!" : other.family == .dog ? "YIP!" : "SQUAWK!"], 1)
+                other.say([other.family == .cat ? other.eek : other.species == .sheep ? "BAA!" : other.species == .giraffe ? "HMPF!" : other.family == .dog ? "YIP!" : "SQUAWK!"], 1)
             }
             if cross(0.55) { world.synth.play("honk") }
             if stageT > 0.8 {
@@ -808,10 +808,12 @@ extension Pet {
         case .boop:
             let shut = k > 0.3 && k < 0.95
             p.eyes = shut ? .closed : .happy
-            if species == .goose { p.headDX = 4; p.headDY = 9 }            // bends its long neck down to the other's nose
+            if species == .giraffe { p.stance = .stand; p.headDX = 8; p.headDY = 9; p.mouth = .closed }      // all the way down on its long neck
+            else if species == .goose { p.headDX = 4; p.headDY = 9 }            // bends its long neck down to the other's nose
             else if bird { p.headDX = 2; p.headDY = 2 } else { p.stance = .stand; p.headDX = 1; p.tailUp = true; if dog { p.mouth = .closed; p.tail = t * 12 } }
         case .sniff:
             p.stance = .stand; p.headDX = 1; p.headDY = 2; p.eyes = .half; p.mouth = .closed; p.tail = t * 5
+            if species == .giraffe { p.headDX = 8; p.headDY = 10 + Int(t / 0.3) % 2 }
         case .wag:
             p.stance = .stand; p.eyes = .happy; p.tailUp = true
             if dog { p.tail = t * 16; p.mouth = .tongue }
@@ -831,6 +833,9 @@ extension Pet {
             if dog { p.mouth = .tongue }
         case .pounce:
             p.stance = hopY > 0 ? .leap : .crouch; p.eyes = .wide; p.mouth = .open; p.earsFlat = family == .cat
+        case .swat where species == .giraffe:              // giraffes spar with their necks: a big gentle swing
+            let swing = sin((t + swatOffset) * 5)
+            p.stance = .stand; p.headDX = Int((5 + 4 * swing).rounded()); p.headDY = Int((3 + 2 * swing).rounded()); p.eyes = swing > 0.5 ? .closed : .happy
         case .swat where species == .sheep:                // sheep don't box: heads down, they butt
             let hit = Int((t + swatOffset) / 0.28) % 2 == 0
             p.stance = .stand; p.tilt = -0.25; p.planted = true; p.slide = hit ? 3 : -1; p.eyes = hit ? .closed : .open
@@ -844,6 +849,8 @@ extension Pet {
             if dog { p.mouth = .tongue }
         case .bow where family == .rodent:                 // a rat asks to play up on its hind legs, bright-eyed
             p.stance = .upright; p.eyes = .happy; p.tailUp = true; p.tail = t * 6
+        case .bow where species == .giraffe:               // legs apart, head right down, up again
+            p.stance = k < 0.7 ? .eat : .stand; p.eyes = .happy; p.mouth = .closed
         case .bow where dog && species != .sheep:          // a real play bow: chest right down, rump up, tail going
             p.stance = .stretch; p.tailUp = true; p.tail = t * (species == .fox ? 6 : 18); p.eyes = .happy; p.mouth = k < 0.35 ? .open : .tongue
         case .bow where species == .sheep:                 // lambs ask with a springy little bounce on the spot
