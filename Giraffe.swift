@@ -93,32 +93,33 @@ func drawGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     return Anchors(headX: hx + 14, headTop: hy + 4, headW: 8, eyes: [(hx + 15, hy + 5)], profile: true, neck: collar, hatDX: 1)
 }
 
-/// Nodding off: legs folded, its neck still up, one long curve from its back to its drooping head. (These two are drawn facing right.)
+/// Nodding off: legs folded, its neck still up, leaning forward out of its back as it nods off. (These two are drawn facing right.)
 private let giraffeDozing = [
-    ".......................M..M....",
-    ".......................YOOY....",
-    "......................OYYYYY...",
-    "....................SYOYYYYYY..",
-    "....................SSOYYYYYYY.",
-    "....................SOSYYKYYKYW",
-    "....................OOSPPYKKYWW",
-    "....................YYOSYPYYWW.",
-    "....................YYYOO......",
-    "...................YMYYY.......",
-    "...................YMYYM.......",
-    "...................YYYMM.......",
-    "..................YYYYYY.......",
-    "..................YMYYYY.......",
-    ".................YMMYMMYY......",
-    "...........YYYYYYYYYMMMYY......",
-    ".......YYYYYYYYYYYYYYMYYY......",
-    "......YYYYMMMYYYYYYYYYYY.......",
-    ".....YYYYYMMMYYYMMYYYYYY.......",
-    ".....YYYYYYMYYYYMMYYYYYY.......",
-    "....OYYMMYYYYYYYYYYYYYYY.......",
-    "MM.SOYOOOOOYYYYYYYYYYYOOO......",
-    "MMSS.OMYYYYOSSSSSSSSSOYYYYYM...",
-    "......MMSSSOSSSSSSSSSOSSSSMM...",
+    "..........................M.M....",
+    "..........................YOY....",
+    "..........................YSSY...",
+    ".........................YYYYYY..",
+    "........................YSYKYYKY.",
+    "........................OOYPKKYSW",
+    ".......................SYOSPPSSWW",
+    "......................MMYOSSS....",
+    ".....................MMYYO.......",
+    ".....................MYYY........",
+    "....................SYYY.........",
+    "...................SYYYM.........",
+    "..................SYYYYM.........",
+    ".................SYYYYYY.........",
+    "................SYYYYYYYY........",
+    "............YYYMMMMMYYYYY........",
+    ".........YYYYYYYYMMMYYYYY........",
+    "........YYYYYYYYYYMYYYYYY........",
+    ".......YYYYYYMMMYYYYYYMMY........",
+    "......YYYYYYYMMMYYYYYYMMY........",
+    "......YYYMMYYYYYYYYYYYYYY........",
+    ".....YYYMMMYYYYYYYYYYYYYY........",
+    "MM.SOYYOOOOOYYYYYYYYYYYOOO.......",
+    "MMSSOSOMYYYYOSSSSSSSSSOYYYYYM....",
+    ".....SOMMSSSOSSSSSSSSSOSSSSMM....",
 ]
 /// Fast asleep: curled up in a ball like a calf, its neck wrapped round and its chin on the ground by its hind legs.
 /// (Its body faces left here so its head faces right like every other pose; drawPet turns it back.)
@@ -145,18 +146,18 @@ private func drawSleepingGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Ancho
     if p.nightcap || ![.none, .bow, .flower].contains(p.outfit.hat) {
         for r in max(0, top - 1)...(top + 1) { for x in (w - 9)..<(w - 3) { art[r][x] = p.doze ? "." : "Y" } }
     }
-    let eye = (w - 6, top + 5)                                          // the back end of its shut eye
+    let eye = (w - 6, top + (p.doze ? 4 : 5))                                       // the back end of its shut eye
     if p.eyes != .closed {                                              // just waking up
         for (x, y) in [(0, 0), (3, 0), (1, 1), (2, 1)] { art[eye.1 + y][eye.0 + x] = "Y" }
         for y in -1...1 { for x in 1...2 { art[eye.1 + y][eye.0 + x] = "K" } }
     }
     // breathing: its back sinks a row and comes up again; dozing, its head nods a row lower as well
-    if p.bob > 0 { art.remove(at: p.doze ? 18 : 2) }
+    if p.bob > 0 { art.remove(at: p.doze ? 17 : 2) }
     if p.doze && p.headDY > 0 { art.remove(at: 10) }
     let x0 = cx - w / 2, y0 = c.h - 1 - art.count
     var map = giraffeMap; map["O"] = .outline
     c.sprite(x0, y0, art.map { String($0) }, map)
-    return Anchors(headX: x0 + w - 7, headTop: c.h - 1 - (p.doze ? art.count - 2 : 6), headW: 8, eyes: [(x0 + eye.0 + 1, y0 + eye.1)], profile: true, neck: (-9, -9), hatDX: 1)
+    return Anchors(headX: x0 + w - (p.doze ? 6 : 7), headTop: c.h - 1 - (p.doze ? art.count - 2 : 6), headW: 8, eyes: [(x0 + eye.0 + 1, y0 + eye.1)], profile: true, neck: (-9, -9), hatDX: 1)
 }
 
 /// The neck, straight or leaning: `x0` where the head is, `x1` where the body is, eased so both ends leave upright.
