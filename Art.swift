@@ -30,6 +30,7 @@ enum Col: UInt8, CaseIterable {
          bookCover, spin1, spin2, spin3,         // study mode: the book's cover; the thinking spinner (no outline)
          smear, smearFaint,                      // motion blur while spinning: the coat colour, see-through (no outline)
          blanket, blanketDark, blanketLight, hem, hemShade, mug, mugDark,      // movie nights in winter
+         plume, plumeShade, plumeStem, plumeLine, quill,   // ginger's feather, with a soft line of its own
          steam,                                  // off the cocoa: no outline
          snowCloth, snowClothDark, snowClothLight, pineCloth, pineClothDark, pineClothLight,       // the other blankets
          roseCloth, roseClothDark, roseClothLight, nightCloth, nightClothDark, nightClothLight, knitCloth, knitClothDark, knitClothLight,
@@ -74,6 +75,7 @@ private let baseHex: [Col: UInt32] = [
     .waterLight: 0x8fd0ff, .bamboo: 0x9cc95a, .bambooLight: 0xcde68f, .bambooDark: 0x6b9a3c,
     .blanket: 0xcf4048, .blanketDark: 0xa52d3a, .blanketLight: 0xe26a68, .hem: 0xfff4e4, .hemShade: 0xe3cdb8,
     .mug: 0x4f9a6e, .mugDark: 0x37744f, .steam: 0xffffff,
+    .plume: 0xffffff, .plumeShade: 0xd6e2f2, .plumeStem: 0x96aacd, .plumeLine: 0x58688e, .quill: 0x96704c,
     .snowCloth: 0x4a7cc0, .snowClothDark: 0x355f9c, .snowClothLight: 0x7aa6e0, .pineCloth: 0x3f8a5a, .pineClothDark: 0x2d6843, .pineClothLight: 0x68ad80,
     .roseCloth: 0xee86a8, .roseClothDark: 0xcf6489, .roseClothLight: 0xf8b3c9, .nightCloth: 0x353c72, .nightClothDark: 0x262b56, .nightClothLight: 0x5a639f,
     .knitCloth: 0xc99a6b, .knitClothDark: 0xa97a4e, .knitClothLight: 0xe0ba90,
@@ -306,7 +308,7 @@ struct Canvas {
     mutating func outline(_ c: Col = .outline) {
         var out = px
         let thin: Set<UInt8> = [Col.whisker.rawValue, Col.spin1.rawValue, Col.spin2.rawValue, Col.spin3.rawValue,
-                                Col.smear.rawValue, Col.smearFaint.rawValue, Col.heartSoft.rawValue, Col.steam.rawValue,
+                                Col.smear.rawValue, Col.smearFaint.rawValue, Col.heartSoft.rawValue, Col.steam.rawValue, Col.plume.rawValue, Col.plumeShade.rawValue, Col.plumeStem.rawValue, Col.plumeLine.rawValue, Col.quill.rawValue,
                                 Col.confGold.rawValue, Col.confPink.rawValue, Col.confBlue.rawValue, Col.confGreen.rawValue]
         func solid(_ x: Int, _ y: Int) -> Bool { let v = get(x, y); return v != 0 && !thin.contains(v) }
         let blur: Set<UInt8> = [Col.smear.rawValue, Col.smearFaint.rawValue]     // motion blur gives way to the outline

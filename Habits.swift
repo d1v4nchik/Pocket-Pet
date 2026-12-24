@@ -32,8 +32,9 @@ extension Pet {
         guard t > nextHabit, !inAir, hopY == 0, stillness < 2,
               family == .bat ? edge == 2 : edge == 0 && !wallMode && !ceilingMode,
               !world.pets.contains(where: { $0 !== self && $0.mode == .idle && $0.act == .habit }) else { return false }
-        // its habits take turns (the robin on top doesn't go with a hat on)
-        let others = outfit.hat != .none && species == .sheep ? [] : species.otherHabits
+        // its habits take turns (the robin on top doesn't go with a hat on, and the parrot's tipped heads are drawn bare)
+        let dressed = species == .sheep && outfit.hat != .none || species == .parrot && (outfit.hat != .none || outfit.neck != .none || outfit.glasses != .none)
+        let others = dressed ? [] : species.otherHabits
         let all = [species.habitLength] + others.map { Optional($0) }
         guard let next = (1...all.count).map({ (habitNo + $0) % all.count }).first(where: { all[$0] != nil }), let len = all[next] else { return false }
         habitNo = next
@@ -286,7 +287,7 @@ func drawHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, cx: In
 }
 
 /// Tips a head to one side, everything it wears along with it.
-private func tipHead(_ c: inout Canvas, _ a: Anchors, _ k: Double) {
+func tipHead(_ c: inout Canvas, _ a: Anchors, _ k: Double) {
     guard k != 0 else { return }
     let half = a.headW / 2 + 5, bottom = a.headTop + 8, mid = a.headTop + 5, was = c
     let xs = (a.headX - half)...(a.headX + half)
