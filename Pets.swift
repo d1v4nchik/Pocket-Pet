@@ -85,6 +85,7 @@ struct Pose {
     var doze = false         // the giraffe: only nodding off, its head still up
     var rise = 0             // the tortoise: up high on straight legs (rows)
     var chew: Int? = nil     // the sheep and the giraffe chewing the cud: the jaw goes round, left (-1), middle, right (1)
+    var habitNo = 0          // which of its habits (above 0: MoreHabits.swift)
     var habit = -1.0         // seconds into its own little habit (Habits.swift); -1: not now
     var stretch = 0          // the giraffe: how many rows longer its neck is than usual (squashed shorter below 0)
 
@@ -304,7 +305,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
             return [.body: 0xd68468, .bodyShade: 0xbf6e55, .bodyLight: 0xe29a80, .belly: 0xfaf6f0, .bellyShade: 0xe8ddd2,
                     .mark: 0x5c2f24, .markShade: 0x47231b, .mark2: 0xa8442e, .accent: 0x6e2418,
                     .eye: 0x1a1010, .eyeHi: 0xffffff, .nose: 0x1a1010, .inner: 0x852e1e, .mouth: 0x852e1e, .tongue: 0xe58a95,
-                    .blush: 0xf4a0a0, .outline: 0x1a1010]
+                    .blush: 0xf4a0a0, .outline: 0x1a1010, .whisker: 0x1a1010]
         case .turtle:       // the reference picture's colours: olive skin, brown shell, a blue nightcap with yellow dots
             return [.body: 0xa8a848, .bodyShade: 0x607818, .bodyLight: 0xb4b456, .mark: 0xa87830, .markShade: 0xa86030,
                     .mark2: 0xc0a860, .accent: 0x784800, .inner: 0xc07848, .belly: 0xc0a848, .bellyShade: 0xa89038,
@@ -325,7 +326,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
             return [.body: 0xfffbf2, .bodyShade: 0xf1e2c8, .bodyLight: 0xffffff, .belly: 0xfffbf2, .bellyShade: 0xe2c89e,
                     .mark2: 0x4a3c40, .markShade: 0x3a2f33, .eye: 0x17111a, .eyeHi: 0xffffff, .inner: 0xb8a8b0,
                     .blush: 0xec8ea6, .mouth: 0x8a3b52, .tongue: 0xff8fa6, .accent: 0xe8d2a8, .feet: 0xc4a274,
-                    .outline: 0x3a2e32]
+                    .outline: 0x3a2e32, .whisker: 0x3a2e32]
         case .giraffe:      // the reference picture's colours: pale yellow with an orange-cream shade, orange patches, a dark red line
             return [.body: 0xfef492, .bodyShade: 0xffc965, .mark: 0xef762d, .belly: 0xffffff, .blush: 0xfc8e73, .eye: 0x720b0e,
                     .outline: 0x720b0e, .whisker: 0x720b0e, .mouth: 0x9c3a4a, .tongue: 0x8a6aa8]

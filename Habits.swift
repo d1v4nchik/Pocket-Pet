@@ -29,9 +29,14 @@ extension Species {
 extension Pet {
     /// Starts its habit if it's time for one and there's nothing in the way.
     func startHabit() -> Bool {
-        guard let len = species.habitLength, t > nextHabit, !inAir, hopY == 0, stillness < 2,
+        guard t > nextHabit, !inAir, hopY == 0, stillness < 2,
               family == .bat ? edge == 2 : edge == 0 && !wallMode && !ceilingMode,
               !world.pets.contains(where: { $0 !== self && $0.mode == .idle && $0.act == .habit }) else { return false }
+        // its habits take turns (the robin on top doesn't go with a hat on)
+        let others = outfit.hat != .none && species == .sheep ? [] : species.otherHabits
+        let all = [species.habitLength] + others.map { Optional($0) }
+        guard let next = (1...all.count).map({ (habitNo + $0) % all.count }).first(where: { all[$0] != nil }), let len = all[next] else { return false }
+        habitNo = next
         act = .habit; actT = 0; actDur = len
         // about every two to five minutes, and far less often when nobody's been around to see it
         nextHabit = t + rnd(120, 300) * (t - world.lastPlay > 180 ? 3 : 1)
@@ -40,6 +45,7 @@ extension Pet {
 
     func habitThink(_ dt: Double) {
         func at(_ s: Double) -> Bool { actT >= s && actT - dt < s }
+        if habitNo > 0 { otherHabitThink(at: at); return }
         let f = Double(facing), hx = Double(head.x), hy = Double(head.y)
         func heart() { spawn(.softHeart, hx + f * 6, hy - 1, vx: f * 0.3, vy: -2.4, life: 1.8) }
         switch species {
@@ -54,6 +60,7 @@ extension Pet {
     }
 
     func habitPose(_ p: inout Pose, blink: Bool) {
+        if habitNo > 0 { otherHabitPose(&p, blink: blink); return }
         let k = actT
         p.habit = k; p.bob = 0; p.mouth = .closed
         switch species {
@@ -127,6 +134,7 @@ private let finchMap: [Character: Col] = ["Y": .popYellow, "S": .cookieDark, "E"
 func drawHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, cx: Int) {
     let k = p.habit, g = c.h - 2
     guard k >= 0 else { return }
+    if p.habitNo > 0 { drawOtherHabit(&c, sp, p, a, cx: cx); return }
     let hatted = p.outfit.hat != .none
     /// A sprite with its own line round it, for something in front of the pet.
     func front(_ x: Int, _ y: Int, _ rows: [String], _ map: [Character: Col]) {

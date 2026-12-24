@@ -172,6 +172,7 @@ final class Pet {
     // brain
     var mode: Mode = .glide, modeT = 0.0
     var act: IdleAct = .stand, actT = 0.0, actDur = 2.0
+    var habitNo = Int.random(in: 0...1)              // which of its habits it did last (or is doing)
     var nextHabit = rnd(8, 40)                       // when it may next do its own little habit (Habits.swift)
     var walkTarget: CGFloat = 0
     var flyGoal: FlyGoal = .land, afterLand: Mode?, flyTarget: CGPoint?, nextFlyPick = 0.0
@@ -371,7 +372,7 @@ final class Pet {
         case .listening where species != .bat && dancingShow(): return 14     // its own dance has jumps in it (about 7 s in every 40)
         case .idle where act == .shakeOff: return 20         // a second of quick shaking
         case .idle where act == .peek: return peekSliding ? 20 : 8
-        case .idle where act == .habit: return species == .siamese || species == .dalmatian || species == .bat ? 6 : species == .sheep ? 20 : 10
+        case .idle where act == .habit: return habitNo == 0 && (species == .siamese || species == .dalmatian || species == .bat) ? 6 : species == .sheep ? 20 : 10
         case .idle where act == .cud || act == .nod || act == .wing: return 6
         case .idle where idleWag > 0: return 16              // a wag needs the frames, or it only jitters
         case .idle, .listening, .watching, .agenda, .beg: return 8
@@ -3239,7 +3240,7 @@ final class Pet {
             }
             lastStance = pose.stance
         }
-        if t < transitionUntil && !isBird && family != .bat && family != .turtle && family != .rodent { pose.stance = .crouch }
+        if t < transitionUntil && pose.habit < 0 && !isBird && family != .bat && family != .turtle && family != .rodent { pose.stance = .crouch }
         if family == .turtle {
             // tucking into its shell (or coming out) takes about a second, never a sudden blink
             let tucked = [.squash, .crouch, .held, .umbrella].contains(pose.stance)
