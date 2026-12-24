@@ -12,6 +12,23 @@ enum Season: String, CaseIterable {
     /// Seasons with a menu look of their own. The others are only dates until theirs is drawn; add each one here then.
     static let menuLooks: Set<Season> = [.winter]
 
+    /// What it's called in Settings.
+    var title: String {
+        switch self {
+        case .newYear: return "New Year's"
+        case .lunarNewYear: return "Lunar New Year"
+        case .valentines: return "Valentine's Day"
+        case .stPatricks: return "St. Patrick's Day"
+        case .easter: return "Easter"
+        case .halloween: return "Halloween"
+        case .christmas: return "Christmas"
+        case .winter: return "Winter"
+        }
+    }
+
+    /// The ones switched off in Settings. Only these are saved, so a new one starts switched on.
+    static var off: Set<Season> = [] { didSet { goodUntil = .distantPast } }
+
     /// The first and last day, for the one that starts in `year`.
     func days(startingIn year: Int) -> (first: DateComponents, last: DateComponents) {
         func day(_ m: Int, _ d: Int, _ y: Int = 0) -> DateComponents { DateComponents(year: year + y, month: m, day: d) }
@@ -37,6 +54,16 @@ enum Season: String, CaseIterable {
         }
     }
 
+    /// The days it's on this time around, or the next time.
+    func dates(from now: Date) -> (first: Date, last: Date)? {
+        let c = Calendar(identifier: .gregorian), year = c.component(.year, from: now), today = c.startOfDay(for: now)
+        for y in year - 1...year + 1 {
+            let d = days(startingIn: y)
+            if let first = c.date(from: d.first), let last = c.date(from: d.last), last >= today { return (first, last) }
+        }
+        return nil
+    }
+
     // MARK: Today
 
     /// Cheap enough to ask on every frame.
@@ -60,7 +87,7 @@ enum Season: String, CaseIterable {
         if let forced { return forced }
         let now = Date()
         if now >= goodUntil || goodUntil.timeIntervalSince(now) > 3600 {        // (the second: the clock was set back)
-            known = Set(allCases.filter { $0.isOn(now) })
+            known = Set(allCases.filter { !off.contains($0) && $0.isOn(now) })
             let midnight = Calendar.current.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime)
             goodUntil = min(midnight ?? now.addingTimeInterval(3600), now.addingTimeInterval(3600))
         }

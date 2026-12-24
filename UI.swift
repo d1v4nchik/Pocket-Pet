@@ -201,7 +201,7 @@ struct AdvancedSettingsView: View {
     @State private var pane: String?
     init(m: UIModel, start: String = "General") { self.m = m; _pane = State(initialValue: start) }
     static let panes = [("General", "gearshape"), ("Behaviour", "pawprint"), ("Water", "drop"), ("Reminders", "checklist"),
-                        ("Sounds", "speaker.wave.2"), ("Connections", "link")]
+                        ("Sounds", "speaker.wave.2"), ("Holidays", "gift"), ("Connections", "link")]
 
     var body: some View {
         if let world = m.world {
@@ -792,7 +792,7 @@ struct RootView: View {
                 row("Gravity") { toggle(Binding(get: { world.gravity }, set: { world.setGravity($0); m.refresh() })) }
                     .help("Off: your pet walks on every edge of the screen, and birds fly about")
                 row("Seasonal looks") { toggle(Binding(get: { world.seasonalLooks }, set: { world.seasonalLooks = $0; world.save(); m.refresh() })) }
-                    .help("The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year")
+                    .help("The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year. Pick which ones in Advanced Settings > Holidays")
             }
             section("Several pets", note: world.multiPets ? "On" : "Off")
             if m.open.contains("Several pets") {
@@ -825,6 +825,7 @@ struct RootView: View {
         case "Water": waterPane(world)
         case "Reminders": remindersPane(world)
         case "Sounds": soundsPane(world)
+        case "Holidays": holidaysPane(world)
         case "Connections": connectionsPane(world)
         case "Behaviour": behaviourPane(world)
         default: generalPane(world)
@@ -1210,6 +1211,28 @@ struct RootView: View {
         } footer: {
             caption("⌃⌥P brings your pet back, or opens its menu.")
         }
+    }
+
+    /// Which seasons and holidays dress up the menu: every one that has a look, the next one first.
+    @ViewBuilder
+    func holidaysPane(_ world: World) -> some View {
+        let now = Date()
+        let looks = Season.allCases.filter { Season.menuLooks.contains($0) }.compactMap { s in s.dates(from: now).map { (season: s, days: $0) } }
+            .sorted { $0.days.first < $1.days.first }
+        Section {
+            Toggle("Seasonal looks", isOn: Binding(get: { world.seasonalLooks }, set: { world.seasonalLooks = $0; save(world) }))
+            caption("The menus and cards dress up by themselves on the right days, then go back to normal.")
+        }
+        Section("Which ones") {
+            ForEach(looks, id: \.season) { l in
+                Toggle(isOn: Binding(get: { !Season.off.contains(l.season) }, set: { world.setSeason(l.season, $0); m.refresh() })) {
+                    Text(l.season.title)
+                    Text("\(l.days.first.formatted(.dateTime.month().day())) to \(l.days.last.formatted(.dateTime.month().day()))")
+                }
+            }
+            caption("With a holiday switched off, you get the look of the season around it, or the normal one.")
+        }
+        .disabled(!world.seasonalLooks)
     }
 
     @ViewBuilder

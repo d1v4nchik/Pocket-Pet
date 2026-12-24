@@ -397,6 +397,11 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var showName = false
     /// The menu and the cards dress up by themselves for the seasons (see Seasons.swift); off keeps the normal menu all year.
     var seasonalLooks = true { didSet { Look.wanted = seasonalLooks } }
+    /// One season or holiday on or off; with a holiday off, the look of the season around it shows instead.
+    func setSeason(_ s: Season, _ on: Bool) {
+        if on { Season.off.remove(s) } else { Season.off.insert(s) }
+        save()
+    }
     /// Study mode: every pet sits and reads until you switch it off.
     var studying = UserDefaults.standard.bool(forKey: "studying") { didSet { UserDefaults.standard.set(studying, forKey: "studying") } }
 
@@ -2056,6 +2061,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         followSpeed = d.object(forKey: "followSpeed") as? Int ?? 1
         showName = d.bool(forKey: "showName")
         seasonalLooks = d.object(forKey: "seasonalLooks") as? Bool ?? true
+        Season.off = Set((d.stringArray(forKey: "seasonsOff") ?? []).compactMap(Season.init(rawValue:)))
         Item.doubleClickRemoves = d.object(forKey: "doubleClickRemoves") as? Bool ?? true
         volumes = d.dictionary(forKey: "volumes") as? [String: Double] ?? [:]
         fixedGoalML = d.object(forKey: "waterGoalML") as? Int ?? (d.object(forKey: "waterGoal") as? Int ?? 8) * 250
@@ -2120,6 +2126,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         d.set(followFor, forKey: "followFor"); d.set(followSpeed, forKey: "followSpeed")
         d.set(showName, forKey: "showName")
         d.set(seasonalLooks, forKey: "seasonalLooks")
+        d.set(Season.off.map(\.rawValue).sorted(), forKey: "seasonsOff")
         d.set(Item.doubleClickRemoves, forKey: "doubleClickRemoves")
         d.set(volumes, forKey: "volumes")
         d.set(fixedGoalML, forKey: "waterGoalML")
