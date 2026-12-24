@@ -86,64 +86,14 @@ private let puffHats: [Hat: ([String], [Character: Col], Int)] = [
     ], m(["P": .bowPink, "Y": .popYellow]), 3),
 ]
 
-/// Its Santa hat with Pip up on its head: slipped off the back, the cuff caught on the wool, the cone and its pom
-/// hanging down behind its ear.
-private let puffSantaTipped = [
-    "......hRRRWW.",
-    "....hRRRRWWWW",
-    "...hRRRRWWWWg",
-    "..hRRRRRWWWg.",
-    "..RRRRRWWWg..",
-    ".RRRRr.WWg...",
-    ".RRRr........",
-    ".RRr.........",
-    ".WWW.........",
-    "WWWWW........",
-    "WWWWg........",
-    ".WWg.........",
-]
-
-/// The same for the hats with a brim: tipped off sideways, the brim against its wool.
-private let puffTipped: [Hat: [String]] = [
-    .santa: puffSantaTipped,
-    .witch: [
-        "......KKPPKK",
-        ".....KKPPKK.",
-        "....KKPPKK..",
-        "...KKKPKK...",
-        "..KKKK.KK...",
-        "..KKK...K...",
-        ".KKK........",
-        ".KK.........",
-        "KK..........",
-        "K...........",
-    ],
-    .topHat: [
-        ".....KKRR.KK",
-        "...KKKKRRKK.",
-        ".KKKKKRRKK..",
-        "KKKKKRRKK...",
-        "HKKKRRKK....",
-        ".HKKRKK.....",
-        "..HKKK......",
-        "...KK.......",
-    ],
-    .cowboy: [
-        ".....CCDDCCC",
-        "...CCCDDCCC.",
-        "..CCCDDCCC..",
-        ".CCCDDCCC...",
-        ".CCDDCCC....",
-        "..CDCCC.....",
-        "..CCCC......",
-        ".CCC........",
-    ],
-]
-
-/// A picture turned a quarter turn to the left, its bottom row ending up on the right.
-private func quarterTurn(_ rows: [String]) -> [String] {
-    let g = rows.map(Array.init), w = g.map(\.count).max() ?? 0
-    return (0..<w).reversed().map { x in String(g.map { x < $0.count ? $0[x] : "." }) }
+/// Slants a picture over: each row `k` cells further right per row up from the bottom (negative: to the left).
+private func shear(_ rows: [String], _ k: Double) -> [String] {
+    let n = rows.count, w = rows.map(\.count).max() ?? 0
+    let shifts = (0..<n).map { Int((Double(n - 1 - $0) * k).rounded()) }
+    let lo = min(0, shifts.min() ?? 0), hi = max(0, shifts.max() ?? 0)
+    return rows.enumerated().map { i, r in
+        String(repeating: ".", count: shifts[i] - lo) + r.padding(toLength: w, withPad: ".", startingAt: 0) + String(repeating: ".", count: hi - shifts[i])
+    }
 }
 
 /// Its hat, sat down in the wool. `tip`: Pip has climbed up and knocked it askew, so it hangs tipped by the side of its head.
@@ -159,13 +109,8 @@ func drawPuffHat(_ c: inout Canvas, _ h: Hat, _ a: Anchors, tip: Bool) {
     default: break
     }
     if tip {
-        switch h {
-        case .santa, .witch, .topHat, .cowboy: rows = puffTipped[h] ?? rows; x0 = hx - 15; y0 = top + 2
-        case .bow, .flower: x0 = hx - 11; y0 = top + 3                                    // slid down the side, clear of Pip
-        default:                                                                          // on its side, hung off the back
-            rows = quarterTurn(rows); w = rows.map(\.count).max() ?? 0
-            x0 = hx - 7 - w; y0 = top + 3
-        }
+        rows = shear(rows, -0.8); w = rows.map(\.count).max() ?? 0
+        x0 = hx - 9 - w / 2; y0 = top + 8 - rows.count
     }
     c.sprite(x0, y0, rows, map)
 }
