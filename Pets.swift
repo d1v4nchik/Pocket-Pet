@@ -3687,6 +3687,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         case .crouch: low = 2
         case .squash: low = 2; squash = 1
         case .eat: low = 1
+        case .stretch: low = p.low
         default: break
         }
         let ox = cx - 14 + (st == .crouch ? p.wiggle : 0)
@@ -4083,14 +4084,19 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         if p.stance == .fly || p.stance == .leap { p.outfit = Outfit(); p.nightcap = false }   // drawn from above already
     case .bat: a = drawBat(&c, p, cx: cx)
     case .rat:
-        a = drawRat(&c, p, cx: cx); if a.profile { p.phones = false }       // side on, it wears its own over its ear
+        var r = drawRat(&c, p, cx: cx)
+        if p.stance == .stretch && p.bow > 0 { r = bowDown(&c, r, from: cx - 8, to: cx + 3, rows: 3 * p.bow) }
+        a = r
+        if a.profile { p.phones = false }       // side on, it wears its own over its ear
         if p.stance == .curl {
             // curled up asleep, it wears its own nightcap or Santa hat: no second hat on top of it
             if p.nightcap || p.outfit.hat == .santa { p.outfit.hat = .none }
             p.nightcap = false
         }
     case .sheep:
-        a = drawSheep(&c, p, cx: cx); p.phones = false          // it wears its own, on its ears
+        var s = drawSheep(&c, p, cx: cx)
+        if p.stance == .stretch && p.bow > 0 { s = bowDown(&c, s, from: cx - 9, to: cx + 1, rows: 3 * p.bow) }
+        a = s; p.phones = false          // it wears its own, on its ears
         if puffNeckDrawn { p.outfit.neck = .none }               // drawn already, behind what it's holding
         if p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // asleep: round ones come off, shades stay on
     case .turtle: a = drawTurtle(&c, p, cx: cx)
@@ -4140,6 +4146,24 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     drawExtras(&c, p, a)
     if p.peek != nil { finishPeekingFox(&c, cx: cx) }
     return a
+}
+
+/// Puff and Pip stretching: the front of them goes down to the floor, their rump stays up. Everything already drawn is
+/// lowered a little more the nearer it is to their head, the feet stay on the ground.
+private func bowDown(_ c: inout Canvas, _ a: Anchors, from x0: Int, to x1: Int, rows: Double) -> Anchors {
+    let g = c.h - 2, was = c.px
+    func down(_ x: Int) -> Int { let k = min(1, max(0, Double(x - x0) / Double(x1 - x0))); return Int((rows * k * k * (3 - 2 * k)).rounded()) }
+    for x in max(0, x0)..<c.w {
+        let d = down(x)
+        guard d > 0 else { continue }
+        for y in 0..<g { c.px[y * c.w + x] = y >= d ? was[(y - d) * c.w + x] : 0 }
+    }
+    func top(_ x: Int) -> Int { (0..<g).first { c.px[$0 * c.w + x] != 0 } ?? g }
+    for x in max(1, x0)...x1 where top(x) < min(top(x - 1), top(x + 1)) { c.px[top(x) * c.w + x] = 0 }       // no lone cell sticking up from its back
+    var b = a
+    b.headTop += down(a.headX); b.eyes = a.eyes.map { ($0.0, $0.1 + down(a.headX)) }
+    if a.neck.0 >= 0 { b.neck.1 += down(a.neck.0) }
+    return b
 }
 
 /// Cats', dogs' and the fox's glasses on their face-on head (`quadHead`): each lens mirrors the other round the middle of the face and

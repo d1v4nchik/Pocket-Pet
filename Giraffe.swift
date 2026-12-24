@@ -53,7 +53,7 @@ func drawGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     case .lie: drop = 3; dy += 1
     case .crouch: drop = 1; dy += 2
     case .squash: drop = 2; dy += 1
-    case .stretch: dy -= 9                             // a good stretch goes all the way up its neck
+    case .stretch: dy -= Int((9 * max(0, p.bow)).rounded()); drop = p.low                             // a good stretch goes all the way up its neck
     case .upright: dy -= 4
     case .leap, .fly: up = 3
     case .walk:

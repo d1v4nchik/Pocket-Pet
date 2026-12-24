@@ -2623,15 +2623,45 @@ final class Pet {
             p.nightcap = mode == .sleeping && world.isNight
             p.blush = t < blushUntil
         case .waking:
-            if isBird {
-                if modeT < 0.35 { p.stance = .sit; birdSleepHead(&p, k: 1); p.bob = -1; p.eyes = modeT > 0.15 ? .wide : .closed; p.nightcap = world.isNight }
-                else if modeT < 1.0 { p.stance = .sit; p.eyes = .wide; p.bob = 0; p.arm = flapFast ? .raised : .rest }
-                else if modeT < 2.6 { p.headDY = -3; p.mouth = .open; p.eyes = .closed; p.arm = .raised; p.bob = 0 }
-                else { p.eyes = (modeT > 2.8 && modeT < 2.95) || (modeT > 3.2 && modeT < 3.35) ? .closed : .open }
-            } else if family == .cat || species == .dalmatian || species == .fox {
-                // one flowing move: eyes open, head up, onto its feet, down into a long stretch with a yawn, up again
+            // every wake-up is one flowing move, with nothing jumping from one pose to the next
+            func ease(_ a: Double, _ b: Double) -> Double { let k = clamp((modeT - a) / (b - a), 0, 1); return k * k * (3 - 2 * k) }
+            if isBird || family == .bat {
+                // its head comes up, then it stands up, reaches up tall with its wings out and a yawn, and settles again
+                p.eyes = modeT < 0.15 ? .closed : modeT < 0.5 ? .half : .open
+                if modeT < 1 && family != .bat {
+                    p.stance = .sit; p.bob = 0; birdSleepHead(&p, k: 1 - ease(0.3, 0.95)); p.nightcap = world.isNight && modeT < 0.4
+                    if species == .goose && modeT > 0.3 { p.headDY = Int((12 * (1 - ease(0.3, 0.95))).rounded()) }
+                } else {
+                    let up = ease(1.2, 1.7) - ease(2.6, 3.1)
+                    p.bob = family == .bat ? 0 : Int((2 * (1 - ease(1, 1.25))).rounded())
+                    if family == .bat { p.headDY = Int(up.rounded()); p.fan = min(1, up); p.wings = up > 0.15 ? 3 : 0 }      // hanging: both wings unwrapped
+                    else { p.headDY = -Int((3 * up).rounded()); p.arm = modeT > 1.45 && modeT < 2.75 ? .raised : .rest }
+                    p.mouth = modeT > 1.7 && modeT < 2.5 ? .open : .closed
+                    if species == .shark { p.mouth = .open }                          // it grins all the way through
+                    if up > 0.6 { p.eyes = .closed } else if species != .shark && modeT > 3.3 && modeT < 3.45 { p.eyes = .closed }
+                }
+            } else if family == .turtle {
+                // slowly: its head comes up off the ground, then up on straight legs with its neck out, and down again
+                let up = ease(1.1, 1.8) - ease(2.6, 3.3)
+                p.bob = 0; p.stance = modeT < 0.4 ? .curl : .stand; p.nightcap = world.isNight && modeT < 0.4
+                p.eyes = modeT < 0.2 ? .closed : modeT < 0.5 ? .half : up > 0.6 ? .closed : .open
+                p.headDY = Int((2 * (1 - ease(0.4, 1)) - 2 * up).rounded()); p.headDX = Int(up.rounded()); p.rise = Int((2 * up).rounded())
+                p.mouth = modeT > 1.7 && modeT < 2.5 ? .open : .closed
+            } else if family == .rodent || species.hoofed {
+                // the same for the short-legged and the hoofed ones: up off the floor, a stretch, and down into a sit
+                p.bob = 0; p.mouth = .closed
+                if modeT < 0.45 { p.stance = .curl; p.eyes = modeT > 0.2 ? .half : .closed; p.nightcap = world.isNight }
+                else if modeT < 0.95 { p.stance = .lie; p.eyes = .open }
+                else {
+                    p.stance = .stretch; p.low = Int((3 * (1 - ease(0.95, 1.25) + ease(3.45, 3.8))).rounded())
+                    p.bow = ease(1.25, 1.8) - ease(2.6, 3.1)
+                    if family == .rodent { p.bob = min(2, p.low) }
+                    p.eyes = p.bow > 0.4 ? .closed : modeT > 3.2 && modeT < 3.35 ? .closed : .open
+                    p.mouth = modeT > 1.8 && modeT < 2.5 ? .open : .closed
+                }
+            } else {
+                // eyes open, head up, onto its feet, down into a long stretch with a yawn, up again
                 // and its rump sinks into a sit
-                func ease(_ a: Double, _ b: Double) -> Double { let k = clamp((modeT - a) / (b - a), 0, 1); return k * k * (3 - 2 * k) }
                 p.bob = 0; p.mouth = .closed; p.tailUp = modeT > 1.1 && modeT < 3.4
                 if modeT < 0.4 { p.stance = .curl; p.eyes = modeT > 0.15 ? .half : .closed; p.nightcap = world.isNight }
                 else if modeT < 0.95 { p.stance = .lie; p.eyes = .wide }
@@ -2641,11 +2671,6 @@ final class Pet {
                     p.eyes = p.bow > 0.4 ? .closed : modeT > 3.2 && modeT < 3.35 ? .closed : .open
                     p.mouth = modeT > 1.8 && modeT < 2.5 ? .open : .closed
                 }
-            } else {
-                if modeT < 0.35 { p.stance = .curl; p.bob = -1; p.eyes = modeT > 0.15 ? .wide : .closed; p.nightcap = world.isNight }
-                else if modeT < 1.0 { p.stance = .sit; p.eyes = .wide; p.tailUp = true }
-                else if modeT < 2.6 { p.stance = .stretch; p.eyes = .closed; p.mouth = .open }
-                else { p.eyes = (modeT > 2.8 && modeT < 2.95) || (modeT > 3.2 && modeT < 3.35) ? .closed : .open }
             }
         case .eating:
             if moving { p.eyes = .wide; break }
@@ -3311,6 +3336,7 @@ final class Pet {
         if species == .giraffe {
             // it nods off with its head up, then curls up in a ball once it's fast asleep
             if mode == .yawning { dozing = true } else if mode == .sleeping || mode == .catnap { dozing = modeT < 15 }
+            else if mode == .waking { dozing = modeT > 0.2 }
             pose.doze = dozing
             if dozing && pose.stance == .curl && modeT.truncatingRemainder(dividingBy: 5) > 3 { pose.headDY = 1 }        // its head sinks, then comes up again
             pose.stretch += Int((neck + aloft).rounded()) - Int(aloft.rounded());      // (its head holds still while its body goes down)
