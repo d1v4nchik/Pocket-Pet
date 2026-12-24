@@ -63,6 +63,12 @@ func renderSheet(_ path: String, only: String? = nil) {
             add(sanitize(sp.title), sp) { $0.stance = .sit; $0.prop = .cocoa; $0.eyes = .up }
             add("SIP", sp) { $0.stance = .sit; $0.prop = .cocoa; $0.sip = 4; $0.eyes = .happy; $0.outfit.hat = .santa }
         }
+        for b in Blanket.allCases {            // every blanket, on one facing you and one side on, with the cups and toppings in turn
+            for (i, sp) in [Species.ginger, .parrot].enumerated() {
+                let n = Blanket.allCases.firstIndex(of: b)! + i
+                add(b.rawValue.uppercased(), sp) { $0.stance = .sit; $0.prop = .cocoa; $0.outfit.cozy = Cozy(blanket: b, cup: Cup.allCases[n % 4], topping: Topping.allCases[n % 2]) }
+            }
+        }
     }
     if only == "newyear" {             // New Year's: every pet blowing its party blower, rolled up and out
         for sp in Species.allCases {
@@ -306,6 +312,7 @@ func renderSheet(_ path: String, only: String? = nil) {
     w.ui.world = w
     w.ui.tab = tab >= 10 ? 3 : tab          // 11-13: Settings with a calendar way open
     if tab >= 10 && tab < 20 { w.ui.calWay = tab - 10 }
+    if tab == 30 { w.ui.tab = 1; w.ui.closetPart = 3 }                                     // 30: the closet's movie night
     if tab == 2 || tab == 20 { w.ui.tab = 2; w.player.preview(connected: tab == 20) }
     let savedOpen = UserDefaults.standard.object(forKey: "openGroups")
     defer { UserDefaults.standard.set(savedOpen, forKey: "openGroups") }      // your real menu keeps its sections

@@ -46,26 +46,94 @@ private extension Canvas {
     }
 }
 
+// MARK: - Its own blanket and cup
+
+/// What a pet picked for its movie nights, in the closet.
+struct Cozy: Codable, Equatable {
+    var blanket = Blanket.plaid
+    var cup = Cup.green
+    var topping = Topping.cream
+    static func any() -> Cozy { Cozy(blanket: Blanket.allCases.randomElement()!, cup: Cup.allCases.randomElement()!, topping: Topping.allCases.randomElement()!) }
+}
+
+enum Blanket: String, Codable, CaseIterable {
+    case plaid, snow, stripes, hearts, night, knit
+    var cloth: (main: Col, dark: Col, light: Col) {
+        switch self {
+        case .plaid: return (.blanket, .blanketDark, .blanketLight)
+        case .snow: return (.snowCloth, .snowClothDark, .snowClothLight)
+        case .stripes: return (.pineCloth, .pineClothDark, .pineClothLight)
+        case .hearts: return (.roseCloth, .roseClothDark, .roseClothLight)
+        case .night: return (.nightCloth, .nightClothDark, .nightClothLight)
+        case .knit: return (.knitCloth, .knitClothDark, .knitClothLight)
+        }
+    }
+    /// Its pattern, cell by cell.
+    func weave(_ x: Int, _ y: Int) -> Col {
+        let (main, dark, _) = cloth
+        switch self {
+        case .plaid:
+            let u = x % 6 == 0, v = y % 5 == 0
+            return u && v ? .hem : u || v ? dark : main
+        case .snow: return y % 3 == 1 && (x + (y / 3 % 2) * 2) % 4 == 1 ? .hem : main
+        case .stripes: return y % 5 == 0 ? .hem : y % 5 == 1 ? dark : main
+        case .hearts:
+            let u = (x + (y / 4 % 2) * 2) % 5, v = y % 4
+            return v == 1 && (u == 1 || u == 3) || v == 2 && u == 2 ? .hem : main
+        case .night: return y % 3 == 1 && (x + (y / 3 % 3) * 2) % 6 == 1 ? .gold : main
+        case .knit: return (x + min(y % 4, 4 - y % 4)) % 4 == 0 ? dark : main
+        }
+    }
+}
+
+enum Cup: String, Codable, CaseIterable {
+    case green, cream, pink, blue
+    /// Its sides, their shadow, and the rim and heart.
+    var cols: (Col, Col, Col) {
+        switch self {
+        case .green: return (.mug, .mugDark, .hem)
+        case .cream: return (.hem, .hemShade, .mugHeart)
+        case .pink: return (.mugPink, .mugPinkDark, .hem)
+        case .blue: return (.mugBlue, .mugBlueDark, .hem)
+        }
+    }
+}
+
+enum Topping: String, Codable, CaseIterable { case cream, marshmallows }
+
+/// A square of the cloth, for the closet.
+func clothSwatch(_ b: Blanket) -> Canvas {
+    var c = Canvas(9, 9)
+    for y in 0..<9 { for x in 0..<9 where !([0, 8].contains(x) && [0, 8].contains(y)) { c.set(x, y, b.weave(x + (b == .plaid ? 2 : 0), y + (b == .plaid ? 1 : 0))) } }
+    return c
+}
+
+/// The cup by itself, for the closet; `top`: only what's on it.
+func cupPicture(_ own: Cozy, top: Bool = false) -> Canvas {
+    var c = Canvas(20, 16)
+    drawMug(&c, 4, 5, own, handle: true)
+    return top ? c.cropped(2, 1, 13, 6) : c.trimmed(0)
+}
+
 // MARK: - Blanket
 
 /// Facing you: over both shoulders and open down the front, from `open`'s first row.
-private func shawl(_ c: inout Canvas, left: Hem, right: Hem, open: (Hem, Hem)) {
+private func shawl(_ c: inout Canvas, _ cloth: Blanket, left: Hem, right: Hem, open: (Hem, Hem)) {
     var b = Canvas(c.w, c.h)
     let top = left.keys[0].y
-    func cloth(_ x: Int, _ y: Int) -> Bool {
+    func covered(_ x: Int, _ y: Int) -> Bool {
         guard let l = left.at(y), let r = right.at(y), x >= l, x <= r else { return false }
         if let a = open.0.at(y), let z = open.1.at(y), x >= a, x <= z { return false }
         return true
     }
     for y in top...50 {
         guard let l = left.at(y), let r = right.at(y) else { continue }
-        for x in l...r where cloth(x, y) {
-            let u = x % 6, v = y % 5
-            var col: Col = u == 0 && v == 0 ? .hem : u == 0 || v == 0 ? .blanketDark : .blanket       // red plaid
-            if y < 44 && !cloth(x, y - 1) { col = .blanketLight }
+        for x in l...r where covered(x, y) {
+            var col = cloth.weave(x, y)
+            if y < 44 && !covered(x, y - 1) { col = cloth.cloth.light }
             if y >= 41 && y <= 48 {                                                                   // a fold down each side
                 let k = (y - 41) * 2 / 7
-                if let a = left.at(46), let z = right.at(46), x == a + 4 - k || x == z - 4 + k { col = .blanketDark }
+                if let a = left.at(46), let z = right.at(46), x == a + 4 - k || x == z - 4 + k { col = cloth.cloth.dark }
             }
             if y == 49 { col = .hem } else if y == 50 { col = x % 2 == 0 ? .hemShade : .hem }          // the fringe
             if let a = open.0.at(y), let z = open.1.at(y), x == a - 1 || x == z + 1 { col = .hem }
@@ -76,16 +144,16 @@ private func shawl(_ c: inout Canvas, left: Hem, right: Hem, open: (Hem, Hem)) {
 }
 
 /// Side on: from the back of its neck down its spine to the floor, the front edge turned back in cream. `threads`: how
-/// many stripes fan out down it.
-private func drape(_ c: inout Canvas, back: Hem, front: Hem, threads: Int) {
+/// many of the plaid's stripes fan out down it.
+private func drape(_ c: inout Canvas, _ cloth: Blanket, back: Hem, front: Hem, threads: Int) {
     var b = Canvas(c.w, c.h)
     for y in back.keys[0].y...50 {
         guard let l = back.at(y), let r = front.at(y), l <= r else { continue }
         let stripes = (1..<threads).map { l + Int((Double((r - l) * $0) / Double(threads)).rounded()) }
         for x in l...r {
             let u = r - l > 5 && stripes.contains(x), v = (y + Int((Double(r - x) * 0.22).rounded())) % 5 == 0
-            var col: Col = u && v ? .hem : u || v ? .blanketDark : .blanket
-            if let a = back.at(y - 1), let z = front.at(y - 1), x >= a, x <= z {} else { col = .blanketLight }
+            var col = cloth == .plaid ? (u && v ? .hem : u || v ? .blanketDark : .blanket) : cloth.weave(x, y)
+            if let a = back.at(y - 1), let z = front.at(y - 1), x >= a, x <= z {} else { col = cloth.cloth.light }
             if y == 49 { col = .hem } else if y == 50 { col = x % 2 == 0 ? .hemShade : .hem }
             if x == r && y < 50 { col = .hem }
             b.set(x, y, col)
@@ -96,18 +164,18 @@ private func drape(_ c: inout Canvas, back: Hem, front: Hem, threads: Int) {
 
 // MARK: - Cocoa
 
-private let mugMap: [Character: Col] = ["o": .white, "s": .hemShade, "c": .choc, "g": .mug, "d": .mugDark, "h": .hem]
-
-/// A mug with a heart on it and whipped cream on top, dusted with cocoa. `small`: Pip's. `handle`: only on the floor; in
-/// its lap both paws are round it.
-private func drawMug(_ c: inout Canvas, _ x: Int, _ y: Int, small: Bool = false, handle: Bool = false) {
+/// A mug with a heart on it, whipped cream or marshmallows on top. `small`: Pip's. `handle`: only on the floor; in its lap
+/// both paws are round it.
+private func drawMug(_ c: inout Canvas, _ x: Int, _ y: Int, _ own: Cozy, small: Bool = false, handle: Bool = false) {
+    let (side, shadow, heart) = own.cup.cols, cream = own.topping == .cream
+    let map: [Character: Col] = ["o": .white, "s": .hemShade, "c": .choc, "g": side, "d": shadow, "h": heart]
     var m = Canvas(c.w, c.h)
     if small {
-        m.sprite(x - 1, y - 1, [".oooo.", "hhhhhh", "gggggd", "ghghgd", "ghhhgd", "gghggd", ".dddd."], mugMap)
+        m.sprite(x - 1, y - 1, [cream ? ".oooo." : "cooscc", "hhhhhh", "gggggd", "ghghgd", "ghhhgd", "gghggd", ".dddd."], map)
     } else {
-        m.sprite(x - 1, y - 3, ["....oo...", "..osooo..", ".oooocoo.",
-                                "hhhhhhhhh", "ggggggddd", "ggghghgdd", "gghhhhhdd", "ggghhhgdd", "gggghggdd", ".ddddddd."], mugMap)
-        if handle { m.sprite(x + 8, y + 2, ["gg.", "..d", "..d", "gg."], mugMap) }
+        m.sprite(x - 1, y - 3, cream ? ["....oo...", "..osooo..", ".oooocoo."] : [".........", "..oo.....", ".cooscoo."], map)
+        m.sprite(x - 1, y, ["hhhhhhhhh", "ggggggddd", "ggghghgdd", "gghhhhhdd", "ggghhhgdd", "gggghggdd", ".ddddddd."], map)
+        if handle { m.sprite(x + 8, y + 2, ["gg.", "..d", "..d", "gg."], map) }
     }
     c.layer(m)
 }
@@ -153,7 +221,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
     var q = p
     q.prop = .none; q.arm = .rest; q.stance = .sit; q.outfit.neck = .none; q.headDX = 0; q.headDY = 0; q.bob = 0   // its neck is under the blanket
     q.tailUp = false; q.mouth = .closed; q.tuck = 0; q.stretch = 0
-    let up = p.sip
+    let up = p.sip, own = p.outfit.cozy ?? Cozy()
     var steamy: (x: Int, y: Int)? = nil          // a mug on the floor: its steam shows (in a lap it'd be lost against the chest)
 
     /// The pet as it's drawn everywhere else, line and all.
@@ -169,7 +237,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         // facing you, on its long neck; the tips of its wings hold the mug
         c.layer(piece(c, .body, (31...38).map { ($0, 30, 34) } + (39...50).map { ($0, 27, 37) }))
         for x in [28, 29, 30, 34, 35, 36] { c.set(x, 50, .feet) }
-        shawl(&c, left: Hem((37, 28), (39, 26), (43, 23), (47, 21), (50, 19)), right: Hem((37, 36), (39, 38), (43, 41), (47, 43), (50, 45)),
+        shawl(&c, own.blanket, left: Hem((37, 28), (39, 26), (43, 23), (47, 21), (50, 19)), right: Hem((37, 36), (39, 38), (43, 41), (47, 43), (50, 45)),
               open: (Hem((39, 31), (43, 29), (50, 27)), Hem((39, 33), (43, 35), (50, 37))))
         let dip = min(3, up)                                                  // it bows its long neck to the mug
         var h = Canvas(64, 52)
@@ -181,7 +249,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         a = Anchors(headX: 32, headTop: 23 + dip, headW: 9, eyes: [(29, 26 + dip), (34, 26 + dip)], profile: false, neck: (32, 35))
         c.layer(h)
         drawExtras(&c, q, a)
-        drawMug(&c, 29, 43 - max(0, up - 2))
+        drawMug(&c, 29, 43 - max(0, up - 2), own)
         for (x, tip) in [(24, 28), (37, 36)] {
             var w = piece(c, .wing, [(45, x, x + 3), (46, x, x + 3), (47, x + (tip == 28 ? 1 : 0), x + (tip == 28 ? 3 : 2))])
             w.set(tip == 28 ? x : x + 3, 46, .wingDark)
@@ -195,10 +263,10 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         q.stance = .upright; q.prop = .laptop; q.headDY = 99
         let (t, ta) = pet(q)
         a = ta; c = t
-        shawl(&c, left: Hem((38, 25), (40, 23), (43, 21), (47, 20), (50, 18)), right: Hem((38, 39), (40, 41), (43, 43), (47, 44), (50, 46)),
+        shawl(&c, own.blanket, left: Hem((38, 25), (40, 23), (43, 21), (47, 20), (50, 18)), right: Hem((38, 39), (40, 41), (43, 43), (47, 44), (50, 46)),
               open: (Hem((40, 31), (43, 29), (50, 26)), Hem((40, 33), (43, 35), (50, 38))))
         c.paste(t) { x, y in y <= 37 || (y <= 39 && x >= 25 && x <= 39) }
-        drawMug(&c, 29, 43 - up)
+        drawMug(&c, 29, 43 - up, own)
         drawPaw(&c, 26, 46 - up, .body); drawPaw(&c, 37, 46 - up, .body)
 
     case .shark:
@@ -212,7 +280,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         for y in 41...50 { for x in 44...52 where whole.get(x, y) != 0 && (whole.get(x + 1, y) == 0 || y == 50) { tail.set(x, y, .bodyShade) } }
         c.layer(tail)
         c.layer(piece(c, .belly, (40...50).map { ($0, 27, 37) }))
-        shawl(&c, left: Hem((39, 24), (41, 22), (45, 21), (50, 19)), right: Hem((39, 40), (41, 42), (45, 43), (50, 45)),
+        shawl(&c, own.blanket, left: Hem((39, 24), (41, 22), (45, 21), (50, 19)), right: Hem((39, 40), (41, 42), (45, 43), (50, 45)),
               open: (Hem((41, 31), (45, 28), (50, 26)), Hem((41, 33), (45, 36), (50, 38))))
         var h = Canvas(64, 52)
         for (y, l, r) in [(37, 25, 39), (38, 25, 39), (39, 26, 38), (40, 27, 37)] { h.hline(l, r, y, .belly) }
@@ -227,7 +295,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         }
         for y in 34...38 { for x in [23, 24, 40, 41] where h.get(x, y) == 0 && c.get(x, y) == 0 && (h.get(x + 1, y) > 1 || h.get(x - 1, y) > 1) { h.set(x, y, .outline) } }
         c.paste(h) { _, _ in true }
-        drawMug(&c, 29, 43 - up)
+        drawMug(&c, 29, 43 - up, own)
         c.layer(piece(c, .body, [(46 - up, 25, 26), (47 - up, 25, 27), (48 - up, 26, 26)]))
         c.layer(piece(c, .body, [(46 - up, 38, 39), (47 - up, 37, 39), (48 - up, 38, 38)]))
 
@@ -242,7 +310,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         c.layer(tail)
         c.layer(piece(c, .body, (42...50).map { ($0, 28, 37) }))
         for x in [29, 30, 31, 34, 35, 36] { c.set(x, 50, .feet) }
-        shawl(&c, left: Hem((42, 27), (44, 25), (47, 24), (50, 22)), right: Hem((42, 38), (44, 40), (47, 41), (50, 43)),
+        shawl(&c, own.blanket, left: Hem((42, 27), (44, 25), (47, 24), (50, 22)), right: Hem((42, 38), (44, 40), (47, 41), (50, 43)),
               open: (Hem((43, 31), (46, 29), (50, 27)), Hem((43, 34), (46, 36), (50, 38))))
         var h = Canvas(64, 52)
         for y in 0...28 { for x in 0..<64 where t.get(x, y) != 0 { h.px[(y + drop) * 64 + x] = t.get(x, y) } }
@@ -251,7 +319,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
             h.hline(30, 33, 19 + drop, .outline)
         }
         c.paste(h) { _, _ in true }
-        drawMug(&c, 31, 44 - up, small: true)
+        drawMug(&c, 31, 44 - up, own, small: true)
         drawPaw(&c, 28, 46 - up, .feet); drawPaw(&c, 36, 46 - up, .feet)
 
     case .redPanda, .sheep, .bat:
@@ -261,16 +329,16 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         let mug: (Int, Int), col: Col
         switch sp {
         case .redPanda:
-            shawl(&c, left: Hem((37, 28), (38, 26), (42, 25), (47, 24), (50, 22)), right: Hem((37, 38), (38, 40), (42, 41), (47, 42), (50, 44)),
+            shawl(&c, own.blanket, left: Hem((37, 28), (38, 26), (42, 25), (47, 24), (50, 22)), right: Hem((37, 38), (38, 40), (42, 41), (47, 42), (50, 44)),
                   open: (Hem((39, 33), (43, 30), (50, 28)), Hem((39, 33), (43, 36), (50, 38))))
             mug = (30, 42); col = .mark
         case .sheep:
-            shawl(&c, left: Hem((36, 23), (38, 20), (40, 19), (43, 19), (46, 20), (48, 20), (50, 18)),
+            shawl(&c, own.blanket, left: Hem((36, 23), (38, 20), (40, 19), (43, 19), (46, 20), (48, 20), (50, 18)),
                   right: Hem((36, 41), (38, 44), (40, 45), (43, 45), (46, 44), (48, 44), (50, 46)),
                   open: (Hem((42, 32), (45, 29), (50, 27)), Hem((42, 32), (45, 35), (50, 37))))
             mug = (29, 43); col = .mark
         default:
-            shawl(&c, left: Hem((37, 25), (39, 24), (44, 23), (48, 22), (50, 20)), right: Hem((37, 36), (39, 37), (44, 38), (48, 39), (50, 41)),
+            shawl(&c, own.blanket, left: Hem((37, 25), (39, 24), (44, 23), (48, 22), (50, 20)), right: Hem((37, 36), (39, 37), (44, 38), (48, 39), (50, 41)),
                   open: (Hem((40, 30), (43, 28), (50, 26)), Hem((40, 31), (43, 33), (50, 35))))
             mug = (27, 42); col = .wing
         }
@@ -282,22 +350,22 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
                 return y < 38 || (y <= 41 && dx * dx + dy * dy <= 1) || cups.contains(t.get(x, y))
             }
         } else { c.paste(t) { _, y in y <= 36 } }
-        drawMug(&c, mug.0, mug.1 - up)
+        drawMug(&c, mug.0, mug.1 - up, own)
         drawPaw(&c, mug.0 - 3, mug.1 + 3 - up, col); drawPaw(&c, mug.0 + 8, mug.1 + 3 - up, col)
 
     case .parrot:
         let (t, ta) = pet(q)
         a = ta; c = t
-        drape(&c, back: Hem((42, 26), (43, 25), (44, 24), (46, 23), (48, 21), (50, 19)), front: Hem((42, 28), (44, 30), (47, 30), (50, 28)), threads: 2)
+        drape(&c, own.blanket, back: Hem((42, 26), (43, 25), (44, 24), (46, 23), (48, 21), (50, 19)), front: Hem((42, 28), (44, 30), (47, 30), (50, 28)), threads: 2)
         c.paste(t) { _, y in y <= 41 }
-        drawMug(&c, 38, 44, handle: true); steamy = (38, 44)
+        drawMug(&c, 38, 44, own, handle: true); steamy = (38, 44)
 
     case .giraffe:
         let (t, ta) = pet(q)
         a = ta; c = t
-        drape(&c, back: Hem((42, 27), (43, 26), (45, 25), (47, 24), (50, 22)), front: Hem((42, 32), (44, 32), (47, 31), (50, 30)), threads: 2)
+        drape(&c, own.blanket, back: Hem((42, 27), (43, 26), (45, 25), (47, 24), (50, 22)), front: Hem((42, 32), (44, 32), (47, 31), (50, 30)), threads: 2)
         c.paste(t) { _, y in y <= 40 }
-        drawMug(&c, 42, 44, handle: true); steamy = (42, 44)
+        drawMug(&c, 42, 44, own, handle: true); steamy = (42, 44)
 
     default:
         // the cats, the dog and the fox: turned to face you like their heads are, tail curled out on the floor
@@ -315,11 +383,11 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         c.hline(29, 32, 49, paw); c.hline(34, 37, 49, paw); c.hline(29, 32, 50, paw); c.hline(34, 37, 50, paw)
         for y in 48...50 { c.set(33, y, .outline) }
         if dog { for (x, y) in [(30, 41), (35, 41), (36, 48), (30, 47)] { c.set(x, y, .mark) } }
-        shawl(&c, left: Hem((37, 28), (39, 26), (43, 25), (47, 24), (50, 22)), right: Hem((37, 38), (39, 40), (43, 41), (47, 42), (50, 44)),
+        shawl(&c, own.blanket, left: Hem((37, 28), (39, 26), (43, 25), (47, 24), (50, 22)), right: Hem((37, 38), (39, 40), (43, 41), (47, 42), (50, 44)),
               open: (Hem((38, 32), (42, 30), (50, 28)), Hem((38, 34), (42, 36), (50, 38))))
         c.hline(32, 34, 38, dog ? .body : .belly)
         c.paste(t) { _, y in y <= 36 }
-        drawMug(&c, 30, 42 - up)
+        drawMug(&c, 30, 42 - up, own)
         drawPaw(&c, 27, 45 - up, paw); drawPaw(&c, 38, 45 - up, paw)
     }
     if let s = steamy, up == 0 { drawSteam(&c, s.x + 1, s.y - 3, frame: p.steam) }

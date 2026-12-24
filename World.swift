@@ -2322,6 +2322,32 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         return img
     }
 
+    /// The closet's movie night: these keep their colors in the gray menu, since the color is what you're choosing.
+    func clothImage(_ b: Blanket) -> NSImage { cached("cloth-\(b.rawValue)") { clothSwatch(b).image(basePalette, scale: 8) } }
+    func cupImage(_ own: Cozy, top: Bool = false) -> NSImage {
+        cached("cup-\(own.cup.rawValue)-\(own.topping.rawValue)-\(top)") { cupPicture(own, top: top).image(basePalette, scale: 8) }
+    }
+    /// The gray cup on the closet's button.
+    var cupIcon: NSImage { cached("cup-icon") { cupPicture(Cozy()).image(grayPalette(basePalette), scale: 8) } }
+    /// The pet under its blanket with its cup.
+    func cozyImage(_ sp: Species, _ o: Outfit) -> NSImage {
+        let own = o.cozy ?? Cozy()
+        return cached("cozy-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(own.blanket.rawValue)-\(own.cup.rawValue)-\(own.topping.rawValue)") {
+            var p = Pose()
+            p.outfit = o; p.stance = .sit; p.prop = .cocoa
+            var c = Canvas(canvasW, canvasH)
+            drawPet(&c, sp, p, cx: canvasW / 2)
+            c.outline()
+            return c.trimmed(1).image(makePalette(sp.colors), scale: 6)
+        }
+    }
+    private func cached(_ key: String, _ make: () -> NSImage) -> NSImage {
+        if let i = imageCache[key] { return i }
+        let img = make()
+        imageCache[key] = img
+        return img
+    }
+
     /// The whole pet in its outfit, for the closet.
     func bodyImage(_ sp: Species, _ o: Outfit) -> NSImage {
         let key = "body-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)"

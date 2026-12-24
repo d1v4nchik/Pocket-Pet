@@ -702,30 +702,42 @@ struct RootView: View {
 
     /// Dress-up: your pet big on the left in its outfit, one kind of item at a time on the right.
     func closetTab(_ world: World, _ pet: Pet) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Pixel(img: world.bodyImage(pet.species, pet.outfit))
+        // pictures instead of words, so they all fit; movie night is only there while there's cocoa (all winter)
+        var parts: [(name: String, img: NSImage?)] = [("Hats", world.accessoryImage(Outfit(hat: .topHat))),
+                                                      ("Glasses", world.accessoryImage(Outfit(glasses: .round))),
+                                                      ("Neck", world.accessoryImage(Outfit(neck: .bowtie)))]
+        if world.cozyMovie { parts.append(("Movie night", world.cupIcon)) }
+        let movie = m.closetPart == 3 && world.cozyMovie
+        return HStack(alignment: .top, spacing: 12) {
+            Pixel(img: movie ? world.cozyImage(pet.species, pet.outfit) : world.bodyImage(pet.species, pet.outfit))
                 .padding(10)
                 .frame(width: 78, height: 104)
                 .glass(16)
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 5) {
-                    ForEach(Array(["Hats", "Glasses", "Neck"].enumerated()), id: \.offset) { i, name in
-                        Button(name) { m.closetPart = i }.buttonStyle(Pill(strong: m.closetPart == i))
+                    ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
+                        Tile(img: part.img, help: part.name, selected: m.closetPart == i, size: 34) { m.closetPart = i }
+                            .accessibilityLabel(part.name)
                     }
                 }
                 .fixedSize()
                 switch m.closetPart {
                 case 0: closetGrid(world, pet, Hat.allCases, \.hat, title, roomForHat: true)
                 case 1: closetGrid(world, pet, Glasses.allCases, \.glasses, title)
+                case 3 where movie: cozyPicks(world, pet)
                 default: closetGrid(world, pet, Neckwear.allCases, \.neck, title)
                 }
                 HStack(spacing: 5) {
                     Button("Surprise me") {
-                        world.setOutfit(Outfit(hat: Hat.allCases.randomElement()!, glasses: Glasses.allCases.randomElement()!, neck: Neckwear.allCases.randomElement()!), for: pet)
+                        var o = pet.outfit
+                        if movie { o.cozy = .any() }
+                        else { o.hat = Hat.allCases.randomElement()!; o.glasses = Glasses.allCases.randomElement()!; o.neck = Neckwear.allCases.randomElement()! }
+                        world.setOutfit(o, for: pet)
                         m.refresh()
                     }
                     .buttonStyle(Pill())
-                    Button("Undress") { world.setOutfit(Outfit(), for: pet); m.refresh() }.buttonStyle(Pill())
+                    if movie { Button("Reset") { var o = pet.outfit; o.cozy = nil; world.setOutfit(o, for: pet); m.refresh() }.buttonStyle(Pill()) }
+                    else { Button("Undress") { world.setOutfit(Outfit(cozy: pet.outfit.cozy), for: pet); m.refresh() }.buttonStyle(Pill()) }
                 }
                 .fixedSize()
             }
@@ -747,6 +759,41 @@ struct RootView: View {
                 }
             }
         } }
+    }
+
+    /// Its blanket, and under that its cup and what's on top: two rows, as wide as the other pages.
+    func cozyPicks(_ world: World, _ pet: Pet) -> some View {
+        let own = pet.outfit.cozy ?? Cozy()
+        func pick(_ change: (inout Cozy) -> Void) {
+            var c = own, o = pet.outfit
+            change(&c)
+            o.cozy = c
+            world.setOutfit(o, for: pet); m.refresh()
+        }
+        return VStack(alignment: .leading, spacing: 5) {
+            Text("Blanket").font(.system(size: 11)).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                ForEach(Blanket.allCases, id: \.self) { b in
+                    Tile(img: world.clothImage(b), help: title(b), selected: own.blanket == b, size: 26) { pick { $0.blanket = b } }
+                }
+            }
+            Text("Cup and topping").font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 3)
+            HStack(spacing: 4) {
+                ForEach(Cup.allCases, id: \.self) { k in
+                    Tile(img: world.cupImage(Cozy(cup: k, topping: own.topping)), help: title(k), selected: own.cup == k, size: 26) { pick { $0.cup = k } }
+                }
+                ForEach(Topping.allCases, id: \.self) { k in
+                    Tile(img: world.cupImage(Cozy(cup: own.cup, topping: k), top: true), help: k == .cream ? "Whipped cream" : "Marshmallows",
+                         selected: own.topping == k, size: 26) { pick { $0.topping = k } }
+                }
+            }
+        }
+    }
+    func title(_ b: Blanket) -> String {
+        ["plaid": "Red plaid", "snow": "Snowfall", "stripes": "Green stripes", "hearts": "Pink hearts", "night": "Night sky", "knit": "Knitted"][b.rawValue] ?? b.rawValue
+    }
+    func title(_ c: Cup) -> String {
+        ["green": "Green cup", "cream": "Cream cup", "pink": "Pink cup", "blue": "Blue cup"][c.rawValue] ?? c.rawValue
     }
 
     func title(_ h: Hat) -> String {

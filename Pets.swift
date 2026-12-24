@@ -32,6 +32,7 @@ struct Outfit: Codable, Equatable {
     var hat = Hat.none
     var glasses = Glasses.none
     var neck = Neckwear.none
+    var cozy: Cozy? = nil           // its blanket and cup for movie nights (Cozy.swift); nil, also in anything saved before: the usual ones
 }
 
 struct Pose {

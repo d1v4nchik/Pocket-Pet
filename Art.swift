@@ -31,6 +31,9 @@ enum Col: UInt8, CaseIterable {
          smear, smearFaint,                      // motion blur while spinning: the coat colour, see-through (no outline)
          blanket, blanketDark, blanketLight, hem, hemShade, mug, mugDark,      // movie nights in winter
          steam,                                  // off the cocoa: no outline
+         snowCloth, snowClothDark, snowClothLight, pineCloth, pineClothDark, pineClothLight,       // the other blankets
+         roseCloth, roseClothDark, roseClothLight, nightCloth, nightClothDark, nightClothLight, knitCloth, knitClothDark, knitClothLight,
+         mugPink, mugPinkDark, mugBlue, mugBlueDark, mugHeart,                                       // ... and cups
          confGold, confPink, confBlue, confGreen,        // New Year's confetti: no outline either
          heartSoft,                              // the goose's little drawn heart: soft pink, no outline
          santaDark, santaLight, santaCuff        // Puff's little Santa hat: its shading and the cuff's shadow
@@ -68,6 +71,10 @@ private let baseHex: [Col: UInt32] = [
     .waterLight: 0x8fd0ff, .bamboo: 0x9cc95a, .bambooLight: 0xcde68f, .bambooDark: 0x6b9a3c,
     .blanket: 0xcf4048, .blanketDark: 0xa52d3a, .blanketLight: 0xe26a68, .hem: 0xfff4e4, .hemShade: 0xe3cdb8,
     .mug: 0x4f9a6e, .mugDark: 0x37744f, .steam: 0xffffff,
+    .snowCloth: 0x4a7cc0, .snowClothDark: 0x355f9c, .snowClothLight: 0x7aa6e0, .pineCloth: 0x3f8a5a, .pineClothDark: 0x2d6843, .pineClothLight: 0x68ad80,
+    .roseCloth: 0xee86a8, .roseClothDark: 0xcf6489, .roseClothLight: 0xf8b3c9, .nightCloth: 0x353c72, .nightClothDark: 0x262b56, .nightClothLight: 0x5a639f,
+    .knitCloth: 0xc99a6b, .knitClothDark: 0xa97a4e, .knitClothLight: 0xe0ba90,
+    .mugPink: 0xf08aac, .mugPinkDark: 0xcc6488, .mugBlue: 0x5b8fd0, .mugBlueDark: 0x406cab, .mugHeart: 0xb83a3e,
     .confGold: 0xffd84a, .confPink: 0xff7eb0, .confBlue: 0x6fb9ff, .confGreen: 0x8fe0a0,
     .heartSoft: 0xf28bb0, .santaDark: 0xb83a3e, .santaLight: 0xf27a6e, .santaCuff: 0xc9cbd8,
     .bookCover: 0x3b3a6e, .spin1: 0x6e52d0, .spin2: 0xa48fe8, .spin3: 0xd2c8f4,     // pastel lavender spinner
