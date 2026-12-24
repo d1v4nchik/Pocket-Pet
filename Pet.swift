@@ -620,6 +620,9 @@ final class Pet {
         }
     }
 
+    private struct Drawn: Equatable { var mode: Mode, act: IdleAct, facing: Int, edge: Int, inAir: Bool }
+    private var drawnLook: Drawn?, nextDraw = 0.0
+
     func update(_ dt: Double) {
         modeT += dt; actT += dt
         moving = false; running = false
@@ -630,14 +633,21 @@ final class Pet {
         }
         if species == .giraffe { neckSettle(dt) } else if tall != 0 || aloft != 0 { neck = 0; aloft = 0; setTall(0) }
         updateParticles(dt)
-        let old = canvas.px
-        renderCanvas()
+        // the clock runs as fast as the liveliest pet needs; the others only draw as often as they need themselves
+        // (anything new, or being moved to another edge, shows right away)
+        let look = Drawn(mode: mode, act: act, facing: facing, edge: edge, inAir: inAir)
+        if look != drawnLook || edge != drawnEdge || resized || t >= nextDraw - dt / 2 {
+            nextDraw = max(t - dt, look != drawnLook ? t : nextDraw) + 1 / max(1, wantsFPS)
+            drawnLook = look
+            let old = canvas.px
+            renderCanvas()
+            if canvas.px != old || edge != drawnEdge {
+                drawnEdge = edge
+                view.needsDisplay = true
+            }
+        }
         place()
         updateMouse(dt)
-        if canvas.px != old || edge != drawnEdge {
-            drawnEdge = edge
-            view.needsDisplay = true
-        }
         // its window just changed size: the new picture goes up right away, or the old one would flash up stretched
         if resized { resized = false; view.displayIfNeeded() }
         if arriving && (mode != .glide || modeT > 0.1) { arriving = false; panel.alphaValue = 1 }

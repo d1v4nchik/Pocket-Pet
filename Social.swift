@@ -318,7 +318,6 @@ extension Pet {
     }
 
     private func begun(_ f: Pet) {
-        world.lastPlay = t
         nextSocial = t + rnd(40, 90)
         f.nextSocial = t + rnd(30, 60)
     }
