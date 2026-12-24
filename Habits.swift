@@ -20,7 +20,7 @@ extension Species {
         case .bat: return 8.4            // wraps itself right up and peeks out
         case .shark: return 6            // blows a bubble, until it pops
         case .rat: return 8              // nibbles a crumb of cheese, eyes boggling with joy
-        case .sheep: return 5            // its tail won't stop wagging
+        case .sheep: return 7.2            // wiggles its bum
         case .fox, .giraffe: return nil
         }
     }
@@ -113,7 +113,7 @@ extension Pet {
             if k < 4.6 { p.arm = .toMouth; p.headDY = Int(k / 0.14) % 2; p.eyes = blink ? .closed : .open }
             else { p.eyes = .open }
         case .sheep:
-            p.stance = .stand; p.eyes = k > 0.5 && k < 4.5 ? .happy : .open
+            p.stance = .stand; p.eyes = k > 0.5 && k < 6.8 ? .happy : .open
             p.blush = true
         case .fox, .giraffe: break
         }
@@ -272,13 +272,7 @@ func drawHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, cx: In
             c.rect(e.0 - 1, e.1 - 1, 3, 3, .eye); c.set(e.0 - 1, e.1 - 1, .white)     // boggling: its eyes pop in and out
         }
     case .sheep:
-        let s = k > 0.3 && k < 4.7 ? (Int(k / 0.11) % 2 == 0 ? 1 : -1) : 0
-        // a long woolly tail, swinging out and back from where it joins its rump
-        let art = s == 0 ? [".WWW", ".WWW", "WWWW", "WWW.", "WWW.", "WWW.", ".cc."]
-            : s > 0 ? ["....WWW", "..WWWWW", ".WWWWW.", "WWWW...", "WWW....", ".cc...."] : ["WWW", "WWW", "WWW", "WWWW", ".WWW", ".WWW", "..cc"]
-        let x = s > 0 ? cx - 20 : cx - 16 - (s == 0 ? 1 : 0)
-        front(x, g - 12, art, ["W": .body, "c": .bodyShade])
-        c.rect(cx - 13, g - 11, 2, 3, .body)                                  // joined on: no line across the root
+        drawPuffWiggle(&c, cx: cx, g: g, k)
     case .siamese, .fox, .giraffe: break
     }
 }

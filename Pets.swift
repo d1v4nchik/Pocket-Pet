@@ -871,6 +871,26 @@ private func sideTail(_ c: inout Canvas, _ q: QuadSpec, bx: Int, by: Int, _ p: P
     }
 }
 
+/// Puff wiggling its bum (its habit, Habits.swift): hardly any tail, a woolly pom-pom like a grown sheep's, and its whole
+/// round behind going from side to side with it, in two goes with a breather in between.
+func drawPuffWiggle(_ c: inout Canvas, cx: Int, g: Int, _ k: Double) {
+    guard k > 0.1, k < 7.1 else { return }
+    let hard = max(0, min(1, (k - 0.5) / 0.3, (3.4 - k) / 0.4), min(1, (k - 3.9) / 0.3, (6.8 - k) / 0.4)), at = k * 19
+    let s = Int((1.4 * hard * sin(at)).rounded()), was = c
+    if s != 0 {
+        for y in (g - 17)...(g - 3) { for x in 0..<(cx - 6) {
+            let from = min(cx - 6, x - s)
+            c.px[y * c.w + x] = from >= 0 ? was.px[y * c.w + from] : 0
+        } }
+    }
+    // rounder behind, with the pom-pom bobbing a moment later
+    c.spans(cx - 8 + s, g - 14, [(-3, 0), (-5, 0), (-6, 0), (-6, 0), (-6, 0), (-6, 0), (-6, 0), (-5, 0), (-4, 0)], .body)
+    c.hline(cx - 13 + s, cx - 11 + s, g - 6, .bodyShade)
+    let t = Int((1.3 * hard * sin(at - 0.9)).rounded())
+    c.spans(cx - 15 + s, g - 13 + t, [(-1, 0), (-2, 1), (-2, 1), (-1, 0)], .body)
+    c.set(cx - 13 + s, g - 13 + t, .bodyShade); c.set(cx - 13 + s, g - 10 + t, .bodyShade); c.set(cx - 12 + s, g - 12 + t, .bodyShade); c.set(cx - 12 + s, g - 11 + t, .bodyShade)
+}
+
 /// The white tip of a fox's tail, around the last point of its line (drawn 3 cells thick to the right and down).
 private func whiteTip(_ c: inout Canvas, _ end: (Int, Int)) {
     c.paint(.body, .belly) { x, y in x >= end.0 - 1 && x <= end.0 + 3 && y >= end.1 - 1 && y <= end.1 + 2 }
