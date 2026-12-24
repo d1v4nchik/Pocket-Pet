@@ -221,7 +221,9 @@ final class Pet {
     // the giraffe's stretchy neck (Giraffe.swift): how many rows longer than usual it is and how fast that's changing,
     // how far its head is to one side of its body, where its head is held or left hanging, whether its feet are on the
     // floor (and since when), and the extra rows its window has for all that
-    var neck = 0.0, neckV = 0.0, neckLean = 0.0, tall = 0
+    var neck = 0.0, neckLean = 0.0, tall = 0
+    var aloft = 0.0                 // how far its feet are above the floor while its window stands on the floor under it (cells)
+    var resized = false, arriving = false
     var hang: CGPoint?, hangV = CGVector.zero, feetDown = false, feetAt = -10.0
     // study mode: 0 reading, 1 thinking very hard, 2 dozing over the book, 3 jolted awake
     var studyState = 0, studyUntil = 0.0, nextThink = 0.0, nextPage = 0.0, pageUntil = 0.0, dozeAt = 0.0
@@ -312,7 +314,7 @@ final class Pet {
     var wantsFPS: Double {
         // As few frames as each moment needs: being dragged or thrown is the only thing that gets 30.
         if mode == .held || mode == .glide || mode == .drift || hopY > 0 { return 30 }
-        if neck != 0 { return 30 }                        // the giraffe's neck springing back
+        if neck != 0 { return 30 }                        // the giraffe's neck easing back
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
         if stillness == 2 && !inAir && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
         if mode == .watching && moving { return 30 }      // the quick dash to its seat: smooth, and only for a second
@@ -366,8 +368,9 @@ final class Pet {
 
     func sizeWindow() {
         guard panel != nil else { return }
-        panel.setContentSize(NSSize(width: side, height: sideH))
+        panel.setFrame(NSRect(origin: windowOrigin(), size: NSSize(width: side, height: sideH)), display: false)
         view.frame = NSRect(x: 0, y: 0, width: side, height: sideH)
+        resized = true
         drawnEdge = -1                       // drawn afresh at its new size
     }
 
@@ -383,7 +386,7 @@ final class Pet {
         case 1: return CGPoint(x: side - s, y: side / 2)
         case 2: return CGPoint(x: side / 2, y: s)
         case 3: return CGPoint(x: s, y: side / 2)
-        default: return CGPoint(x: side / 2, y: sideH - s)
+        default: return CGPoint(x: side / 2, y: sideH - s - CGFloat(aloft.rounded()) * s)
         }
     }
 
@@ -419,10 +422,14 @@ final class Pet {
         return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
     }
 
-    func place() {
+    func windowOrigin() -> NSPoint {
         let av = anchorView(), up = upVec()
-        let o = NSPoint(x: (x + up.dx * hopY - av.x).rounded(),
-                        y: (y + up.dy * hopY - (sideH - av.y) - CGFloat(cloudRoom) * s).rounded())
+        return NSPoint(x: (x + up.dx * hopY - av.x).rounded(),
+                       y: (y + up.dy * hopY - (sideH - av.y) - CGFloat(cloudRoom) * s - CGFloat(aloft - aloft.rounded()) * s).rounded())
+    }
+
+    func place() {
+        let o = windowOrigin()
         if panel.frame.origin != o { panel.setFrameOrigin(o) }
     }
 
@@ -564,7 +571,7 @@ final class Pet {
             flyGoal = flyMode ? .wander : .land
             setMode(.fly)
         } else if !wallMode {
-            setMode(.glide)
+            if species == .giraffe { neckArrive() } else { setMode(.glide) }
         } else {
             y = a.midY
             vx = CGFloat.random(in: -160...160); vy = CGFloat.random(in: -160...160)
@@ -580,7 +587,7 @@ final class Pet {
             think(dt)
             physics(dt)
         }
-        if species == .giraffe { neckSettle(dt) } else if tall != 0 { neck = 0; setTall(0) }
+        if species == .giraffe { neckSettle(dt) } else if tall != 0 || aloft != 0 { neck = 0; aloft = 0; setTall(0) }
         updateParticles(dt)
         let old = canvas.px
         renderCanvas()
@@ -590,6 +597,9 @@ final class Pet {
             drawnEdge = edge
             view.needsDisplay = true
         }
+        // its window just changed size: the new picture goes up right away, or the old one would flash up stretched
+        if resized { resized = false; view.displayIfNeeded() }
+        if arriving && (mode != .glide || modeT > 0.1) { arriving = false; panel.alphaValue = 1 }
         updateBubble()
     }
 
@@ -692,6 +702,7 @@ final class Pet {
         } else {
             umbrella = false
             vx = 0; vy = 0
+            hang = nil
             setMode(.glide)
         }
     }
@@ -1870,6 +1881,12 @@ final class Pet {
         if !inAir && isBird && flyMode { takeOff() }
         if wallMode { p = perimeterP(nearX: x, y: y) }
         if isBird && edge != 0 { edge = 0; startFalling() }
+        if species == .giraffe && !wallMode && mode != .held {        // it doesn't pop up on the floor: it comes down from the top
+            let then = keepSleeping() ?? (mode == .study ? .study : afterLand)      // still napping or studying once it's down
+            releaseFood()
+            neckArrive()
+            afterLand = then
+        }
     }
 
     /// Follows the cursor around for as long as Settings says, or until you press the pin again.
@@ -2195,16 +2212,15 @@ final class Pet {
             umbrella = false
             // held by the scruff, just above the head; the tortoise pulls into its shell, so it's held by the shell,
             // which sits behind where its head was
-            let standing = !falling && !wallMode && !inAir
             grab = species == .turtle ? CGPoint(x: CGFloat(-8 * facing) * s, y: 11 * s) : CGPoint(x: 0, y: (isBird ? 14 : 22) * s)
             setMode(.held)
-            if species == .giraffe { neckGrabbed(at: m, standing: standing) }
+            if species == .giraffe { neckGrabbed(at: m) }
             world.synth.play(species == .goose ? "honk" : species.cheer)
             say([chance(0.5) ? "HEY!" : "WHEE!"], 1.2)
             world.closePopover()
         }
         guard dragging else { return }
-        if species != .giraffe {                  // (its head goes with your hand, its body follows: neckHeld)
+        if species != .giraffe {                  // (held by the head: neckHeld)
             x = m.x - grab.x
             y = m.y - grab.y
         }
@@ -2320,7 +2336,6 @@ final class Pet {
             happiness = max(0, happiness - 3)
             return
         }
-        if species == .giraffe { neckV += 55 }             // boing
         setMode(.vocal)
         modeT = 0
         say([species.vocal.word + "!"], 0.9)
@@ -2561,12 +2576,9 @@ final class Pet {
                 p.eyes = modeT < 0.6 ? .wide : (Int(mt / 1.5) % 3 == 0 ? .closed : .happy)
                 p.mouth = modeT < 0.6 ? .open : (family == .dog ? .tongue : .closed)
             }
-        case .held where species == .giraffe && feetDown:       // feet still on the floor, neck stretched up to your hand
-            p.bob = 0; p.mouth = .closed
-            p.eyes = modeT < 0.6 ? .wide : .happy
         case .glide where species == .giraffe:                  // feet first; its head follows once they're down
             p.bob = 0; p.mouth = .closed
-            p.stance = !feetDown ? .held : t - feetAt < 0.12 ? .squash : .stand
+            p.stance = feetDown ? .stand : .held
             p.phase = t * 14
             p.eyes = feetDown && neck < 10 ? .happy : .wide
         case .glide where species == .sheep:
@@ -3118,7 +3130,8 @@ final class Pet {
         if topView && !inAir { pose.pitch = facing < 0 ? .pi : 0 }
         let mirrored = facing < 0 && !topView
         if species == .giraffe {
-            pose.stretch += Int(neck.rounded()); pose.headDX += facing * Int(neckLean.rounded())
+            pose.stretch += Int((neck + aloft).rounded()) - Int(aloft.rounded());      // (its head holds still while its body goes down)
+            pose.headDX += facing * Int(neckLean.rounded())
         }
         var c = Canvas(cw, chh)
         let a = drawPet(&c, species, pose, cx: cx)

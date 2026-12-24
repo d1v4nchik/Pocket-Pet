@@ -1,8 +1,8 @@
 // Noodle the giraffe: how it's drawn, and its stretchy neck.
 //
 // The art is sonik's reference picture, cell for cell. Everything between its head and its shoulders is neck, and the
-// neck can be any length: picked up, its feet stay on the floor while the neck stretches after your hand; let go, its
-// body slides down on the end of its neck until its feet touch the floor, then the neck pulls its head back down.
+// neck can be any length: it appears at the top of the screen and lets its body down on the end of its
+// neck until its feet touch the floor, then the neck draws its head down. Dropped from your hand, it does the same.
 
 import Cocoa
 
@@ -265,112 +265,84 @@ private func giraffePhones(_ c: inout Canvas, _ p: Pose, _ hx: Int, _ hy: Int) {
 
 // MARK: - The stretchy neck
 
-/// Picked up by the head, its feet stay on the floor and the neck stretches up after your hand; pulled further than it
-/// can reach, its feet pop off the floor and it dangles, bouncing on the end of its neck. Let go, its head stays up
-/// there while its body slides down to the floor, neck growing all the way; feet down, the neck pulls its head back.
+/// It never drops in from the bottom or bounces: it appears with its head at the top (of the screen, or where you let go
+/// of it) and lowers its body from there, neck stretching longer and longer until its feet are on the floor. Then the
+/// neck draws its head back down. Every move eases in and out; nothing springs.
 extension Pet {
     /// From its feet up to where it's held (the top of its head), in cells, when its neck is its usual length.
     private var grip: CGFloat { 22 }
     /// How far in front of its middle its head is, in points.
     private var headAhead: CGFloat { CGFloat(3 * facing) * s }
-    /// The longest it stretches with its feet still on the floor, and how long it hangs once they're off it (cells).
-    private var neckReach: CGFloat { 40 }
-    private var neckDangle: CGFloat { 12 }
 
-    /// Just picked up: from wherever you took hold of it, its head slides to your hand.
-    func neckGrabbed(at m: CGPoint, standing: Bool) {
-        let h = hang ?? CGPoint(x: x + headAhead, y: y + (grip + CGFloat(neck)) * s)
-        grab = CGPoint(x: m.x - h.x, y: m.y - h.y)
-        feetDown = standing
-        hang = h; hangV = .zero; vx = 0; vy = 0
-        makeTall(48)
+    /// At the very top of the screen, about to come down.
+    func neckArrive() {
+        y = area().maxY - (grip + 6) * s
+        apexY = y
+        edge = 0; hopY = 0; vx = 0; vy = 0
+        hang = nil; neck = 0; neckLean = 0
+        arriving = true; panel?.alphaValue = 0                       // not seen until it's up there
+        setMode(.glide)
     }
 
-    /// In your hand.
+    /// Just picked up: from wherever you took hold of it, its head slides to your hand.
+    func neckGrabbed(at m: CGPoint) {
+        let h = hang ?? CGPoint(x: x + headAhead, y: y + (grip + CGFloat(neck)) * s)
+        grab = CGPoint(x: m.x - h.x, y: m.y - h.y)
+        hang = h; hangV = .zero; vx = 0; vy = 0; aloft = 0
+    }
+
+    /// In your hand: held by the head, all of it comes along, its neck easing back to its usual length.
     func neckHeld(_ dt: Double) {
         let ease = CGFloat(pow(0.002, dt)), m = NSEvent.mouseLocation
         grab.x *= ease; grab.y *= ease
-        let h = CGPoint(x: m.x - grab.x, y: m.y - grab.y)
-        hang = h
-        neckFollow(h, dt)
-    }
-
-    /// Its body following its head, held at `h`.
-    func neckFollow(_ h: CGPoint, _ dt: Double) {
-        let fl = wallMode ? -CGFloat.infinity : world.floorY(h.x, h.y)
-        let under = h.x - headAhead                                 // where its body hangs, right under your hand
-        if feetDown {
-            let need = (h.y - fl) / s - grip
-            if need > neckReach {
-                feetDown = false; vx = 0; vy = 0                    // off the floor, boing
-                world.synth.play("boing")
-            } else {
-                y = min(fl, h.y - (grip - 5) * s)                   // pushed right down, its neck squashes a little
-                // its feet trot along under your hand, a little behind it
-                let d = under - x, slack = 2 * s
-                if abs(d) > slack {
-                    x += (d - (d > 0 ? slack : -slack)) * CGFloat(min(1, dt * 9))
-                    if abs(d) > 4 * s { moving = true; walkT += dt }
-                }
-            }
-        }
-        if !feetDown {
-            let n = max(1, Int((dt / 0.01).rounded(.up))), k = CGFloat(dt) / CGFloat(n)
-            for _ in 0..<n {
-                vy += ((h.y - (grip + neckDangle) * s - y) * 110 - vy * 8) * k; y += vy * k
-                vx += ((under - x) * 90 - vx * 9) * k; x += vx * k
-            }
-            y = clamp(y, h.y - (grip + 56) * s, h.y - (grip - 5) * s)
-            if y <= fl { y = fl; vx = 0; vy = 0; feetDown = true }
-        }
-        x = clamp(x, under - 12 * s, under + 12 * s)
-        neck = Double((h.y - y) / s - grip); neckLean = Double((under - x) / s)
+        let fl = wallMode ? -CGFloat.infinity : world.floorY(m.x, m.y)
+        let h = CGPoint(x: m.x - grab.x, y: max(m.y - grab.y, fl + (grip - 5) * s))
+        neck *= pow(0.02, dt)
+        y = max(fl, h.y - (grip + CGFloat(neck)) * s)
+        x += (h.x - headAhead - x) * CGFloat(1 - pow(0.00001, dt))      // its body follows a touch behind
+        x = clamp(x, h.x - headAhead - 8 * s, h.x - headAhead + 8 * s)
+        neckPose(h)
     }
 
     /// Let go: `v` is how fast your hand was going.
     func neckLetGo(_ v: CGVector) {
-        hangV = CGVector(dx: v.dx * 0.5, dy: v.dy * 0.5)
+        hangV = CGVector(dx: v.dx * 0.4, dy: v.dy * 0.4)
         vx = 0; vy = 0
-        feetAt = t
+        feetDown = false
     }
 
-    /// Coming down. Its head hangs where it was let go (or where it dropped in) and its body goes down without it.
+    /// Coming down. Its head stays where it was let go (or at the top, where it appeared) and its body goes down
+    /// without it; once its feet are down, its head follows.
     func neckGlide(_ dt: Double) {
-        let fdt = CGFloat(dt), k = s / 4
-        let fl = world.floorY(x, y)
-        var h = hang ?? CGPoint(x: x + headAhead, y: y + (grip + CGFloat(neck)) * s)
+        let fdt = CGFloat(dt)
+        let fl = world.floorY(x, y), goal = fl + grip * s
         if hang == nil { hangV = .zero; feetDown = false; vx = 0; vy = 0 }
-        let r = world.xRange(margin)
+        var h = hang ?? CGPoint(x: x + headAhead, y: y + (grip + CGFloat(neck)) * s)
         if !feetDown {
             // thrown, its head sails on a little first
-            h.x += hangV.dx * fdt; h.y += hangV.dy * fdt
+            let r = world.xRange(margin), top = world.area(near: CGPoint(x: x, y: y)).maxY - 6 * s
+            h.x = clamp(h.x + hangV.dx * fdt, r.lowerBound, r.upperBound)
+            h.y = clamp(h.y + hangV.dy * fdt, fl + (grip - 5) * s, max(goal, h.y, top))
             let slow = CGFloat(pow(0.02, dt))
             hangV.dx *= slow; hangV.dy *= slow
-            h.x = clamp(h.x, r.lowerBound, r.upperBound)
-            h.y = clamp(h.y, fl + (grip - 5) * s, max(fl + grip * s, world.area(near: CGPoint(x: x, y: y)).maxY - 4 * s))
-            vy = max(vy - 1700 * k * fdt, -1500 * k)
+            vy = -neckSpeed(-vy, left: y - fl, dt)
             y = min(y + vy * fdt, h.y - (grip - 5) * s)
             x += (h.x - headAhead - x) * min(1, fdt * 9)
             if y <= fl {
                 y = fl; vy = 0; feetDown = true; feetAt = t; hangV = .zero
                 world.synth.play("pop")
-                if (h.y - fl) / s - grip > 8 { for i in [-6.0, 6.0] { spawn(.puff, Double(cx) + i, Double(g) - 1, vx: i / 2, vy: -1, life: 0.5) } }
             }
         } else {
             y = fl
-            let goal = fl + grip * s
-            if t - feetAt > 0.12 {                                  // a beat on its feet, then the neck pulls its head down
-                let far = h.y - goal, n = max(1, Int((dt / 0.01).rounded(.up))), q = fdt / CGFloat(n)
-                for _ in 0..<n {
-                    hangV.dy = clamp(hangV.dy + ((goal - h.y) * 90 - hangV.dy * 11) * q, -1500 * k, 1500 * k)
-                    h.y = max(goal - 5 * s, h.y + hangV.dy * q)
-                }
-                if far > 6 * s && h.y - goal <= 6 * s { world.synth.play("boing") }
-                h.x += (x + headAhead - h.x) * min(1, fdt * 8)
+            if t - feetAt > 0.3 {                                   // a beat on its feet, then its head comes down too
+                hangV.dy = -neckSpeed(-hangV.dy, left: h.y - goal, dt)
+                h.y = h.y > goal ? max(goal, h.y + hangV.dy * fdt) : min(goal, h.y + 60 * s * fdt)
+                h.x += (x + headAhead - h.x) * min(1, fdt * 5)
             }
-            if t - feetAt > 0.12 && abs(h.y - goal) < 0.7 * s && abs(hangV.dy) < 25 * s {
+            if h.y == goal {
                 // all of it down: on with its day, or with what it was asked to do on the way
-                neck = Double((h.y - goal) / s); neckV = Double(hangV.dy / s); neckLean = 0
+                hangV = .zero
+                neck = 0; aloft = 0; neckLean = Double((h.x - headAhead - x) / s)
                 quickDrop = false
                 let dizzy = shake >= 6
                 shake = 0
@@ -380,31 +352,37 @@ extension Pet {
                 return
             }
         }
-        hang = h
-        neck = Double((h.y - y) / s - grip); neckLean = Double((h.x - headAhead - x) / s)
-        neckLean = clamp(neckLean, -12, 12)
+        neckPose(h)
+        // its window stands on the floor and reaches up to its head: only the picture in it moves, never the window
+        aloft = Double((y - fl) / s)
         makeTall(Int(((h.y - fl) / s - grip).rounded(.up)) - 8)
     }
 
-    /// Any other time: whatever stretch is left springs back, with a wobble, and its window goes back to its usual size.
+    /// The next speed down for something with `left` points to go: gathers pace gently, slows again before it gets there.
+    private func neckSpeed(_ v: CGFloat, left: CGFloat, _ dt: Double) -> CGFloat {
+        let k = s / 4
+        let braking = 30 * k + (2 * 800 * k * max(0, left)).squareRoot()
+        return min(v + 900 * k * CGFloat(dt), 620 * k, braking)
+    }
+
+    /// Its neck reaching from its body to its head at `h`.
+    private func neckPose(_ h: CGPoint) {
+        hang = h
+        neck = Double((h.y - y) / s - grip)
+        neckLean = clamp(Double((h.x - headAhead - x) / s), -12, 12)
+    }
+
+    /// Any other time: whatever stretch is left eases away, and its window goes back to its usual size.
     func neckSettle(_ dt: Double) {
         guard mode != .held && mode != .glide else { return }
-        hang = nil
-        if edge != 0 { neck = 0; neckV = 0; neckLean = 0 }
-        if abs(neck) < 0.5 && abs(neckV) < 4 {
-            neck = 0; neckV = 0; neckLean = 0
-            setTall(0)
-            return
-        }
-        let n = max(1, Int((dt / 0.01).rounded(.up))), k = dt / Double(n)
-        for _ in 0..<n { neckV += (-neck * 220 - neckV * 11) * k; neck = max(-4, neck + neckV * k) }
-        neckLean *= pow(0.001, dt)
-        makeTall(Int(neck) - 8)
+        hang = nil; aloft = 0
+        neck *= pow(0.01, dt); neckLean *= pow(0.001, dt)
+        if edge != 0 || (abs(neck) < 0.5 && abs(neckLean) < 0.5) { neck = 0; neckLean = 0; setTall(0) }
     }
 
     /// Gives its window enough extra rows on top for the neck (in steps, so it's rarely resized).
     func makeTall(_ rows: Int) {
-        let want = rows <= 0 ? 0 : (rows + 15) / 16 * 16
+        let want = rows <= 0 ? 0 : (rows + 7) / 8 * 8
         if want > tall { setTall(want) }
     }
 
