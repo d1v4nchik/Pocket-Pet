@@ -56,6 +56,19 @@ B="Pocket Pet.app/Contents/MacOS/PocketPet"
 3. Check that `./build.sh` succeeds, then run the app and try your change on the desktop.
 4. Keep it light: the pet should sit near 0–1% CPU while it rests. Avoid timers that run when nothing is happening.
 
+## Commit messages
+
+- Start with a verb, as if giving an instruction: `Add`, `Fix`, `Redraw`, `Remove`.
+- Keep the first line under 72 characters, with no full stop. One change per commit.
+- If it needs explaining, leave a blank line and say why in the body.
+
+```
+Fix popcorn appearing during video calls
+
+Calls hold the screen awake just like a video does, so check that a
+player is really running before the popcorn comes out.
+```
+
 ## Submitting a pull request
 
 - Describe *why* the change is needed, not just what it does.
@@ -66,3 +79,12 @@ B="Pocket Pet.app/Contents/MacOS/PocketPet"
 
 Use the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md). Include steps to reproduce, what you expected and
 what actually happened, plus your macOS version.
+
+## Releasing (maintainer)
+
+`./release.sh <version> "what's new"` builds the app, signs the update and publishes the release. It needs the update key
+and code signing certificate in `~/.pocketpet`. The app only accepts updates signed with that key, and the certificate
+lets macOS keep the app's permissions between versions.
+
+The Google sign-in client is kept out of the repo at `~/.pocketpet/google-client.json`, and `build.sh` puts it into the
+app. Builds without it can still use a calendar link, the Mac's calendars or a Google Cloud client of your own.
