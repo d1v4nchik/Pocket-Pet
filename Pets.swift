@@ -75,7 +75,7 @@ struct Pose {
     var steam = 0            // ... and which way its steam curls
     var lantern = false      // Lunar New Year: down on a red lantern instead of the umbrella
     var blower = 0           // New Year's: its party blower, rolled up (1) or this many cells out
-    var hatTip = false       // Puff with Pip up on its head: its hat knocked askew
+    var hatPlay: HatPlay? = nil     // Puff with Pip up on its head: its hat shoved off, then put back on (PuffDress.swift)
     var tilt = 0.0           // the whole body tipped: nose up (+) or down (-), cells of rise per cell along (a pounce, a kick of the heels)
     var planted = false      // tipped with its feet still flat on the ground (the sheep's head down in the grass)
     var knead = 0            // the cats: treading with their front paws, the near one (1) or the far one (2) pushed out
@@ -3864,7 +3864,7 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         c.rect(l - 4, top - 4, 2, 2, .white)
         return
     }
-    if a.woolly && o.hat != .none { drawPuffHat(&c, o.hat, a, tip: p.hatTip); return }
+    if a.woolly && o.hat != .none { if p.hatPlay == nil { drawPuffHat(&c, o.hat, a) }; return }        // in play: drawHatInPlay
     guard o.hat != .none, let (rows, map) = (a.profile ? hatArtProfile[o.hat] : nil) ?? (a.wideHead ? hatArtWide[o.hat] : nil) ?? hatArt[o.hat] else { return }
     let w = rows.map { $0.count }.max() ?? 0
     var x0: Int, y0: Int

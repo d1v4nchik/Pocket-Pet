@@ -274,7 +274,7 @@ extension Pet {
     }
 
     func start(_ g: Game, with f: Pet, plot: Int = 0) {
-        game = g; stage = 0; stageT = 0; gameT = 0; legs = 0; self.plot = plot
+        game = g; stage = 0; stageT = 0; gameT = 0; legs = 0; self.plot = plot; f.hatPlay = nil
         rounds = g == .chase ? Int.random(in: 2...4) : g == .fight ? Int.random(in: 1...2) : 1
         let catFriend = f.family == .cat && (g == .wary || g == .hiss)
         join(.approach, f)
@@ -361,6 +361,7 @@ extension Pet {
     }
 
     func finishSocial(_ a: IdleAct?) {
+        hatPlay = nil
         pal = nil; game = nil; socialGoal = nil; wiggling = false; running = false; leapV = 0
         turnedAway = false; bouncing = 0; climbing = 0; beats = []
         guard mode == .social else { return }
@@ -818,11 +819,19 @@ extension Pet {
                 world.synth.play("squeak"); rat.say([plot == 1 ? "HIDE ME!" : "HUP!"], 0.8)
             }
         case 2:                                                       // scrambling up
+            if sheep.hatPlay == nil && (sheep.outfit.hat != .none || world.partyClock.hats) {
+                sheep.hatPlay = .on                                   // its hat's in the way: that's coming off
+                // it lands in front of the sheep, so that has to be the side with room on the screen
+                let room = sheep.x + CGFloat(sheep.facing) * 24 * sheep.s
+                if sheep.floorClamp(room) != room { sheep.facing = -sheep.facing }
+            }
             rat.rideHop = min(1, stageT / 0.5)
             if stageT >= 0.5 {
                 stage = 3; stageT = 0; stageLen = plot == 1 ? rnd(12, 16) : rnd(8, 12)
                 rat.facing = sheep.facing
-                if plot == 1 {                                        // safe up there; the sheep doesn't mind a bit
+                if sheep.hatPlay != nil {                             // first that hat has to go (see below)
+                    world.synth.play("squeak"); rat.say(["HNNG!"], 0.9)
+                } else if plot == 1 {                                        // safe up there; the sheep doesn't mind a bit
                     world.synth.play("baa"); sheep.say(["BAA?"], 1.2)
                 } else {
                     sheep.hearts(1); rat.hearts(1)
@@ -831,8 +840,13 @@ extension Pet {
             }
         case 3:                                                       // up there
             if sheep.socialGoal == nil { rat.facing = sheep.facing }
+            if sheep.hatPlay != nil {
+                sheep.hatPlay = .off(stageT)
+                if cross(HatPlay.over) { world.synth.play("squeak"); sheep.say(["BAA?!"], 1); sheep.spawnBang() }
+                if cross(HatPlay.down) { world.synth.play("poof"); rat.say([plot == 1 ? "HIDE ME!" : "HEHE!"], 1.1) }
+            }
             if cross(2.0) || cross(6.5) { sheep.hearts(1); rat.hearts(1) }
-            if cross(3.2) && plot == 0 && !sheep.inPlace && chance(0.6) {          // a slow stroll, carrying it like a little hat
+            if cross(3.2) && plot == 0 && sheep.hatPlay == nil && !sheep.inPlace && chance(0.6) {          // a slow stroll, carrying it like a little hat
                 let dir: CGFloat = Bool.random() ? 1 : -1
                 var goal = sheep.floorClamp(sheep.x + dir * CGFloat(rnd(35, 70)) * s)
                 if abs(goal - sheep.x) < 15 * s { goal = sheep.floorClamp(sheep.x - dir * CGFloat(rnd(35, 70)) * s) }
@@ -845,9 +859,12 @@ extension Pet {
             }
             if stageT > stageLen && sheep.socialGoal == nil {
                 stage = 4; stageT = 0
-                let side: CGFloat = CGFloat(sheep.facing)
-                var land = rat.floorClamp(sheep.x + side * (sheep.bodyHalf + rat.bodyHalf + 6 * s))
-                if abs(land - sheep.x) < sheep.bodyHalf { land = rat.floorClamp(sheep.x - side * (sheep.bodyHalf + rat.bodyHalf + 6 * s)) }
+                // in front of it; with its hat on the floor there, behind it (or right past the hat, when there's no room)
+                let hat = sheep.hatPlay != nil
+                let side: CGFloat = CGFloat(hat ? -sheep.facing : sheep.facing)
+                let gap = sheep.bodyHalf + rat.bodyHalf + 6 * s
+                var land = rat.floorClamp(sheep.x + side * gap)
+                if abs(land - sheep.x) < sheep.bodyHalf { land = rat.floorClamp(sheep.x - side * (hat ? gap + 20 * sheep.s : gap)) }
                 rat.rideStart = land
                 rat.facing = land > sheep.x ? 1 : -1
                 world.synth.play("squeak")
@@ -859,17 +876,29 @@ extension Pet {
                 rat.facing = sheep.x > rat.x ? 1 : -1
                 rat.hearts(1); sheep.hearts(1)
                 happiness = min(100, happiness + 7); f.happiness = min(100, f.happiness + 7)
-                if self === sheep { endSocial(.sit, .groom) } else { endSocial(.groom, .sit) }
+                if sheep.hatPlay != nil {
+                    stage = 5; stageT = 0; sheep.hatPlay = .back(0)
+                    rat.join(.listen, sheep)                          // watching
+                } else if self === sheep { endSocial(.sit, .groom) } else { endSocial(.groom, .sit) }
             }
+        case 5:                                                       // the sheep munches on its hat and throws it back on
+            sheep.hatPlay = .back(stageT)
+            if cross(HatPlay.munch) { sheep.say(["MUNCH MUNCH"], 1.6) }
+            if cross(HatPlay.munch + 0.1) || cross(HatPlay.munch + 0.7) || cross(HatPlay.munch + 1.3) { world.synth.play("chomp") }
+            if cross(HatPlay.fling) { world.synth.play("boing") }
+            if cross(HatPlay.land) { world.synth.play("pop") }
+            if cross(HatPlay.land + 0.25) { world.synth.play("baa"); sheep.say(["TA-BAA!"], 1.2); sheep.hearts(2); rat.hearts(1) }
+            if stageT > HatPlay.done { if self === sheep { endSocial(.sit, .groom) } else { endSocial(.groom, .sit) } }
         default: endSocial()
         }
     }
 
     /// Riding on another pet's head: follows it about (the hop up and down is an arc between the floor and its head).
     func ride(on h: Pet) {
-        // right down in the wool, never perched on its hat (that gets knocked askew instead)
+        // right down in the wool, never perched on its hat (it starts out behind that, and shoves it off)
         let back = perchedOn == .back && social != .ride
-        let topX = back ? h.backX : h.x + CGFloat(h.head.x - cx) * h.s
+        let behind = social == .ride ? CGFloat(h.hatPlay?.pipBack ?? 0) * CGFloat(h.facing) : 0
+        let topX = back ? h.backX : h.x + (CGFloat(h.head.x - cx) - behind) * h.s
         let topY = back ? h.backTop - s : (CGFloat(chh - 1 - h.head.y) - 2) * h.s          // nestled into the bangs a little
         let k = CGFloat(rideHop)
         x = rideStart + (topX - rideStart) * k
@@ -1008,6 +1037,8 @@ extension Pet {
 
     func socialPose(_ p: inout Pose) {
         socialLook(&p)
+        if species == .sheep, let play = hatPlay { p.puffWithHat(play) }
+        if social == .ride, rideHop >= 1, case .off(let at)? = riding?.hatPlay { p.shoveHat(at) }
         if family == .bat && hopY > 1 && riding == nil && p.stance != .leap { p.stance = .fly }      // still on the wing
     }
 
@@ -1212,7 +1243,6 @@ extension Pet {
             // the sheep holds very still and every so often rolls its eyes up to peek at its passenger
             p.stance = .sit; p.blush = true; p.mouth = .closed; p.bob = 0
             p.eyes = Int(k / 2.2) % 3 == 1 ? .up : .happy
-            if let r = pal, r.riding === self, r.rideHop >= 1 { p.hatTip = true }    // Pip's up: its hat knocked askew
         }
     }
 }

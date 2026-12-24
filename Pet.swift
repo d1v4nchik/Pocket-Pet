@@ -232,6 +232,7 @@ final class Pet {
     // the rat riding on the sheep's head: whose head, how far up it is (0 on the floor, 1 on top), where it hopped from
     weak var riding: Pet?
     var rideHop = 0.0, rideStart: CGFloat = 0
+    var hatPlay: HatPlay?            // the sheep: Pip shoving its hat off, and getting it back on (PuffDress.swift)
     // the scene this pair has to itself (Scenes.swift): its steps, and this pet's part in them: its back turned, hopping up
     // and down, getting on (1) or off (-1) its friend and where it sits on it; the bat: how high it hovers, how far round
     var beats: [Beat] = []
@@ -3268,6 +3269,7 @@ final class Pet {
         drawBlower(&c, species, a, length: pose.blower)
         drawHabit(&c, species, pose, a, cx: cx)
         danceFrame(&c, a, cx: cx, pose)                                     // dancing to the music
+        if species == .sheep { drawHatInPlay(&c, pose, a, cx: cx) }
         if mirrored { c.mirror(around: cx) }
         // hopping down onto clouds: the window reaches further down so the cloud under it fits, and the pet is
         // drawn that much higher up (sinking into the fluff as it lands)
