@@ -63,6 +63,39 @@ extension Pet {
         }
     }
 
+    /// Asleep, staying put, or showing you something: it won't move, so the others go round it.
+    private var stayingHere: Bool { inPlace || isAsleep || mode == .agenda }
+
+    /// The spots along the floor (or the top edge, under a fullscreen app) that are taken while this pet watches a video:
+    /// pets that aren't moving from where they are, and the seats of the ones who came to watch before it.
+    private func seatsTaken() -> [(at: CGFloat, need: CGFloat)] {
+        world.pets.compactMap { o in
+            guard o !== self else { return nil }
+            let need = bodyHalf + o.bodyHalf + 10 * world.scale
+            if o.mode == .watching {
+                guard let sx = o.seatX, o.inPlace || (o.watchingSince, o.petIndex) < (watchingSince, petIndex) else { return nil }
+                return (o.inPlace ? o.x : sx, need)
+            }
+            guard o.stayingHere, !o.inAir, o.edge == (ceilingMode ? 2 : 0) else { return nil }
+            return (o.x, need)
+        }
+    }
+
+    func seatFree(_ sx: CGFloat) -> Bool { seatsTaken().allSatisfy { abs($0.at - sx) >= $0.need - 0.5 } }
+
+    /// The free seat nearest the corner, under the video rather than beside it; if it's packed, the roomiest one there is.
+    func findSeat(from corner: CGFloat, under f: CGRect, in r: ClosedRange<CGFloat>) -> CGFloat {
+        let taken = seatsTaken()
+        if taken.isEmpty { return corner }
+        func cost(_ c: CGFloat) -> CGFloat { abs(c - corner) + (c < f.minX || c > f.maxX ? 40 * world.scale : 0) }
+        let free = ([corner] + taken.flatMap { [$0.at - $0.need, $0.at + $0.need] }).filter { c in
+            r.contains(c) && taken.allSatisfy { abs($0.at - c) >= $0.need - 0.5 }
+        }
+        if let best = free.min(by: { cost($0) < cost($1) }) { return best }
+        func room(_ c: CGFloat) -> CGFloat { taken.map { abs($0.at - c) - $0.need }.min() ?? 0 }
+        return stride(from: r.lowerBound, through: r.upperBound, by: 4 * world.scale).max { room($0) < room($1) } ?? corner
+    }
+
     /// How settled it is where it is: 2 can't move, 1 busy but can shuffle over, 0 free.
     private var settled: Int {
         if inPlace { return 2 }
@@ -140,13 +173,25 @@ extension Pet {
     /// Its own spot in the row of pets under the butterfly, so they chase it side by side instead of all in one heap.
     func rowSpot(around mx: CGFloat, y my: CGFloat) -> CGFloat {
         let row = world.butterflyRow()
-        guard row.count > 1, let me = row.firstIndex(where: { $0 === self }) else { return mx }
+        guard let me = row.firstIndex(where: { $0 === self }) else { return mx }
+        let gap = 6 * world.scale
         var at: [CGFloat] = [0]
-        for i in 1..<row.count { at.append(at[i - 1] + row[i - 1].bodyHalf + row[i].bodyHalf + 6 * world.scale) }
+        for i in 1..<max(1, row.count) { at.append(at[i - 1] + row[i - 1].bodyHalf + row[i].bodyHalf + gap) }
         let a = world.area(near: CGPoint(x: mx, y: my))
         let lo = a.minX + margin, hi = max(lo, a.maxX - margin), span = at[row.count - 1]
         if span > hi - lo { return lo + at[me] * (hi - lo) / span }      // a very full screen: as far apart as there's room for
-        return clamp(mx - span / 2, lo, hi - span) + at[me]
+        let start = clamp(mx - span / 2, lo, hi - span)
+        // the row opens up around anybody who's asleep there, so nobody ends up standing on them
+        let resting = world.pets.filter { $0.stayingHere && !$0.inAir && $0.edge == edge && abs($0.y - y) < 30 }.sorted { $0.x < $1.x }
+        guard !resting.isEmpty else { return start + at[me] }
+        var spots: [CGFloat] = []
+        for (i, q) in row.enumerated() {
+            var c = i == 0 ? start : max(start + at[i], spots[i - 1] + row[i - 1].bodyHalf + q.bodyHalf + gap)
+            for o in resting where abs(o.x - c) < q.bodyHalf + o.bodyHalf + gap { c = o.x + q.bodyHalf + o.bodyHalf + gap }
+            spots.append(c)
+        }
+        if let last = spots.last, last > hi { return row.count == 1 ? roomy(start) : start + at[me] }    // no room to open up
+        return spots[me]
     }
 
     func floorClamp(_ v: CGFloat) -> CGFloat {

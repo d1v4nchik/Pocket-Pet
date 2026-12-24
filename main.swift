@@ -176,6 +176,26 @@ if args.contains("--crowd-test") {
                 play("  all on one spot, nap", 12) { quiet() }
                 for q in w.pets where q.isAsleep { q.forcedNap = false; q.setMode(.idle) }
             }
+            // a video while one pet's fast asleep right where the others would sit, and later one more nodding off
+            let a = w.area(near: CGPoint(x: 800, y: 0))
+            for q in w.pets { q.food = nil; q.pal = nil; q.game = nil; q.setMode(.idle) }
+            play("  before the video", 6) { quiet() }
+            let sleeper = w.pets[3]
+            for corner in [true, false] {
+                sleeper.forcedNap = true; sleeper.napUntil = .infinity; sleeper.setMode(.sleeping)
+                sleeper.x = corner ? a.minX + 260 : a.maxX - 260
+                if !on { sleeper.p = sleeper.perimeterP(nearX: sleeper.x, y: a.minY) }
+                w.videoFrame = CGRect(x: a.minX + 200, y: a.minY + 200, width: a.width - 400, height: a.height - 300)
+                w.videoPID = 1
+                play("  video, one asleep at the \(corner ? "left" : "right") corner", 25) { quiet(); w.lastVideoSeen = w.t }
+                print("     from the left: \(w.pets.sorted { $0.x < $1.x }.map { "\($0.species.rawValue) \(Int($0.x)) \($0.mode)" }.joined(separator: ", "))")
+                w.videoPID = nil; w.videoFrame = nil; w.lastVideoSeen = -1000
+                w.releaseButterfly()
+                play("  butterfly, that one still asleep", 21) { quiet() }
+                for it in w.items { it.close() }
+                sleeper.forcedNap = false; sleeper.setMode(.idle)
+                play("  after", 8) { quiet() }
+            }
             play("  left alone, playing", 180) {}
         }
         w.setGravity(true)

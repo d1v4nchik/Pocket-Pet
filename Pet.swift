@@ -215,6 +215,7 @@ final class Pet {
     var sliding = false           // dragged along the top edge in fullscreen
     var flyUntil = 0.0                // a bat's free flight: when it heads home to hang again
     var seatLeft: Bool?               // watching a video: sitting at its bottom-left corner (or bottom-right)
+    var seatOff: CGFloat = 0, seatX: CGFloat?, nextSeatCheck = 0.0      // its seat: how far from that corner, and where that is now
     var highFiveAt = -10.0            // paw on the glass: when you last high-fived it
     var tuck = 0.0, lastTuckT = 0.0   // the turtle: how far into its shell (0 out, 1 all the way in)
     // the rat: a quick dash (or bolting from a cat), and when it next looks round for cats
@@ -739,7 +740,7 @@ final class Pet {
             spawnBang()
             world.synth.play("yawn")
         case .watching:
-            seated = false; seatLeft = nil; watchingSince = t
+            seated = false; seatLeft = nil; seatX = nil; watchingSince = t
             if !inAir { spawnBang() }          // a "!" the moment it notices, before it runs over
             nextReact = t + rnd(30, 60)
         case .ball:
@@ -1553,24 +1554,20 @@ final class Pet {
         }
         if let f = world.videoFrame {
             let r = world.xRange(margin)
-            // the bottom corner of the video nearest to it (chosen once, so it doesn't change its mind); several pets on
-            // the same side sit in a row from that corner, so nobody sits on anybody
+            // near the bottom corner of the video nearest to it (chosen once, so it doesn't change its mind), on the first
+            // free spot from there: not on another pet that's watching, nor on one that's asleep. It keeps its seat, and
+            // moves along with the video, until somebody who was there first is in the way
             if seatLeft == nil { seatLeft = abs(x - f.minX) < abs(x - f.maxX) }
             let left = seatLeft!
-            // in the order they came to watch, each a body's width from the next; squeezed up if the row's too long
-            let all = world.pets.filter { $0.mode == .watching && $0.seatLeft != nil }
-            let row = all.filter { $0.seatLeft == left }.sorted { ($0.watchingSince, $0.petIndex) < ($1.watchingSince, $1.petIndex) }
-            let corner = left ? f.minX + 60 * s / 4 : f.maxX - 60 * s / 4
-            var ahead: CGFloat = 0, full: CGFloat = 0
-            for (i, q) in row.enumerated() where i > 0 {
-                full += row[i - 1].bodyHalf + q.bodyHalf + 10 * world.scale
-                if q === self { ahead = full }
+            let corner = clamp(left ? f.minX + 60 * s / 4 : f.maxX - 60 * s / 4, r.lowerBound, r.upperBound)
+            if seatX == nil || t > nextSeatCheck {
+                nextSeatCheck = t + 0.5
+                let now = clamp(corner + seatOff, r.lowerBound, r.upperBound)
+                if seatX == nil || !seatFree(now) { seatOff = findSeat(from: corner, under: f, in: r) - corner }
             }
-            var room = left ? r.upperBound - corner : corner - r.lowerBound
-            if all.count > row.count { room = min(room, f.width / 2 - 25 * world.scale) }      // the others' row starts at the other corner
-            if full > room { ahead *= max(0, room) / full }
-            let seatX = clamp(corner + (left ? 1 : -1) * ahead, r.lowerBound, r.upperBound)
-            let target = floorTarget(seatX, area().minY)
+            let seat = clamp(corner + seatOff, r.lowerBound, r.upperBound)
+            seatX = seat
+            let target = floorTarget(seat, area().minY)
             if seated && abs(trackDelta(target)) > 14 * world.scale { seated = false }
             if !seated {
                 // hurry over so it doesn't miss the start
