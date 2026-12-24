@@ -52,7 +52,7 @@ final class Look {
     // MARK: Today's
 
     /// Every look there is, by the season it's for.
-    static let all: [Season: Look] = [.winter: .winter, .newYear: .newYear]
+    static let all: [Season: Look] = [.winter: .winter, .newYear: .newYear, .lunarNewYear: .lunarNewYear]
     /// The Seasonal looks switch in Settings.
     static var wanted = true
     /// What the menu, the cards and the settings window wear today; nil is the normal look.

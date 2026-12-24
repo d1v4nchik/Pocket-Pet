@@ -10,7 +10,7 @@ enum Season: String, CaseIterable {
     case winter
 
     /// Seasons with a menu look of their own. The others are only dates until theirs is drawn; add each one here then.
-    static let menuLooks: Set<Season> = [.winter, .newYear]
+    static let menuLooks: Set<Season> = [.winter, .newYear, .lunarNewYear]
 
     /// What it's called in Settings.
     var title: String {
