@@ -195,7 +195,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
     }
 
     var vocal: (word: String, sound: String) {
-        if self == .parrot { return (["HELLO!", "SQUAWK!", "HI THERE", "PRETTY BIRD"].randomElement()!, "squawk") }
+        if self == .parrot { return (["HELLO!", "SQUAWK!", "HI THERE", "PRETTY BIRD"].randomElement()!, "whistle") }
         if self == .fox { return ("YIP", "yip") }
         if self == .sheep { return (["BAA!", "MEEH", "BAA BAA"].randomElement()!, "baa") }
         if self == .giraffe { return (["HUMMM", "HMM?", "MMMM"].randomElement()!, "hum") }     // giraffes hum, very low
@@ -204,7 +204,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         switch family {
         case .bird: return ("HONK", "honk")
         case .dog: return ("WOOF", "woof")
-        case .cat: return ("MEOW", self == .ginger ? "meow" : "meow-\(rawValue)")     // each cat has its own
+        case .cat: return ("MEOW", "meow")
         case .bat: return ("SQUEAK", "chitter")
         case .turtle: return ("HMM", "mm")
         case .rodent: return (["SQUEAK!", "EEP", "SQUEAK SQUEAK"].randomElement()!, "squeak")
@@ -215,7 +215,6 @@ enum Species: String, CaseIterable, Identifiable, Codable {
     var cheer: String {
         switch self {
         case .goose: return "quack"
-        case .parrot: return "whistle"
         case .sheep: return "meh"
         case .redPanda: return "twitter"
         default: return family == .cat ? "mrrp" : vocal.sound

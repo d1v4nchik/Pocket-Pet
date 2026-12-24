@@ -972,7 +972,7 @@ extension Pet {
         let parrot = species == .parrot ? self : f, other = parrot === self ? f : self
         let both = species == .parrot && f.species == .parrot
         let word = both ? "HELLO" : other.species.vocal.word
-        let sound = other.species == .parrot ? "squawk" : other.species.vocal.sound
+        let sound = other.species.vocal.sound
         switch stage {
         case 1:
             if stageT < lastDT + 0.001 {
