@@ -147,7 +147,7 @@ extension Pet {
             else if plot == 1 { f.join(f.family == .rodent ? .wary : .greet, self) }
             else { f.join(.greet, self) }
             if plot == 3 {                                   // they've just spotted each other: no walking over
-                f.spawnBang(); f.say([f.eek], 1.2); world.synth.play("chirp")
+                f.spawnBang(); f.say([f.eek], 1.2); world.synth.play(f.species.cheer)
                 if !f.inPlace { f.hopV = 200 * s / 4 }
                 socialGoal = nil
             } else {
@@ -283,7 +283,7 @@ extension Pet {
         case (.fight, _): break                            // the fight scene handles its own steps
         case (.chase, 1):
             join(.bow, f); f.join(.greet, self)
-            world.synth.play(species.vocal.sound); if chance(0.6) { say([family == .dog && !species.hoofed ? "RUFF!" : species.vocal.word + "!"], 1) }
+            world.synth.play(species.vocal.sound); if chance(0.6) { say([species == .dalmatian ? "RUFF!" : species.vocal.word + "!"], 1) }
         case (.mouse, 1):
             let cat = family == .cat ? self : f, rat = cat === self ? f : self
             switch plot {
@@ -299,7 +299,7 @@ extension Pet {
             cat.join(.wary, dog); dog.join(.greet, cat)
         case (.snub, 1):
             join(.bow, f); f.join(.greet, self)
-            world.synth.play(species.vocal.sound); say([species.hoofed ? species.vocal.word : "RUFF!"], 1)
+            world.synth.play(species.vocal.sound); say([species == .dalmatian ? "RUFF!" : species.vocal.word], 1)
         case (.snub, 2): f.join(.snub, self)
         default: break
         }
@@ -375,7 +375,7 @@ extension Pet {
                 a.join(.pounce, b); b.join(.swat, a)
                 let travel = max(0, abs(b.x - a.x) - (a.noseReach + b.noseReach - 6 * s))
                 if !a.inPlace { a.hopV = 330 * s / 4; a.leapV = CGFloat(a.facing) * travel / 0.44 } else { a.hopV = 200 * s / 4 }
-                world.synth.play(a.family == .cat ? a.mrrp : a.species.hoofed ? a.species.vocal.sound : "woof")
+                world.synth.play(a.family == .cat ? a.mrrp : a.species.vocal.sound)
                 if chance(0.5) { a.say([a.species == .redPanda ? "HUFF!" : a.family == .cat ? "MRRP!" : a.species.hoofed ? "HMPF!" : "RUFF!"], 1) }
             }
         case 2:                                                       // in the air
@@ -465,7 +465,7 @@ extension Pet {
                 if hiss {
                     stage = 10; stageT = 0
                     cat.join(.hiss, dog); dog.join(.startled, cat)
-                    world.synth.play("hiss"); cat.say([cat.species == .redPanda ? "HUFF!" : "HSSS!"], 1.2)     // a red panda's huff
+                    world.synth.play(cat.species.alarm); cat.say([cat.species == .redPanda ? "HUFF!" : "HSSS!"], 1.2)     // a red panda's huff
                     if !dog.inPlace { dog.hopV = 170 * s / 4 }
                     dog.spawnBang()
                 } else { enter(.wary, f, 2) }
@@ -531,7 +531,7 @@ extension Pet {
                 if !cat.inPlace { cat.hopV = 330 * s / 4; cat.leapV = CGFloat(cat.facing) * travel / 0.44 } else { cat.hopV = 200 * s / 4 }
                 world.synth.play(cat.mrrp); if chance(0.5) { cat.say(["MRRP!"], 1) }
                 rat.join(.startled, cat); rat.spawnBang(); rat.say([["EEK!", "SQUEAK!", "EEP!"].randomElement()!], 1.1)
-                world.synth.play("chirp")
+                world.synth.play("squeak")
                 if !rat.inPlace { rat.hopV = 240 * s / 4; rat.leapAway(from: cat, 120) }
             }
         case 2:                                                       // the cat lands where the rat just was
@@ -545,7 +545,7 @@ extension Pet {
             }
         case 4:                                                       // safe: up on its hind legs, peeking back
             if rat.social == .flee && (rat.socialGoal == nil || stageT > 1.2) {
-                rat.join(.peek, cat); world.synth.play("chirp")
+                rat.join(.peek, cat); world.synth.play("squeak")
             }
             if stageT > 2.6 {
                 if chance(0.45) && !rat.inPlace {                     // the cheek of it: it sneaks back
@@ -593,7 +593,7 @@ extension Pet {
                 rat.riding = sheep; rat.rideHop = 0; rat.rideStart = rat.x
                 rat.facing = sheep.x > rat.x ? 1 : -1
                 rat.panel.orderFrontRegardless()                     // drawn in front of the sheep
-                world.synth.play("chirp"); rat.say([plot == 1 ? "HIDE ME!" : "HUP!"], 0.8)
+                world.synth.play("squeak"); rat.say([plot == 1 ? "HIDE ME!" : "HUP!"], 0.8)
             }
         case 2:                                                       // scrambling up
             rat.rideHop = min(1, stageT / 0.5)
@@ -619,7 +619,7 @@ extension Pet {
             }
             if cross(4.6) {
                 rat.say([plot == 1 ? ["SAFE!", "PHEW!", "CAN'T GET ME!"].randomElement()! : ["WHEE!", "TALL!", "HI UP HERE!"].randomElement()!], 1.2)
-                world.synth.play("chirp")
+                world.synth.play("squeak")
             }
             if stageT > stageLen && sheep.socialGoal == nil {
                 stage = 4; stageT = 0
@@ -628,7 +628,7 @@ extension Pet {
                 if abs(land - sheep.x) < sheep.bodyHalf { land = rat.floorClamp(sheep.x - side * (sheep.bodyHalf + rat.bodyHalf + 6 * s)) }
                 rat.rideStart = land
                 rat.facing = land > sheep.x ? 1 : -1
-                world.synth.play("chirp")
+                world.synth.play("squeak")
             }
         case 4:                                                       // hops down in front
             rat.rideHop = max(0, 1 - stageT / 0.45)

@@ -186,18 +186,39 @@ enum Species: String, CaseIterable, Identifiable, Codable {
 
     var vocal: (word: String, sound: String) {
         if self == .parrot { return (["HELLO!", "SQUAWK!", "HI THERE", "PRETTY BIRD"].randomElement()!, "squawk") }
-        if self == .fox { return ("YIP", "woof") }
+        if self == .fox { return ("YIP", "yip") }
         if self == .sheep { return (["BAA!", "MEEH", "BAA BAA"].randomElement()!, "baa") }
         if self == .giraffe { return (["HUMMM", "HMM?", "MMMM"].randomElement()!, "hum") }     // giraffes hum, very low
-        if self == .shark { return (["CHOMP!", "BLUB", "NOM NOM"].randomElement()!, "pop") }
-        if self == .redPanda { return ("EEP", "chirp") }          // a red panda's twitter
+        if self == .shark { return (["CHOMP!", "BLUB", "NOM NOM"].randomElement()!, "blub") }
+        if self == .redPanda { return ("EEP", "twitter") }        // a red panda's twitter
         switch family {
         case .bird: return ("HONK", "honk")
         case .dog: return ("WOOF", "woof")
-        case .cat: return ("MEOW", "meow")
-        case .bat: return ("SQUEAK", "chirp")
-        case .turtle: return ("HMM", "pop")
-        case .rodent: return (["SQUEAK!", "EEP", "SQUEAK SQUEAK"].randomElement()!, "chirp")
+        case .cat: return ("MEOW", self == .ginger ? "meow" : "meow-\(rawValue)")     // each cat has its own
+        case .bat: return ("SQUEAK", "chitter")
+        case .turtle: return ("HMM", "mm")
+        case .rodent: return (["SQUEAK!", "EEP", "SQUEAK SQUEAK"].randomElement()!, "squeak")
+        }
+    }
+
+    /// Its small happy sound: a snack, a pat, picked up, hello.
+    var cheer: String {
+        switch self {
+        case .goose: return "quack"
+        case .parrot: return "whistle"
+        case .sheep: return "meh"
+        case .redPanda: return "twitter"
+        default: return family == .cat ? "mrrp" : vocal.sound
+        }
+    }
+
+    /// Cross, or startled into the air.
+    var alarm: String {
+        switch self {
+        case .goose: return "honk2"
+        case .redPanda: return "huff"
+        case .turtle: return "sigh"             // a tortoise pulling into its shell pushes its breath out
+        default: return family == .cat ? "hiss" : vocal.sound
         }
     }
 

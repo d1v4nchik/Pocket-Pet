@@ -279,12 +279,11 @@ final class Pet {
     /// Its place in the line-up: 0 your main pet, then the others in the order they came along.
     var petIndex: Int { world.pets.firstIndex { $0 === self } ?? 0 }
     /// A red panda is cat-like in this app, but it twitters instead of mrrping, never purrs, and squeaks instead of shrieking.
-    var mrrp: String { species == .redPanda ? "chirp" : "mrrp" }
-    var purr: String { species == .redPanda || family == .rodent ? "chirp" : "purr" }
+    var mrrp: String { species.cheer }
+    var purr: String { family == .cat && species != .redPanda ? "purr" : species.cheer }
     var eek: String { species == .redPanda ? "EEP!" : "EEK!" }
     var isBird: Bool { species.isBird }
     /// What a bird says when startled, picked up or told off (the shark blows a bubble).
-    var birdCall: String { species == .shark ? "pop" : "squawk" }
     /// Walking the screen edges instead of the floor: zero gravity, or a fullscreen app (then only the top edge).
     /// While it plays with a friend down on the bottom edge (gravity off), it's on the floor like any other pet.
     var wallMode: Bool {
@@ -615,7 +614,7 @@ final class Pet {
             releaseFood()
             spawnBang()
             say([family == .cat ? eek : "WHOA!"], 1.4)
-            world.synth.play(family == .cat ? "hiss" : species == .giraffe ? "hum" : "woof")
+            world.synth.play(species.alarm)
             hopY = 0; hopV = 0; umbrella = false
             vx = 0; vy = 1500 * s / 4
             setMode(.drift)
@@ -658,7 +657,7 @@ final class Pet {
         vx = CGFloat(facing) * 60; vy = -120 * s / 4
         flyGoal = .wander; flyTarget = nil; afterLand = nil
         flyUntil = t + rnd(10, 28)
-        world.synth.play("chirp")
+        world.synth.play(species.cheer)
         setMode(.fly)
     }
 
@@ -989,7 +988,7 @@ final class Pet {
     func startleStudying() {
         spawnBang()
         say([["HUH?!", "I'M AWAKE!", "I WAS READING!"].randomElement()!], 1.4)
-        world.synth.play(isBird ? birdCall : species.vocal.sound)
+        world.synth.play(species.vocal.sound)
         if !inPlace || stillness < 2 { hopV = 230 * s / 4 }
         studyState = 3; studyUntil = t + 1.3; dozeAt = t + rnd(300, 700)
     }
@@ -1008,7 +1007,7 @@ final class Pet {
         } else {
             say(["HI!"], 1.8)
         }
-        world.synth.play(family == .cat ? mrrp : "chirp")
+        world.synth.play(species.cheer)
     }
 
     func idleThink(_ dt: Double) {
@@ -1025,7 +1024,7 @@ final class Pet {
         // your cursor resting on it: it comes right up to the glass and presses a paw against it
         if mouseInside && t - cursorMovedAt > 1.0 && act != .press && (edge == 0 || family == .bat) && !isBird && family != .turtle && family != .rodent && !species.hoofed && chance(dt * 1.5) {   // (no hoof up on the glass)
             act = .press; actT = 0; actDur = rnd(3, 4.5)
-            world.synth.play(family == .cat ? mrrp : "chirp")
+            world.synth.play(species.cheer)
             return
         }
         if friendThink() { return }
@@ -1266,7 +1265,7 @@ final class Pet {
         else {
             vx = (Bool.random() ? 1 : -1) * CGFloat(rnd(380, 560)) * s / 4
             vy = -CGFloat(rnd(750, 1000)) * s / 4
-            world.synth.play("chirp")
+            world.synth.play(species.cheer)
         }
         setMode(.drift)
     }
@@ -1615,7 +1614,7 @@ final class Pet {
             happiness = min(100, happiness + (favorite ? 12 : 6))
             hearts(favorite ? 6 : 4)
             say([favorite ? "MY FAVORITE!" : "YUM!"], 1.8)
-            world.synth.play(family == .cat ? purr : "chirp")
+            world.synth.play(purr)
             setMode(.idle)
             act = family == .cat || family == .rodent ? .groom : .stand; actT = 0; actDur = 2.5
         }
@@ -1834,7 +1833,7 @@ final class Pet {
         happiness = min(100, happiness + 6)
         blushUntil = t + 2.5
         hearts(3)
-        world.synth.play(family == .cat ? purr : "chirp")
+        world.synth.play(purr)
         if family == .cat && chance(0.6) { say(["PRRR"], 1.4) }
         switch mode {
         case .idle, .walk, .beg, .vocal:
@@ -1848,7 +1847,7 @@ final class Pet {
     func admire() {
         hearts(4)
         say([["CUTE!", "FANCY!", "SO STYLISH", "♥ ♥ ♥"].randomElement()!], 1.6)
-        world.synth.play("chirp")
+        world.synth.play(species.cheer)
         if mode == .idle || mode == .walk { setMode(.petted) }
     }
 
@@ -1929,10 +1928,10 @@ final class Pet {
     func noticeShark(_ sh: Pet) {
         if species == .shark { hearts(1); say(["♥"], 0.9); return }
         switch family {
-        case .cat: say([["HSS!", "*SWAT*"].randomElement()!], 1.0); world.synth.play("hiss")
-        case .dog: say([species == .sheep ? "BAA!" : species == .giraffe ? "HUMMM!" : ["WOOF!", "WOOF WOOF!"].randomElement()!], 1.0); world.synth.play(species.vocal.sound)
+        case .cat: say([["HSS!", "*SWAT*"].randomElement()!], 1.0); world.synth.play(species.alarm)
+        case .dog: say([species == .sheep ? "BAA!" : species == .giraffe ? "HUMMM!" : species == .fox ? "YIP!" : ["WOOF!", "WOOF WOOF!"].randomElement()!], 1.0); world.synth.play(species.vocal.sound)
         case .bird, .bat:
-            say([family == .bat ? "EEP!" : eek], 0.9); world.synth.play(isBird ? birdCall : species.vocal.sound)
+            say([family == .bat ? "EEP!" : eek], 0.9); world.synth.play(species.vocal.sound)
             if inAir {                                   // darts off out of its way
                 let b = flyBounds(), away: CGFloat = x >= sh.x ? 1 : -1
                 flyTarget = CGPoint(x: clamp(x + away * 60 * s, b.minX, b.maxX), y: clamp(y + (y >= sh.y ? 1 : -1) * 30 * s, b.minY, b.maxY))
@@ -1947,7 +1946,7 @@ final class Pet {
         if let f = circling {
             if t > circleUntil || f.mode == .held || !world.pets.contains(where: { $0 === f }) {
                 circling = nil; nextFlyPick = t
-                hearts(2); say([["♥", "HI!"].randomElement()!], 1.0); world.synth.play(birdCall)
+                hearts(2); say([["♥", "HI!"].randomElement()!], 1.0); world.synth.play(species.cheer)
                 return false
             }
             circleA += dt * 0.9
@@ -2040,7 +2039,7 @@ final class Pet {
         releaseFood()
         spawnBang()
         say([["EEK!", "SQUEAK!", "EEP!"].randomElement()!], 1.2)
-        world.synth.play("chirp")
+        world.synth.play(species.cheer)
         facing = cat.x > x ? 1 : -1               // frozen, staring at it
         if !inPlace { hopV = 200 * s / 4 }
         scaredUntil = t + rnd(0.6, 1.0)
@@ -2079,7 +2078,7 @@ final class Pet {
         riding = sheep; rideStart = x; rideHop = 0.5
         facing = sheep.x > x ? 1 : -1
         panel.orderFrontRegardless()                                 // drawn in front of the sheep
-        world.synth.play("chirp"); say(["HUP!"], 0.8)
+        world.synth.play(species.cheer); say(["HUP!"], 0.8)
     }
 
     /// A busy cat still looks over when the rat squeaks at it.
@@ -2116,7 +2115,7 @@ final class Pet {
         forcedNap = false
         spawnBang()
         say([family == .cat ? eek : species == .sheep ? "MEEEH!" : species == .giraffe ? "HMPF!!" : family == .dog ? "YIKES!" : isBird ? "AAAH!" : "EEK!"], 1.6)
-        world.synth.play(family == .cat ? "hiss" : family == .bird ? birdCall : species.vocal.sound)
+        world.synth.play(species.alarm)
         hopV = 260 * s / 4                     // a jolt, then it shrinks down and trembles
         scaredUntil = t + 2.4
         for i in 0..<3 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35 + Double(i) * 0.45) { [weak self] in self?.spawnDrop() } }
@@ -2191,7 +2190,7 @@ final class Pet {
             grab = species == .turtle ? CGPoint(x: CGFloat(-8 * facing) * s, y: 11 * s) : CGPoint(x: 0, y: (isBird ? 14 : 22) * s)
             setMode(.held)
             if species == .giraffe { neckGrabbed(at: m, standing: standing) }
-            world.synth.play(family == .cat ? mrrp : (isBird ? birdCall : "chirp"))
+            world.synth.play(species == .goose ? "honk" : species.cheer)
             say([chance(0.5) ? "HEY!" : "WHEE!"], 1.2)
             world.closePopover()
         }
@@ -2265,7 +2264,7 @@ final class Pet {
         clicks.append(t)
         clicks.removeAll { t - $0 > 2.5 }
         if mode == .idle && act == .press {                // its paw was up against the glass: a high five
-            hearts(3); stars(4); say(["HIGH FIVE!"], 1.2); world.synth.play(family == .cat ? mrrp : "chirp")
+            hearts(3); stars(4); say(["HIGH FIVE!"], 1.2); world.synth.play(species.cheer)
             highFiveAt = t
             happiness = min(100, happiness + 4); actDur = actT + 1.6
             return
@@ -2277,7 +2276,7 @@ final class Pet {
         case .study:                                   // reading: a quiet happy answer, without leaving its book
             hearts(1); blushUntil = t + 1.5
             say([["♥", "HI!", "*SMILES*", "SHH... READING"].randomElement()!], 1.2)
-            world.synth.play(family == .cat ? purr : "chirp")
+            world.synth.play(purr)
             happiness = min(100, happiness + 1)
             return
         case .sleeping, .yawning, .catnap:
@@ -2301,14 +2300,14 @@ final class Pet {
             return
         }
         if family == .bat && edge == 2 && clicks.count <= 2 && !inPlace && chance(0.6) {      // a hanging bat: off for a little loop
-            say(["WHEE!"], 1); world.synth.play("chirp"); swoop(home: false); return
+            say(["WHEE!"], 1); world.synth.play(species.cheer); swoop(home: false); return
         }
         if clicks.count >= 5 {
             clicks.removeAll()
             setMode(.angry)
             let hiss = family == .cat
             say([hiss ? "HISS!" : "\(species.vocal.word)!!"], 1.4)
-            world.synth.play(hiss ? "hiss" : (isBird ? "honk2" : species == .giraffe ? "hum" : "woof"))
+            world.synth.play(species.alarm)
             happiness = max(0, happiness - 3)
             return
         }
