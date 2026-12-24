@@ -340,7 +340,7 @@ extension Pet {
     func neckGrabbed(at m: CGPoint) {
         let h = hang ?? CGPoint(x: x + headAhead, y: y + (grip + CGFloat(neck)) * s)
         grab = CGPoint(x: m.x - h.x, y: m.y - h.y)
-        hang = h; hangV = .zero; vx = 0; vy = 0; aloft = 0
+        hang = h; hangV = .zero; vx = 0; vy = 0
     }
 
     /// In your hand: held by the head, all of it comes along, its neck easing back to its usual length.
@@ -354,6 +354,8 @@ extension Pet {
         x += (h.x - headAhead - x) * CGFloat(1 - pow(0.00001, dt))      // its body follows a touch behind
         x = clamp(x, h.x - headAhead - 8 * s, h.x - headAhead + 8 * s)
         neckPose(h)
+        // caught halfway down: its window keeps standing on the floor until its neck is short again
+        if tall > 0 && neck > 8 && !wallMode { neckWindow(h, fl) } else { aloft = 0; setTall(0) }
     }
 
     /// Let go: `v` is how fast your hand was going.
@@ -405,8 +407,15 @@ extension Pet {
             }
         }
         neckPose(h)
-        // its window stands on the floor and reaches up to its head: only the picture in it moves, never the window
+        neckWindow(h, fl)
+    }
+
+    /// Its window stands on the floor and reaches up to its head: only the picture in it moves, never the window. It
+    /// never reaches past the top of the screen, where macOS would push it down or trim it.
+    private func neckWindow(_ h: CGPoint, _ fl: CGFloat) {
+        let top = ((world.area(near: CGPoint(x: x, y: y)).maxY - fl) / s + 1).rounded(.down) * s
         aloft = Double((y - fl) / s)
+        if top != roof { roof = top; if tall > 0 { sizeWindow() } }
         makeTall(Int(((h.y - fl) / s - grip).rounded(.up)) - 8)
     }
 
@@ -442,6 +451,7 @@ extension Pet {
         guard rows != tall else { return }
         for i in particles.indices { particles[i].y += Double(rows - tall) }      // hearts and puffs stay where they are
         tall = rows
+        if rows == 0 { roof = .infinity }
         sizeWindow()
     }
 }

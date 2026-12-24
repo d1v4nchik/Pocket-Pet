@@ -223,6 +223,7 @@ final class Pet {
     // floor (and since when), and the extra rows its window has for all that
     var neck = 0.0, neckLean = 0.0, tall = 0
     var aloft = 0.0                 // how far its feet are above the floor while its window stands on the floor under it (cells)
+    var roof = CGFloat.infinity     // the most its window may be, stood on the floor, to stay on the screen (points)
     var resized = false, arriving = false
     var dozing = false              // asleep, but only just: its head is still up
     var hang: CGPoint?, hangV = CGVector.zero, feetDown = false, feetAt = -10.0
@@ -365,7 +366,7 @@ final class Pet {
     }
 
     /// How tall the window is: as tall as it's wide, except while the giraffe's neck is stretched.
-    var sideH: CGFloat { side + CGFloat(tall) * s }
+    var sideH: CGFloat { min(side + CGFloat(tall) * s, max(side, roof)) }
 
     func sizeWindow() {
         guard panel != nil else { return }
