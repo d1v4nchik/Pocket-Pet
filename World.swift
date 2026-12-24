@@ -1408,24 +1408,21 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     static func dayKey() -> String { let d = Calendar.current.dateComponents([.year, .month, .day], from: waterNow); return "\(d.year!)-\(d.month!)-\(d.day!)" }
 
-    /// The pet sits up with a glass of water and a card asks whether you've had some.
+    /// The pet sits up with a glass of water and a small card asks whether you've had some.
     func remindWater() {
-        let title = waterSnoozes > 0 ? ["Still thirsty?", "Water time, for real"].randomElement()!
-                                     : ["Water break?", "Time for a sip", "Stay hydrated!", "Thirsty?", "Glug glug?"].randomElement()!
         pet.offerWater(for: 60)
         synth.play("pop")
         for i in 0..<3 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.35) { [weak self] in self?.pet.spawnDrop() } }
         let (tip, below) = pet.bubbleTip()
-        waterCard.show(waterView(title: title, answer: { [weak self] drank in
+        waterCard.show(waterView(answer: { [weak self] drank in
             if drank { self?.drankWater() } else { self?.snoozeWater() }
         }), tip: tip, below: below, until: t + 60)
     }
 
-    func waterView(title: String, done: Bool = false, answer: @escaping (Bool) -> Void = { _ in }) -> WaterView {
+    func waterView(done: Bool = false, answer: @escaping (Bool) -> Void = { _ in }) -> WaterView {
         let goal = waterGoalML, today = waterToday
-        let glasses = waterUnit == .glasses && goal % glassML == 0 && goal / glassML <= 12
-        return WaterView(title: title, line: waterLine, progress: Double(today) / Double(max(1, goal)),
-                         dots: glasses ? (today / glassML, goal / glassML) : nil, pace: paceText,
+        return WaterView(had: waterText(today, unit: false), goal: waterText(goal, unit: waterUnit != .glasses),   // the picture says glasses
+                         progress: Double(today) / Double(max(1, goal)),
                          drink: waterUnit == .sips ? "I took a sip" : "I drank some", done: done, answer: answer)
     }
 
@@ -1441,7 +1438,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         guard !popover.isShown else { return }          // counted from the menu: no card on top of it
         let (tip, below) = pet.bubbleTip()
         withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) {
-            waterCard.show(waterView(title: "", done: true), tip: tip, below: below, until: t + 2.2)
+            waterCard.show(waterView(done: true), tip: tip, below: below, until: t + 2.2)
         }
     }
 

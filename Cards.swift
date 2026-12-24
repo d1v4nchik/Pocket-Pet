@@ -472,56 +472,81 @@ struct NameTagView: View {
     }
 }
 
-/// The water reminder: a pixel glass that fills up over the day, how you're doing, and two answers. After "I drank
-/// some" it shows the glass fuller for a moment, then closes.
+/// The water reminder, on one line: a glass that fills up over the day, how much you've had, and two answers (an x
+/// for later, a tick for "I drank some"). After the tick it shows the new count for a moment, then closes.
 struct WaterView: View {
-    let title: String
-    let line: String                    // "3 of 8 glasses today", "750 of 2,000 ml today"
+    let had, goal: String               // "3" and "8", "750" and "2,000 ml"
     let progress: Double
-    var dots: (Int, Int)? = nil         // glasses had and goal, drawn as dots when they fit
-    var pace = ""
     var drink = "I drank some"
     var done = false
     var answer: (Bool) -> Void = { _ in }
 
     var body: some View {
-        let blue = Color(red: 0.24, green: 0.61, blue: 0.94)
-        HStack(alignment: .center, spacing: 12) {
-            Image(nsImage: waterGlassImage(progress))
-                .interpolation(.none)
-                .transition(.scale.combined(with: .opacity))
-                .id(Int(progress * 100))
-            VStack(alignment: .leading, spacing: 6) {
-                Text(done ? (progress >= 1 ? "Goal reached!" : "Nice, keep it up!") : title).font(Look.today?.title(18) ?? .system(size: 12.5, weight: .semibold))
-                Text(line).font(.system(size: 11)).foregroundStyle(.secondary)
-                if let (had, goal) = dots {
-                    HStack(spacing: 3) {
-                        ForEach(0..<goal, id: \.self) { i in
-                            Capsule().fill(i < had ? blue : Color.primary.opacity(0.12)).frame(width: max(6, 112 / CGFloat(goal) - 3), height: 4)
-                        }
-                    }
-                } else {
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.primary.opacity(0.12))
-                            Capsule().fill(blue).frame(width: g.size.width * min(1, progress))
-                        }
-                    }
-                    .frame(width: 140, height: 4)
+        HStack(spacing: 9) {
+            WaterGlass(progress: progress)
+            HStack(spacing: 3.5) {
+                Text(had).fontWeight(.semibold)
+                Text("of \(goal)").foregroundStyle(.secondary)
+            }
+            .font(.system(size: 12.5)).monospacedDigit().lineLimit(1).fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Water: \(had) of \(goal) today")
+            if !done {
+                HStack(spacing: 7) {
+                    button("xmark", "Later", strong: false) { answer(false) }
+                    button("checkmark", drink, strong: true) { answer(true) }
                 }
-                if !pace.isEmpty && !done { Text(pace).font(.system(size: 10.5)).foregroundStyle(.secondary) }
-                if !done {
-                    HStack(spacing: 6) {
-                        Button("Later") { answer(false) }.buttonStyle(Pill())
-                        Button(drink) { answer(true) }.buttonStyle(Pill(strong: true))
-                    }
-                    .padding(.top, 2)
-                }
+                .padding(.leading, 2)
             }
         }
-        .padding(.horizontal, 13).padding(.vertical, 11)
-        .frame(width: 262, alignment: .leading)
+        .frame(height: 27)
+        .padding(.leading, 12).padding(.trailing, done ? 14 : 9).padding(.vertical, 9)
         .card()
+    }
+
+    private func button(_ symbol: String, _ label: String, strong: Bool, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Image(systemName: symbol).font(.system(size: strong ? 12 : 10.5, weight: .bold)) }
+            .buttonStyle(RoundAnswer(strong: strong)).help(label).accessibilityLabel(label)
+    }
+}
+
+/// A round button on a card. The strong one is filled with the accent color.
+private struct RoundAnswer: ButtonStyle {
+    let strong: Bool
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, strong: strong) }
+    struct Face: View {
+        let configuration: ButtonStyleConfiguration
+        let strong: Bool
+        @Environment(\.look) private var look
+        var body: some View {
+            let mark = strong ? look?.onAccent ?? Color.white : look?.ink ?? Color.primary
+            let fill = strong ? look?.accent ?? Color.accentColor : look?.tile ?? Color.primary.opacity(0.08)
+            configuration.label
+                .foregroundStyle(mark)
+                .frame(width: 27, height: 27)
+                .background(Circle().fill(fill))
+                .contentShape(Circle())
+                .opacity(configuration.isPressed ? 0.6 : 1)
+        }
+    }
+}
+
+/// A plain glass in the text's color, in pixels of two points: nine wide, eleven high, with up to nine rows of water.
+private struct WaterGlass: View {
+    let progress: Double
+    var body: some View {
+        let rows = CGFloat(max(1, min(9, Int((progress * 9).rounded()))))
+        ZStack(alignment: .bottom) {
+            HStack(spacing: 14) { Rectangle().frame(width: 2); Rectangle().frame(width: 2) }.padding(.bottom, 2)
+            Rectangle().frame(width: 14, height: 2)
+            VStack(spacing: 0) {
+                Color(red: 0.56, green: 0.82, blue: 1).frame(height: 2)
+                Color(red: 0.24, green: 0.61, blue: 0.94).frame(height: (rows - 1) * 2)
+            }
+            .frame(width: 14).padding(.bottom, 2)
+        }
+        .frame(width: 18, height: 22)
+        .accessibilityHidden(true)
     }
 }
 

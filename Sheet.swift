@@ -391,7 +391,11 @@ func renderSheet(_ path: String, only: String? = nil) {
                                                          ev(11, 5, "Biology lab report", day: 5), ev(9, 30, "Piano  Lesson", day: 1)], now: late))
         AgendaView(agenda: Agenda.build([], tasks: [ev(13, 20, "History essay", day: 1)], calendar: false, now: late))
         MusicCardView(player: sp, model: MusicCardModel())
-        WaterView(title: "Water break?", line: "3 of 8 glasses today", progress: 3 / 8, dots: (3, 8), pace: "On track")
+        HStack(spacing: 16) {
+            WaterView(had: "3", goal: "8", progress: 3 / 8)
+            WaterView(had: "4", goal: "8", progress: 4 / 8, done: true)
+            WaterView(had: "1,250", goal: "2,000 ml", progress: 0.625)
+        }
         BellView(bell: World().iconImage(.bell), title: "Alex", detail: "2 new messages")
         ToastView(title: "Goose is hidden", detail: "Press ⌃⌥P, or open Pocket Pet again, to bring them back.")
         AskView(title: "Sharing your screen?", detail: "Goose can hide until you're done.", yes: "Hide", no: "Stay")
@@ -465,7 +469,7 @@ func renderSheet(_ path: String, only: String? = nil) {
         lift(AnyView(AgendaView(agenda: Agenda.build(events, now: d.addingTimeInterval(9.75 * 3600)))))
         VStack(spacing: 22) {
             lift(AnyView(MusicCardView(player: sp, model: MusicCardModel())))
-            lift(AnyView(WaterView(title: "Water break?", line: "3 of 8 glasses today", progress: 3 / 8, dots: (3, 8), pace: "On track")))
+            lift(AnyView(WaterView(had: "3", goal: "8", progress: 3 / 8)))
         }
     }
     .padding(34)
