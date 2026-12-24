@@ -176,6 +176,9 @@ final class Pet {
     var napUntil = Double.infinity       // a nap from the menu: until then (forever = until you wake it)
     var scaredUntil = 0.0                // jolted awake by music: crouches and trembles until then
     // Several pets: walking over to a friend (to say hi, or to nap next to it), and when to think about it next
+    var shuffleTo: CGFloat?, nextRoomCheck = 0.0      // stepping aside for another pet while it types, listens...
+    var chasing = false                               // running after the butterfly or ball, until it's caught up
+    var watchingSince = 0.0
     weak var visiting: Pet?
     var napWithFriend = false, nextSocial = 0.0
     // A moment with a friend (Social.swift): what it's doing, with whom, where it's heading; the pet that walked over
@@ -721,6 +724,7 @@ final class Pet {
             return
         }
         guard m != mode else { return }
+        shuffleTo = nil; chasing = false
         let floorPlay = mode == .social && edgeWalker
         if mode == .eating { releaseFood() }
         if mode == .glide { umbrella = false; onLedge = false; ledgeY = 0 }
@@ -732,7 +736,7 @@ final class Pet {
             spawnBang()
             world.synth.play("yawn")
         case .watching:
-            seated = false; seatLeft = nil
+            seated = false; seatLeft = nil; watchingSince = t
             if !inAir { spawnBang() }          // a "!" the moment it notices, before it runs over
             nextReact = t + rnd(30, 60)
         case .ball:
@@ -860,6 +864,7 @@ final class Pet {
             }
         }
         if ratWatch() { return }
+        if settleApart(dt) { return }
         switch mode {
         case .held: if species == .giraffe { neckHeld(dt) }
         case .fly: flyThink(dt)
@@ -1044,7 +1049,7 @@ final class Pet {
             return
         }
         if friendThink() { return }
-        if modeT > 4 && makeRoom() { return }
+        if modeT > 2 && !following && makeRoom() { return }
         if flyMode && modeT > (t - world.lastPlay > 180 ? 20 : 1.5) * (family == .bat ? 4 : 1) {    // calm birds perch a while
             if family == .bat { batFlight() } else { takeOff() }
             return
@@ -1289,7 +1294,7 @@ final class Pet {
     func startWalk() {
         walkTarget = randomWalkTarget()
         if family == .rodent && !wallMode { walkTarget = floorClamp(x + clamp(walkTarget - x, -240, 240)) }   // a rat goes in short runs
-        if edge == 0 && !wallMode && !inAir { walkTarget = roomy(walkTarget) }     // not right on top of another pet
+        if !inAir { walkTarget = roomy(walkTarget) }     // not right on top of another pet
         running = false
         setMode(.walk)
     }
@@ -1547,11 +1552,21 @@ final class Pet {
             // the same side sit in a row from that corner, so nobody sits on anybody
             if seatLeft == nil { seatLeft = abs(x - f.minX) < abs(x - f.maxX) }
             let left = seatLeft!
-            let ahead = world.pets.prefix(petIndex).filter { $0.mode == .watching && $0.seatLeft == left }.count
+            // in the order they came to watch, each a body's width from the next; squeezed up if the row's too long
+            let all = world.pets.filter { $0.mode == .watching && $0.seatLeft != nil }
+            let row = all.filter { $0.seatLeft == left }.sorted { ($0.watchingSince, $0.petIndex) < ($1.watchingSince, $1.petIndex) }
             let corner = left ? f.minX + 60 * s / 4 : f.maxX - 60 * s / 4
-            let seatX = clamp(corner + (left ? 1 : -1) * CGFloat(ahead) * 28 * s, r.lowerBound, r.upperBound)
+            var ahead: CGFloat = 0, full: CGFloat = 0
+            for (i, q) in row.enumerated() where i > 0 {
+                full += row[i - 1].bodyHalf + q.bodyHalf + 10 * world.scale
+                if q === self { ahead = full }
+            }
+            var room = left ? r.upperBound - corner : corner - r.lowerBound
+            if all.count > row.count { room = min(room, f.width / 2 - 25 * world.scale) }      // the others' row starts at the other corner
+            if full > room { ahead *= max(0, room) / full }
+            let seatX = clamp(corner + (left ? 1 : -1) * ahead, r.lowerBound, r.upperBound)
             let target = floorTarget(seatX, area().minY)
-            if seated && abs(trackDelta(target)) > 140 { seated = false }
+            if seated && abs(trackDelta(target)) > 14 * world.scale { seated = false }
             if !seated {
                 // hurry over so it doesn't miss the start
                 // fast enough to get there in about a second from anywhere on the screen
@@ -1654,18 +1669,26 @@ final class Pet {
             return
         }
         if b.held { face(toward: CGPoint(x: b.x, y: b.y), dead: 10); return }
+        if !inPlace && world.ballChaser() !== self { waitForBall(b, dt); return }
         if world.gravity && !wallMode && !inAir {
-            let dir: CGFloat = b.x >= x ? 1 : -1
-            let kickX = b.x - dir * 9 * s
-            if abs(kickX - x) > 3 { go(kickX, speed: 150, dt, run: true) }
-            facing = Int(dir)
+            // it runs up to the ball and kicks as soon as it's in reach; one that rolls under it or bounces over it is
+            // kicked the way it's facing, instead of backing off and turning round again
+            let off = abs(b.x - x)
+            let dir: CGFloat = off < 4 * s ? CGFloat(facing) : b.x > x ? 1 : -1
+            if off > 14 * s { chasing = true } else if off < 7 * s { chasing = false }
+            if chasing { go(b.x, speed: 150, dt, run: true) }
+            if !chasing || inPlace { face(toward: CGPoint(x: b.x, y: b.y), dead: 4 * s) }
             let low = b.y - world.floorY(b.x, b.y) < 10 * s
-            if low && abs(b.x - (x + dir * 9 * s)) < 6 * s && t > nextKick { kick(b, CGVector(dx: dir, dy: 1)) }
+            if low && off < 15 * s && t > nextKick { facing = Int(dir); kick(b, CGVector(dx: dir, dy: 1)) }
         } else {
             if inAir {
                 flyTo(CGPoint(x: b.x - CGFloat(facing) * 10 * s, y: b.y), speed: 160, dt)
             } else {
-                go(perimeterP(nearX: b.x, y: b.y), speed: 150, dt, run: true)
+                // not after every little drift of the ball: that made it start and stop many times a second
+                let spot = perimeterP(nearX: b.x, y: b.y)
+                if abs(trackDelta(spot)) > 8 * s { chasing = true }
+                if chasing { if go(spot, speed: 150, dt, run: true) { chasing = false } }
+                else { face(toward: CGPoint(x: b.x, y: b.y), dead: 2 * s) }
             }
             let m = mouthPoint(), c = centerPoint()
             if hypot(b.x - m.x, b.y - m.y) < 10 * s && t > nextKick {
@@ -1673,6 +1696,21 @@ final class Pet {
                 kick(b, CGVector(dx: dx / d, dy: dy / d))
             }
         }
+    }
+
+    /// Somebody else is nearest the ball: it stays close and watches, ready for its turn when the ball comes its way.
+    func waitForBall(_ b: Item, _ dt: Double) {
+        let side: CGFloat = x < b.x ? -1 : 1
+        if inAir {
+            let n = CGFloat(world.pets.prefix(petIndex).filter { $0.mode == .ball && $0.inAir }.count)
+            flyTo(CGPoint(x: b.x + side * (36 + n * 18) * s, y: b.y + 12 * s), speed: 120, dt)
+            return
+        }
+        let spot = wallMode && !ceilingMode ? perimeterP(nearX: b.x, y: b.y) : floorTarget(b.x, b.y)
+        let off = abs(trackDelta(spot))
+        if off > 90 * s { chasing = true } else if off < 45 * s { chasing = false }
+        if chasing { go(spot, speed: 120, dt, run: true) }
+        else { face(toward: CGPoint(x: b.x, y: b.y), dead: 6 * s) }
     }
 
     func kick(_ b: Item, _ dir: CGVector) {
@@ -1697,11 +1735,17 @@ final class Pet {
         }
         if family == .bat && !inAir { edge = 0; inAir = true; vx = 0; vy = -60 }       // bats hunt moths on the wing
         if inAir {
-            flyTo(CGPoint(x: b.x - CGFloat(facing) * 12 * s, y: b.y - 8 * s), speed: 120, dt)
+            // from the side it's already on, each a bit further out than the one before, so they don't fly in a clump
+            let n = CGFloat(world.pets.prefix(petIndex).filter { $0.mode == .butterfly && $0.inAir }.count)
+            flyTo(CGPoint(x: b.x + (x < b.x ? -1 : 1) * (12 + n * 18) * s, y: b.y - 8 * s), speed: 120, dt)
         } else {
-            go(floorTarget(b.x, b.y), speed: 120, dt, run: true)
-            if inPlace { face(toward: CGPoint(x: b.x, y: b.y), dead: 6) }            // staying put: it reacts on the spot
-            let reach: CGFloat = (inPlace ? 80 : 40) * s / 4
+            // it runs after it until it's caught up, then stands and watches till the butterfly's well away again:
+            // keeping up with every flutter made it flip round and start and stop many times a second
+            let spot = floorTarget(rowSpot(around: b.x, y: b.y), b.y)
+            if !inPlace && abs(trackDelta(spot)) > 12 * s { chasing = true }
+            if chasing { if go(spot, speed: 120, dt, run: true) { chasing = false } }
+            else { face(toward: CGPoint(x: b.x, y: b.y), dead: inPlace ? 6 : 6 * s) }
+            let reach: CGFloat = (inPlace ? 80 : 60) * s / 4
             if edge == 0 && abs(b.x - x) < reach && b.y - y < 110 * s / 4 && hopY == 0 && chance(dt * (inPlace ? 1.6 : 2.5)) {
                 hopV = (inPlace ? 300 : 360) * s / 4
             }
@@ -1917,7 +1961,14 @@ final class Pet {
         guard mode == .idle || mode == .walk else { return }
         let raw = ceilingMode ? floorTarget(m.x, m.y) : wallMode ? perimeterP(nearX: m.x, y: m.y) : m.x
         let d = trackDelta(raw)
-        var target = raw - (d > 0 ? 1 : -1) * gap
+        // several following: they line up behind each other on their side of the cursor, instead of all on one spot
+        let line = world.pets.filter { q in
+            guard q !== self, q.following, [.idle, .walk].contains(q.mode), let g = trackGap(to: q) else { return false }
+            let theirs = d - g                                     // how far it still is from the cursor
+            return theirs * d > 0 && (abs(theirs), q.petIndex) < (abs(d), petIndex)
+        }
+        let ahead = line.reduce(CGFloat(0)) { $0 + 2 * $1.bodyHalf + 6 * world.scale }
+        var target = raw - (d > 0 ? 1 : -1) * (gap + ahead)
         if !wallMode { let r = world.xRange(margin); target = clamp(target, r.lowerBound, r.upperBound) }
         let far = abs(trackDelta(target))
         if mode == .idle {
@@ -2014,6 +2065,7 @@ final class Pet {
         } else {
             visiting = friend; napWithFriend = false
             walkTarget = floorClamp(friend.x + side * gap * 1.6)
+            if !wallMode { walkTarget = roomy(walkTarget) }        // not on top of somebody else there
         }
         if wallMode { walkTarget = perimeterP(nearX: walkTarget, y: friend.y) }     // a spot on the edge track
         running = false
@@ -2417,7 +2469,7 @@ final class Pet {
                 p.pitch = sharkPitch
             }
         }
-        switch mode {
+        switch shuffleTo != nil && moving ? .walk : mode {           // stepping aside: it walks there, then settles again
         case .idle:
             if !inAir { idlePose(&p) }
         case .walk:

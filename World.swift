@@ -344,6 +344,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var t = 0.0
     private var lastTick = 0.0
     private var timer: Timer?
+    private var chaseRow: [Pet] = []
+    private weak var chaser: Pet?
     private var fps = 30.0, lowSince = 0.0
 
     // settings
@@ -1629,6 +1631,27 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
         items.append(it)
         p.panel.orderFrontRegardless()
+    }
+
+    /// The pets after the butterfly on the ground, left to right. The order's only worked out when somebody joins or
+    /// leaves, so they never swap places mid-run.
+    func butterflyRow() -> [Pet] {
+        let now = pets.filter { $0.mode == .butterfly && !$0.inAir && !$0.inPlace }
+        if now.count != chaseRow.count || !now.allSatisfy({ q in chaseRow.contains { $0 === q } }) {
+            chaseRow = now.sorted { ($0.x, $0.petIndex) < ($1.x, $1.petIndex) }
+        }
+        return chaseRow
+    }
+
+    /// Whose ball it is: the nearest pet's. It keeps it until another one is clearly nearer, so they don't bicker over it.
+    func ballChaser() -> Pet? {
+        guard let b = items.first(where: { $0.isBall && !$0.gone }) else { chaser = nil; return nil }
+        func far(_ q: Pet) -> CGFloat { hypot(q.x - b.x, q.y - b.y) }
+        let playing = pets.filter { $0.mode == .ball && !$0.inPlace }
+        guard let best = playing.min(by: { far($0) < far($1) }) else { chaser = nil; return nil }
+        if let c = chaser, playing.contains(where: { $0 === c }), far(c) < far(best) + 25 * scale { return c }
+        chaser = best
+        return best
     }
 
     func releaseButterfly() {

@@ -28,47 +28,125 @@ extension Pet {
     var noseReach: CGFloat { CGFloat(isBird ? (species == .goose ? 14 : 9) : species == .sheep ? 17 : species == .giraffe ? 16 : 12) * s }
 
     /// Half its body (without nose and tail): closer than two of these, two pets look stacked on top of each other.
-    var bodyHalf: CGFloat { CGFloat(isBird ? (species == .goose ? 8 : 6) : species == .sheep ? 14 : 9) * s }   // the sheep's a big puff
+    var bodyHalf: CGFloat {
+        let cells = isBird ? (species == .goose ? 8 : 6) : species == .sheep ? 14 : species == .giraffe ? 11 : 9   // the sheep's a big puff
+        return CGFloat(cells) * s
+    }
 
-    /// Another pet standing right on top of this one (napping together and playing together are meant to be close).
-    func crowding() -> Pet? {
-        guard edge == 0, !inAir, !wallMode else { return nil }
+    /// How far along the floor (or the edge track, gravity off) another pet is from this one: nil when it isn't on the
+    /// same stretch. `heading`: where it's walking to, rather than where it is right now.
+    func trackGap(to o: Pet, heading: Bool = false) -> CGFloat? {
+        guard !inAir, !o.inAir, ![.held, .glide, .drift].contains(o.mode) else { return nil }
+        var d: CGFloat
+        if wallMode {
+            guard o.area() == area() else { return nil }
+            d = trackDelta(perimeterP(nearX: o.x, y: o.y))
+        } else {
+            guard o.edge == 0, abs(o.y - y) < 30 else { return nil }
+            d = o.x - x
+        }
+        if heading {
+            if let g = o.shuffleTo { d += o.trackDelta(g) } else if o.mode == .walk { d += o.trackDelta(o.walkTarget) }
+        }
+        return d
+    }
+
+    /// Another pet right on top of this one, that this one should step aside for (napping together and playing together
+    /// are meant to be close; `tight` only minds the ones really inside each other). Pets just passing by don't count.
+    func crowding(tight: Bool = false) -> Pet? {
+        guard !inAir, hopY == 0 else { return nil }
         return world.pets.first { o in
-            o !== self && o !== pal && o.edge == 0 && !o.inAir && !o.wallMode && o.mode != .held && abs(o.y - y) < 30
-                && abs(o.x - x) < bodyHalf + o.bodyHalf + 2 * s && !(isAsleep && o.isAsleep)
+            guard o !== self, o !== pal, !o.moving, o.edge == edge, tight || !(isAsleep && o.isAsleep), shouldYield(to: o),
+                  let d = trackGap(to: o) else { return false }
+            let near = bodyHalf + o.bodyHalf + 2 * world.scale
+            return abs(d) < near * (tight ? 0.6 : 1)
         }
     }
 
-    /// Which of two crowded pets moves: the one that isn't busy, else the one added later.
+    /// How settled it is where it is: 2 can't move, 1 busy but can shuffle over, 0 free.
+    private var settled: Int {
+        if inPlace { return 2 }
+        switch mode {
+        case .sleeping, .catnap, .waking, .eating, .refusing, .social, .agenda: return 2
+        case .ball: return world.ballChaser() === self ? 2 : 1            // the others make way for whoever's got the ball
+        case .typing, .watching, .listening, .study, .yawning, .butterfly: return 1
+        default: return 0
+        }
+    }
+
+    /// Which of two crowded pets moves: the less settled one, else the one added later. Never both.
     func shouldYield(to o: Pet) -> Bool {
-        let busy: Set<Mode> = [.typing, .watching, .listening, .sleeping, .catnap, .yawning, .eating, .agenda, .social, .ball, .waking]
-        if busy.contains(o.mode) { return true }
-        let i = world.pets.firstIndex { $0 === self } ?? 0, j = world.pets.firstIndex { $0 === o } ?? 0
-        return i > j
+        settled != o.settled ? settled < o.settled : petIndex > o.petIndex
     }
 
-    /// A free spot near `target`: beside any pet resting there instead of on top of it.
-    func roomy(_ target: CGFloat) -> CGFloat {
-        var gx = target
-        for o in world.pets where o !== self && o.edge == 0 && !o.inAir && !o.wallMode && abs(o.y - y) < 30 && o.mode != .walk {
-            let need = bodyHalf + o.bodyHalf + 6 * s
-            guard abs(o.x - gx) < need else { continue }
-            let side: CGFloat = abs(gx - o.x) < 1 ? (x < o.x ? -1 : 1) : (gx < o.x ? -1 : 1)
-            gx = o.x + side * need
-            if floorClamp(gx) != gx { gx = o.x - side * need }
+    /// The nearest free spot to one `want` along the track from here: beside the other pets, never on top of one.
+    private func roomyStep(_ want: CGFloat) -> CGFloat {
+        let taken: [(at: CGFloat, need: CGFloat)] = world.pets.compactMap { o in
+            guard o !== self, let d = trackGap(to: o, heading: true) else { return nil }
+            return (d, bodyHalf + o.bodyHalf + 6 * world.scale)
         }
-        return floorClamp(gx)
+        func free(_ c: CGFloat) -> Bool { taken.allSatisfy { abs(c - $0.at) >= $0.need - 0.5 } }
+        func inside(_ c: CGFloat) -> Bool {
+            if ceilingMode { return topSpan().contains(p + c) }
+            return wallMode || floorClamp(x + c) == x + c
+        }
+        if free(want) { return want }
+        let spots = taken.flatMap { [$0.at - $0.need, $0.at + $0.need] }.filter { free($0) && inside($0) }
+        return spots.min { abs($0 - want) < abs($1 - want) } ?? want
+    }
+
+    /// A free spot near `target`.
+    func roomy(_ target: CGFloat) -> CGFloat {
+        let c = roomyStep(trackDelta(target))
+        return wallMode ? p + c : floorClamp(x + c)
+    }
+
+    /// Where to step to when it's on top of another pet (looked at twice a second).
+    private func spotAside(tight: Bool) -> CGFloat? {
+        guard !inPlace, t > nextRoomCheck else { return nil }
+        nextRoomCheck = t + 0.5
+        guard let o = crowding(tight: tight), let d = trackGap(to: o) else { return nil }
+        let side: CGFloat = abs(d) < 1 ? (petIndex % 2 == 0 ? -1 : 1) : d > 0 ? -1 : 1
+        let spot = roomy((wallMode ? p : x) + d + side * (bodyHalf + o.bodyHalf + 6 * world.scale))
+        return abs(trackDelta(spot)) > 3 ? spot : nil
     }
 
     /// Standing on top of another pet for a while: stroll a step to the side.
     func makeRoom() -> Bool {
-        guard !inPlace, let o = crowding(), o.mode != .walk, shouldYield(to: o) else { return false }
-        let side: CGFloat = abs(x - o.x) < 1 ? (Bool.random() ? 1 : -1) : (x < o.x ? -1 : 1)
-        walkTarget = roomy(o.x + side * (bodyHalf + o.bodyHalf + 6 * s))
-        guard abs(walkTarget - x) > 3 else { return false }
+        guard let spot = spotAside(tight: false) else { return false }
+        walkTarget = spot
         running = false
         setMode(.walk)
         return true
+    }
+
+    /// Settling down to type, listen, study, nap or watch the others play right on top of another pet: it shuffles over
+    /// first, then carries on. True while it's on its way.
+    func settleApart(_ dt: Double) -> Bool {
+        let settling: Bool
+        switch mode {
+        case .typing, .listening, .study, .yawning: settling = true
+        case .watching: settling = world.videoFrame == nil            // with a video on screen they have seats
+        case .ball: settling = !chasing && world.ballChaser() !== self
+        default: settling = false
+        }
+        guard settling, !inAir else { shuffleTo = nil; return false }
+        if shuffleTo == nil { shuffleTo = spotAside(tight: mode == .yawning) }
+        guard let g = shuffleTo else { return false }
+        if go(g, speed: 70, dt) { shuffleTo = nil; return false }
+        return true
+    }
+
+    /// Its own spot in the row of pets under the butterfly, so they chase it side by side instead of all in one heap.
+    func rowSpot(around mx: CGFloat, y my: CGFloat) -> CGFloat {
+        let row = world.butterflyRow()
+        guard row.count > 1, let me = row.firstIndex(where: { $0 === self }) else { return mx }
+        var at: [CGFloat] = [0]
+        for i in 1..<row.count { at.append(at[i - 1] + row[i - 1].bodyHalf + row[i].bodyHalf + 6 * world.scale) }
+        let a = world.area(near: CGPoint(x: mx, y: my))
+        let lo = a.minX + margin, hi = max(lo, a.maxX - margin), span = at[row.count - 1]
+        if span > hi - lo { return lo + at[me] * (hi - lo) / span }      // a very full screen: as far apart as there's room for
+        return clamp(mx - span / 2, lo, hi - span) + at[me]
     }
 
     func floorClamp(_ v: CGFloat) -> CGFloat {
