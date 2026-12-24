@@ -83,8 +83,6 @@ struct Tile: View {
     /// so the glow under the cursor can't be mistaken for the current choice.
     var selected: Bool? = nil
     var size: CGFloat = 34
-    /// A small symbol in the corner (your main pet's star).
-    var badge: String? = nil
     /// How strongly a selected tile is outlined: the main pet full, pets that came along lighter.
     var strength: Double = 1
     /// In a seasonal look: its art (snow, say) lies on this tile while it's selected. The number varies it a little.
@@ -104,9 +102,6 @@ struct Tile: View {
                 else { Image(systemName: symbol ?? "circle").font(.system(size: size * 0.4, weight: .regular)) }
             }
             .frame(width: size, height: size)
-            .overlay(alignment: .topTrailing) {
-                if dressed == nil { star(accent) }
-            }
             .foregroundStyle(.primary)
             .contentShape(Rectangle())
             // outline and fill go under the glass: drawn over it, glass blurs them away
@@ -114,22 +109,10 @@ struct Tile: View {
             .overlay(shape.strokeBorder(accent.opacity(on ? 0.9 * strength : 0), lineWidth: strength < 1 ? 1 : 2))
             .glass(size * 0.3, interactive: selected == nil)
             .overlay(alignment: .top) { if let dressed { LookCap(look: dressed, width: size, corner: size * 0.3, place: .tile(snow ?? 0)) } }
-            .overlay(alignment: .topTrailing) { if dressed != nil { star(accent) } }        // on top of the art
         }
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
-    }
-
-    @ViewBuilder private func star(_ accent: Color) -> some View {
-        if let badge {
-            Image(systemName: badge)
-                .font(.system(size: max(7, size * 0.16), weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: size * 0.3, height: size * 0.3)
-                .background(Circle().fill(accent))
-                .padding(3)
-        }
     }
 }
 
@@ -756,12 +739,12 @@ struct RootView: View {
                         VStack(spacing: 4) {
                             Tile(img: world.faceImage(p.species),
                                  help: several && p === main ? "\(p.name) the \(p.species.title): your main pet" : "\(p.name) the \(p.species.title)",
-                                 selected: true, size: size, badge: several && p === main ? "star.fill" : nil,
+                                 selected: true, size: size,
                                  strength: p === pet ? 1 : 0.5,
                                  snow: p === pet ? Species.allCases.firstIndex(of: p.species) : nil) {
                                 lookAfter(world, p, insteadOf: pet)
                             }
-                            .overlay(alignment: .topLeading) {
+                            .overlay(alignment: .bottomTrailing) {          // the season's art lies along the top
                                 if several && m.pointed == p.id { homeButton(world, p) }
                             }
                             Button { startRenaming(world, p) } label: {
@@ -779,6 +762,7 @@ struct RootView: View {
                         .contextMenu {
                             Button("Rename \(p.name)") { startRenaming(world, p) }
                             if p !== main { Button("Make \(p.name) my main pet") { world.makeMain(p); m.refresh() } }
+                            else if several { Button("\(p.name) is your main pet") {}.disabled(true) }
                             if several { Button("Send \(p.name) home") { sendHome(world, p) } }
                         }
                     }
