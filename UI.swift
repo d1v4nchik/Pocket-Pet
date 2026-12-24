@@ -766,14 +766,7 @@ struct RootView: View {
     func settingsTab(_ world: World) -> some View {
         // several pets: the name is the one the menu is looking after (the pet you right-clicked); the rest is for all of them
         let pet = world.focusedPet
-        let several = !world.companions.isEmpty
         return VStack(alignment: .leading, spacing: 10) {
-            if several {
-                HStack(spacing: 6) {
-                    Pixel(img: world.faceImage(pet.species)).frame(width: 18, height: 18)
-                    Text("\(pet.name)'s settings").font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
-                }
-            }
             row("Water") {
                 HStack(spacing: 2) {
                     Text("\(world.waterText(world.waterToday, unit: false)) / \(world.waterText(world.waterGoalML))")
