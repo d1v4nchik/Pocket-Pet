@@ -3169,10 +3169,12 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         if p.bob == 0 { ratBreathe(&c, ox + 3, ox + 10) }
         // its long tail out from its rump, trailing behind it along the floor, the tip turned up
         c.polyline([(ox + 1, g - 3), (ox - 2, g - 2), (ox - 4, g), (ox - 7, g), (ox - 8, g - 1)], 1, .accent)
-        if p.nightcap {
+        let santa = p.outfit.hat == .santa
+        if p.nightcap || santa {
             // its nightcap pulled down snug over its head in front of its ear, the tip flopping down past its nose
+            // (its Santa hat is worn the same way, day or night, instead of the blue one)
             c.sprite(ox + 14, oy + 2, ["...CCC.....", "...CCCCC...", "...CCCCCC..", "..WWWWWWCC.", ".........WW", ".........WW"],
-                     ["C": .cap, "W": .white])
+                     ["C": santa ? .hatBand : .cap, "W": .white])
         }
     default:
         // sitting up on its haunches: up on tiptoe for a sniff, scrubbing its face, nibbling something held in both paws
@@ -3859,7 +3861,11 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     case .bat: a = drawBat(&c, p, cx: cx)
     case .rat:
         a = drawRat(&c, p, cx: cx); if a.profile { p.phones = false }       // side on, it wears its own over its ear
-        if p.stance == .curl { p.nightcap = false }                          // curled up asleep, it wears its own
+        if p.stance == .curl {
+            // curled up asleep, it wears its own nightcap or Santa hat: no second hat on top of it
+            if p.nightcap || p.outfit.hat == .santa { p.outfit.hat = .none }
+            p.nightcap = false
+        }
     case .sheep:
         a = drawSheep(&c, p, cx: cx); p.phones = false          // it wears its own, on its ears
         if puffNeckDrawn { p.outfit.neck = .none }               // drawn already, behind what it's holding
