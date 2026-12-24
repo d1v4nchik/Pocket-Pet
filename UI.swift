@@ -13,6 +13,8 @@ final class UIModel: ObservableObject {
     @Published var names: [String: String] = [:]      // pets being renamed in the Pets tab, by id
     @Published var renaming: String?                   // which one has its name field open
     @Published var choosing = false                    // the Pets tab shows every pet (its + was pressed), not just the ones out
+    @Published var lineup: [Species] = []              // their order there: yours first. Fixed while it's open, so no pet jumps when you click it
+    @Published var page = 0                            // which five of them are showing
     @Published var pointed: String?                    // the pet under the cursor in the Pets tab, which shows its x
     @Published var focus: String?
     @Published var mbLink = ""                         // a ManageBac calendar link being pasted in                      // several pets: which one the menu is looking after (nil: your main pet)
@@ -20,7 +22,7 @@ final class UIModel: ObservableObject {
     @Published var link = ""
     @Published var ownGoogle = false   // the steps for a Google Cloud client of your own are open
     @Published var songQuery = ""
-    @Published var closetPart = 0
+    @Published var closetPart = 0              // 0: hat, glasses and neck; 3: blanket, cup and topping
     /// Which Settings groups are unfolded.
     @Published var open: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "openGroups") ?? ["Your pet"]) {
         didSet { UserDefaults.standard.set(Array(open), forKey: "openGroups") }
@@ -79,6 +81,7 @@ struct Pixel: View {
 struct Tile: View {
     var img: NSImage? = nil
     var symbol: String? = nil
+    var glyph: Glyph? = nil
     let help: String
     /// nil for action buttons; true/false for a choice (pet, outfit), which gets a fixed outline and no hover glow,
     /// so the glow under the cursor can't be mistaken for the current choice.
@@ -101,6 +104,7 @@ struct Tile: View {
         Button(action: action) {
             Group {
                 if let img { Pixel(img: img).padding(size * 0.16).offset(y: (dressed?.tileDrop ?? 0) * min(1, size / 48)) }
+                else if let glyph { GlyphView(glyph: glyph, pixel: size / 22) }
                 else { Image(systemName: symbol ?? "circle").font(.system(size: size * 0.4, weight: .regular)) }
             }
             .frame(width: size, height: size)
@@ -118,6 +122,7 @@ struct Tile: View {
         }
         .buttonStyle(.plain)
         .help(help)
+        .accessibilityLabel(help)
     }
 
     @ViewBuilder private func star(_ accent: Color) -> some View {
@@ -129,6 +134,55 @@ struct Tile: View {
                 .background(Circle().fill(accent))
                 .padding(3)
         }
+    }
+}
+
+/// Small pixel pictures in one color, for buttons.
+enum Glyph {
+    case snowflake
+    var rows: [String] {
+        switch self {
+        case .snowflake: return [".....#.#.....",
+                           "......#......",
+                           "..#...#...#..",
+                           "...#..#..#...",
+                           "....#.#.#....",
+                           "#....###....#",
+                           ".###########.",
+                           "#....###....#",
+                           "....#.#.#....",
+                           "...#..#..#...",
+                           "..#...#...#..",
+                           "......#......",
+                           ".....#.#....."]
+        }
+    }
+}
+
+/// A glyph in whatever color it's given, each of its pixels `pixel` points big.
+struct GlyphView: View {
+    let glyph: Glyph
+    var pixel: CGFloat = 1.5
+    var body: some View {
+        let rows = glyph.rows
+        GlyphShape(rows: rows)
+            .fill(style: FillStyle(antialiased: false))
+            .frame(width: CGFloat(rows[0].count) * pixel, height: CGFloat(rows.count) * pixel)
+            .accessibilityHidden(true)
+    }
+}
+
+struct GlyphShape: Shape {
+    let rows: [String]
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let s = rect.height / CGFloat(rows.count)
+        for (y, row) in rows.enumerated() {
+            for (x, c) in row.enumerated() where c == "#" {
+                p.addRect(CGRect(x: rect.minX + CGFloat(x) * s, y: rect.minY + CGFloat(y) * s, width: s, height: s))
+            }
+        }
+        return p
     }
 }
 
@@ -661,7 +715,7 @@ struct RootView: View {
                     }
                     VStack(spacing: 4) {
                         Tile(symbol: "plus", help: world.multiPets ? "Bring out more pets, or send some home" : "Pick another pet", size: size) {
-                            m.choosing = true
+                            m.lineup = lineup(world); m.page = 0; m.choosing = true
                         }
                         Text(world.multiPets ? "Add" : "Change").font(.system(size: 11)).foregroundStyle(.secondary)
                             .lineLimit(1).minimumScaleFactor(0.8).frame(width: size)
@@ -708,42 +762,70 @@ struct RootView: View {
         m.refresh()
     }
 
-    /// Every pet there is, small, eight in a row; the ones that are out are marked (and wear the season's art).
+    /// Yours first, then the rest.
+    func lineup(_ world: World) -> [Species] {
+        let out = world.pets.map(\.species)
+        return out + Species.lineup.filter { !out.contains($0) }
+    }
+
+    /// Every pet there is, five at a time with arrows; in a seasonal look its art (snow, say) lies on the ones that are out.
     func allPets(_ world: World, _ main: Pet) -> some View {
-        let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: 8)
-        let multi = world.multiPets
-        return VStack(alignment: .leading, spacing: 9) {
-            GlassGroup {
-                LazyVGrid(columns: cols, spacing: 8) {
-                    ForEach(Species.lineup) { sp in
-                        let friend = world.companions.first { $0.species == sp }
-                        let isMain = main.species == sp
-                        let tip: String = isMain ? (world.pets.count > 1 ? "Send \(main.name) home" : "\(main.name) the \(sp.title)") : !multi ? sp.title
-                            : friend != nil ? "Send \(friend!.name) home" : "Bring a \(sp.title) along"
-                        // one pet: click to switch. Several: click to bring a pet along or send it home
-                        Tile(img: world.faceImage(sp),
-                             help: tip,
-                             selected: isMain || friend != nil, size: 32,
-                             strength: isMain ? 1 : 0.5, snow: Species.allCases.firstIndex(of: sp)) {
-                            if !multi { world.changeSpecies(to: sp); m.choosing = false }
-                            else if let out = world.pets.first(where: { $0.species == sp }) { sendHome(world, out) }
-                            else { world.toggleCompanion(sp) }
-                            m.refresh()
-                        }
-                        .contextMenu {
-                            if let friend { Button("Make \(friend.name) my main pet") { world.makeMain(friend); m.refresh() } }
-                        }
+        let all = m.lineup.isEmpty ? lineup(world) : m.lineup
+        let pages = (all.count + 4) / 5, page = min(m.page, pages - 1)
+        let from = max(0, min(page * 5, all.count - 5))          // the last page is full too: it repeats a few
+        let full = world.multiPets && world.companions.count >= World.maxCompanions
+        return VStack(spacing: 9) {
+            HStack(spacing: 4) {
+                arrow("chevron.left", "More pets", height: 46) { m.page = (page + pages - 1) % pages }
+                GlassGroup {
+                    HStack(spacing: 4) {
+                        ForEach(Array(all[from..<min(from + 5, all.count)])) { sp in petChoice(world, main, sp) }
                     }
                 }
+                arrow("chevron.right", "More pets", height: 46) { m.page = (page + 1) % pages }
             }
-            HStack(spacing: 8) {
-                hint(!multi ? "Click a pet to switch to it"
-                     : world.companions.count >= World.maxCompanions ? "That's the most at once (5). Click one to send it home"
-                     : "Click a pet to bring it out or send it home")
-                Spacer(minLength: 0)
-                Button("Done") { m.choosing = false }.buttonStyle(Pill()).fixedSize()
+            ZStack {
+                HStack(spacing: 5) {
+                    ForEach(0..<pages, id: \.self) { i in
+                        Circle().fill(i == page ? accent : look?.empty ?? Color.primary.opacity(0.14)).frame(width: 5, height: 5)
+                    }
+                }
+                .accessibilityHidden(true)
+                HStack {
+                    if full { hint("5 is the most") }
+                    Spacer(minLength: 0)
+                    Button("Done") { m.choosing = false }.buttonStyle(Pill()).fixedSize()
+                }
             }
         }
+    }
+
+    /// One pet: click to switch. Several: click to bring a pet along or send it home.
+    func petChoice(_ world: World, _ main: Pet, _ sp: Species) -> some View {
+        let out = world.pets.first { $0.species == sp }, multi = world.multiPets
+        let tip: String
+        if let out { tip = world.pets.count > 1 ? "Send \(out.name) home" : "\(out.name) the \(sp.title)" }
+        else { tip = multi ? "Bring a \(sp.title) along" : sp.title }
+        return Tile(img: world.faceImage(sp), help: tip, selected: out != nil, size: 46,
+                    strength: out === main ? 1 : 0.5, snow: Species.allCases.firstIndex(of: sp)) {
+            if !multi { world.changeSpecies(to: sp); m.choosing = false }
+            else if let out { sendHome(world, out) }
+            else { world.toggleCompanion(sp) }
+            m.refresh()
+        }
+        .opacity(out == nil ? 0.75 : 1)
+        .contextMenu {
+            if let out, out !== main { Button("Make \(out.name) my main pet") { world.makeMain(out); m.refresh() } }
+        }
+    }
+
+    /// A slim arrow at the end of a row.
+    func arrow(_ symbol: String, _ help: String, height: CGFloat, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                .frame(width: 16, height: height).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(help).accessibilityLabel(help)
     }
 
     func startRenaming(_ world: World, _ p: Pet) {
@@ -758,95 +840,120 @@ struct RootView: View {
         m.refresh()
     }
 
-    /// Dress-up: your pet big on the left in its outfit, one kind of item at a time on the right.
+    /// Dress-up: your pet on the left in its outfit, and a row to spin through for each kind of thing. In winter the
+    /// snowflake turns the rows into its movie night things and back, so the page never grows.
     func closetTab(_ world: World, _ pet: Pet) -> some View {
-        // pictures instead of words, so they all fit; movie night is only there while there's cocoa (all winter)
-        var parts: [(name: String, img: NSImage?)] = [("Hats", world.accessoryImage(Outfit(hat: .topHat))),
-                                                      ("Glasses", world.accessoryImage(Outfit(glasses: .round))),
-                                                      ("Neck", world.accessoryImage(Outfit(neck: .bowtie)))]
-        if world.cozyMovie { parts.append(("Movie night", world.cupIcon)) }
         let movie = m.closetPart == 3 && world.cozyMovie
-        return HStack(alignment: .top, spacing: 12) {
-            Pixel(img: movie ? world.cozyImage(pet.species, pet.outfit) : world.bodyImage(pet.species, pet.outfit))
-                .padding(10)
-                .frame(width: 78, height: 104)
-                .glass(16)
-            VStack(alignment: .leading, spacing: 9) {
+        return HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 7) {
+                Pixel(img: movie ? world.cozyImage(pet.species, pet.outfit) : world.bodyImage(pet.species, pet.outfit))
+                    .padding(8)
+                    .frame(width: 88, height: 84)
+                    .glass(16)
                 HStack(spacing: 5) {
-                    ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
-                        Tile(img: part.img, help: part.name, selected: m.closetPart == i, size: 34) { m.closetPart = i }
-                            .accessibilityLabel(part.name)
+                    Tile(symbol: "dice", help: "Surprise me", size: 26) {
+                        dress(world, pet) { o in
+                            if movie { o.cozy = .any() }
+                            else { o.hat = Hat.allCases.randomElement()!; o.glasses = Glasses.allCases.randomElement()!; o.neck = Neckwear.allCases.randomElement()! }
+                        }
+                    }
+                    Tile(symbol: "xmark", help: movie ? "Back to the usual blanket and cup" : "Take everything off", size: 26) {
+                        dress(world, pet) { o in o = movie ? Outfit(hat: o.hat, glasses: o.glasses, neck: o.neck) : Outfit(cozy: o.cozy) }
+                    }
+                    if world.cozyMovie {
+                        Tile(glyph: .snowflake, help: movie ? "Hats, glasses and neck" : "Blanket and cup for movie nights", selected: movie, size: 26) {
+                            m.closetPart = movie ? 0 : 3
+                        }
                     }
                 }
-                .fixedSize()
-                switch m.closetPart {
-                case 0: closetGrid(world, pet, Hat.allCases, \.hat, title, roomForHat: true)
-                case 1: closetGrid(world, pet, Glasses.allCases, \.glasses, title)
-                case 3 where movie: cozyPicks(world, pet)
-                default: closetGrid(world, pet, Neckwear.allCases, \.neck, title)
+            }
+            VStack(spacing: 6) {
+                if movie {
+                    let own = pet.outfit.cozy ?? Cozy()
+                    reel(Blanket.allCases, own.blanket, title, { world.clothImage($0) }) { b in dressCozy(world, pet) { $0.blanket = b } }
+                    reel(Cup.allCases, own.cup, title, { world.cupImage(Cozy(cup: $0, topping: own.topping)) }) { k in dressCozy(world, pet) { $0.cup = k } }
+                    reel(Topping.allCases, own.topping, title, { world.cupImage(Cozy(cup: own.cup, topping: $0), top: true) }) { k in dressCozy(world, pet) { $0.topping = k } }
+                } else {
+                    reel(Hat.allCases, pet.outfit.hat, title, { world.accessoryImage(Outfit(hat: $0)) }) { h in dress(world, pet) { $0.hat = h } }
+                    reel(Glasses.allCases, pet.outfit.glasses, title, { world.accessoryImage(Outfit(glasses: $0)) }) { g in dress(world, pet) { $0.glasses = g } }
+                    reel(Neckwear.allCases, pet.outfit.neck, title, { world.accessoryImage(Outfit(neck: $0)) }) { n in dress(world, pet) { $0.neck = n } }
                 }
-                HStack(spacing: 5) {
-                    Button("Surprise me") {
-                        var o = pet.outfit
-                        if movie { o.cozy = .any() }
-                        else { o.hat = Hat.allCases.randomElement()!; o.glasses = Glasses.allCases.randomElement()!; o.neck = Neckwear.allCases.randomElement()! }
-                        world.setOutfit(o, for: pet)
-                        m.refresh()
-                    }
-                    .buttonStyle(Pill())
-                    if movie { Button("Reset") { var o = pet.outfit; o.cozy = nil; world.setOutfit(o, for: pet); m.refresh() }.buttonStyle(Pill()) }
-                    else { Button("Undress") { world.setOutfit(Outfit(cozy: pet.outfit.cozy), for: pet); m.refresh() }.buttonStyle(Pill()) }
-                }
-                .fixedSize()
             }
         }
     }
 
-    func closetGrid<T: Hashable>(_ world: World, _ pet: Pet, _ all: [T], _ path: WritableKeyPath<Outfit, T>, _ name: @escaping (T) -> String, roomForHat: Bool = false) -> some View {
-        let grid = Array(repeating: GridItem(.fixed(40), spacing: 6), count: 4)
-        return GlassGroup { LazyVGrid(columns: grid, alignment: .leading, spacing: 6) {
-            ForEach(all, id: \.self) { item in
-                let o: Outfit = { var o = pet.outfit; o[keyPath: path] = item; return o }()
-                let alone: Outfit = { var a = Outfit(); a[keyPath: path] = item; return a }()
-                let picked = pet.outfit[keyPath: path] == item
-                // just the accessory itself; the big picture on the left shows it on your pet
-                if let img = world.accessoryImage(alone) {
-                    Tile(img: img, help: name(item), selected: picked, size: 40) { world.setOutfit(o, for: pet); m.refresh() }
-                } else {
-                    Tile(symbol: "circle.slash", help: name(item), selected: picked, size: 40) { world.setOutfit(o, for: pet); m.refresh() }
-                }
-            }
-        } }
+    func dress(_ world: World, _ pet: Pet, _ change: (inout Outfit) -> Void) {
+        var o = pet.outfit
+        change(&o)
+        world.setOutfit(o, for: pet)
+        m.refresh()
     }
-
-    /// Its blanket, and under that its cup and what's on top: two rows, as wide as the other pages.
-    func cozyPicks(_ world: World, _ pet: Pet) -> some View {
-        let own = pet.outfit.cozy ?? Cozy()
-        func pick(_ change: (inout Cozy) -> Void) {
-            var c = own, o = pet.outfit
+    func dressCozy(_ world: World, _ pet: Pet, _ change: (inout Cozy) -> Void) {
+        dress(world, pet) { o in
+            var c = o.cozy ?? Cozy()
             change(&c)
             o.cozy = c
-            world.setOutfit(o, for: pet); m.refresh()
-        }
-        return VStack(alignment: .leading, spacing: 5) {
-            Text("Blanket").font(.system(size: 11)).foregroundStyle(.secondary)
-            HStack(spacing: 4) {
-                ForEach(Blanket.allCases, id: \.self) { b in
-                    Tile(img: world.clothImage(b), help: title(b), selected: own.blanket == b, size: 26) { pick { $0.blanket = b } }
-                }
-            }
-            Text("Cup and topping").font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 3)
-            HStack(spacing: 4) {
-                ForEach(Cup.allCases, id: \.self) { k in
-                    Tile(img: world.cupImage(Cozy(cup: k, topping: own.topping)), help: title(k), selected: own.cup == k, size: 26) { pick { $0.cup = k } }
-                }
-                ForEach(Topping.allCases, id: \.self) { k in
-                    Tile(img: world.cupImage(Cozy(cup: own.cup, topping: k), top: true), help: k == .cream ? "Whipped cream" : "Marshmallows",
-                         selected: own.topping == k, size: 26) { pick { $0.topping = k } }
-                }
-            }
         }
     }
+
+    /// One place in a row of the closet; nothing in it past the end of a short row.
+    struct Spot<T>: Identifiable {
+        let id: String
+        let item: T?
+        let picked: Bool
+    }
+
+    /// A row you spin: what it's wearing in the middle, the one before and the one after beside it.
+    func reel<T: Equatable>(_ all: [T], _ now: T, _ name: @escaping (T) -> String, _ picture: @escaping (T) -> NSImage?,
+                            _ pick: @escaping (T) -> Void) -> some View {
+        let n = all.count, i = all.firstIndex(of: now) ?? 0
+        let spots: [Spot<T>] = [-1, 0, 1].map { d in
+            if n < 3 && !all.indices.contains(i + d) { return Spot(id: "gap\(d)", item: nil, picked: false) }
+            let item = all[(i + d + n) % n]
+            return Spot(id: name(item), item: item, picked: d == 0)
+        }
+        func spin(_ to: T) { withAnimation(.easeOut(duration: 0.18)) { pick(to) } }
+        return HStack(spacing: 0) {
+            arrow("chevron.left", "Previous", height: 35) { spin(all[(i + n - 1) % n]) }
+            ForEach(spots) { spot in
+                Group {
+                    if let item = spot.item {
+                        Button { spin(item) } label: { reelItem(picture(item), spot.picked) }
+                            .buttonStyle(.plain)
+                            .help(name(item))
+                            .accessibilityLabel(name(item))
+                            .accessibilityAddTraits(spot.picked ? .isSelected : [])
+                    } else {
+                        Color.clear.frame(width: 34, height: 31)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            arrow("chevron.right", "Next", height: 35) { spin(all[(i + 1) % n]) }
+        }
+        .padding(.horizontal, 2)
+        .frame(maxWidth: .infinity)
+        .frame(height: 35)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(quiet))
+    }
+
+    func reelItem(_ img: NSImage?, _ picked: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return Group {
+            if let img { Pixel(img: img) } else { Image(systemName: "circle.slash").font(.system(size: picked ? 15 : 12)) }
+        }
+        .frame(width: picked ? 32 : 22, height: picked ? 23 : 16)
+        .frame(width: picked ? 46 : 34, height: 31)
+        .opacity(picked ? 1 : 0.45)
+        .background(shape.fill(accent.opacity(picked ? 0.22 : 0)))
+        .overlay(shape.strokeBorder(accent.opacity(picked ? 0.9 : 0), lineWidth: 1.5))
+        .contentShape(Rectangle())
+    }
+
+    /// The fill of a quiet button or row.
+    var quiet: Color { look?.tile ?? Color.primary.opacity(0.08) }
+
+    func title(_ t: Topping) -> String { t == .cream ? "Whipped cream" : "Marshmallows" }
     func title(_ b: Blanket) -> String {
         ["plaid": "Red plaid", "snow": "Snowfall", "stripes": "Green stripes", "hearts": "Pink hearts", "night": "Night sky", "knit": "Knitted"][b.rawValue] ?? b.rawValue
     }
