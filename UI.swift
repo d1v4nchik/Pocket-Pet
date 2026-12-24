@@ -792,7 +792,7 @@ struct RootView: View {
                 row("Gravity") { toggle(Binding(get: { world.gravity }, set: { world.setGravity($0); m.refresh() })) }
                     .help("Off: your pet walks on every edge of the screen, and birds fly about")
                 row("Seasonal looks") { toggle(Binding(get: { world.seasonalLooks }, set: { world.seasonalLooks = $0; world.save(); m.refresh() })) }
-                    .help("The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year. Pick which ones in Advanced Settings > Holidays")
+                    .help("The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year. Pick which ones in Advanced Settings › Holidays")
             }
             section("Several pets", note: world.multiPets ? "On" : "Off")
             if m.open.contains("Several pets") {
