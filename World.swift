@@ -357,10 +357,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var recentKeys: [Double] = []
     var lastKeyT = -1000.0, tapUntil = 0.0
     var videoPID: pid_t?, videoFrame: CGRect?, lastVideoSeen = -1000.0
-    /// When what's playing now was put on. A pause in something long (up to ten minutes) doesn't start it over.
-    private var videoSince = 0.0
-    /// A proper sit-down watch in winter, a minute in: blankets and cocoa come out instead of the popcorn.
-    var cozyMovie: Bool { seasonalLooks && Season.winter.isOn && lastVideoSeen - videoSince >= 60 }
+    /// All winter, videos are watched under a blanket with cocoa. The popcorn comes back by itself when it's over.
+    var cozyMovie: Bool { seasonalLooks && Season.winter.isOn }
     /// Apps making sound right now (asked off the main thread), so a muted clip in a document isn't taken for a video.
     private var soundingNow: [String] = []
     /// Apps keeping the screen awake (a video player, or a browser playing a clip), with their assertion's name.
@@ -892,10 +890,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         let changed = found != videoPID
         if changed { musicLog(found == nil ? "video off" : "video ON (\(NSRunningApplication(processIdentifier: found!)?.localizedName ?? "?")), pets: " + pets.map { "\($0.name)=\($0.mode)" }.joined(separator: " ")) }
         videoPID = found
-        if found != nil {
-            if changed && !(lastVideoSeen - videoSince >= 60 && t - lastVideoSeen < 600) { videoSince = t }
-            lastVideoSeen = t
-        }
+        if found != nil { lastVideoSeen = t }
         if changed { checkFullscreen() }          // finds the video's window, so pets know where to sit
     }
 
