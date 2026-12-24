@@ -69,6 +69,7 @@ struct Pose {
     var turn = -1.0          // study mode: a page turning over, 0 (lifting on the right) to 1 (landed on the left); -1 none
     var sip = 0              // cocoa: how far the mug is lifted to its mouth (rows)
     var steam = 0            // ... and which way its steam curls
+    var lantern = false      // Lunar New Year: down on a red lantern instead of the umbrella
     var blower = 0           // New Year's: its party blower, rolled up (1) or this many cells out
     var hatTip = false       // Puff with Pip up on its head: its hat knocked askew
     var tilt = 0.0           // the whole body tipped: nose up (+) or down (-), cells of rise per cell along (a pounce, a kick of the heels)
@@ -1093,7 +1094,7 @@ private func drawQuadFront(_ c: inout Canvas, _ sp: Species, _ q: QuadSpec, _ p:
     if p.stance == .umbrella {
         lp = (cx - 6, ht + 14)
         rp = (cx + 6, ht - 2)
-        drawUmbrella(&c, ux: cx + 6, top: ht - 11, handleTo: (cx + 6, ht - 2))
+        p.drawFloat(&c, ux: cx + 6, top: ht - 11, handleTo: (cx + 6, ht - 2))
     }
     c.thick(cx - 4, ht + 9, lp.0, lp.1, 2, legCol(q, far: false))
     c.thick(cx + 3, ht + 9, rp.0, rp.1, 2, legCol(q, far: false))
@@ -1609,7 +1610,7 @@ private func drawTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         for r in 0..<shell.count { for x in 0..<15 where x < shell[r].count { shell[r][x] = "." } }
         blit(shell, dy: 5 - (p.stance == .held ? 3 : 0))
         if ![.closed, .happy].contains(p.eyes) { c.set(at(15), oy + 13 + p.wiggle - (p.stance == .held ? 3 : 0), .eye); c.set(at(15), oy + 12 - (p.stance == .held ? 3 : 0), .eye) }
-        if p.stance == .umbrella { drawUmbrella(&c, ux: at(24), top: oy - 6, handleTo: (at(24), oy + 6)) }
+        if p.stance == .umbrella { drawBalloons(&c, x: at(24), y: oy + 5, sway: sin(p.phase)) }
         return headAnchors(0, 6)
     default:
         break
@@ -2485,7 +2486,7 @@ private func drawShark(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         break
     }
     if p.arm == .raised && ![.walk, .fly, .leap].contains(st) { tailDY = -2 }        // a flick of the tail
-    if st == .umbrella { drawUmbrella(&c, ux: cx + 2, top: oy - 10, handleTo: (cx + 2, oy + 6)) }   // the handle tucked behind it
+    if st == .umbrella { p.drawFloat(&c, ux: cx + 2, top: oy - 10, handleTo: (cx + 2, oy + 6)) }   // the handle tucked behind it
     // crawling like a real shark out of water, in four clean beats: its tail (moved as one piece, so no pixels tear) sweeps
     // side to side, swinging towards you and away so it looks shorter, and up and down; the body slides forward on its belly
     let crawl = st == .walk
@@ -3119,7 +3120,12 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         ox = cx - 7; oy = g - art.count - 14 + p.bob
         if st != .umbrella { tail(ox + 7, oy + art.count, n: 8, amp: 1.2, down: true) }
         put(art, ox, oy)
-        if st == .umbrella { drawTailProp(&c, x: ox + 6, ox: ox, oy: oy, frame: Int(p.phase * 3)) }
+        if st == .umbrella && p.lantern {
+            // Lunar New Year: both paws on its lantern's cord, its tail hanging
+            for yy in 0...2 { c.set(ox + 6, oy + yy, .clear) }
+            tail(ox + 7, oy + art.count, n: 8, amp: 1.2, down: true)
+            drawLantern(&c, x: ox + 6, bottom: oy - 2, cordTo: (ox + 6, oy + 1))
+        } else if st == .umbrella { drawTailProp(&c, x: ox + 6, ox: ox, oy: oy, frame: Int(p.phase * 3)) }
         if st == .held {
             for yy in 0...2 { c.set(ox + 6, oy + yy, .clear) }        // its tail hangs down, not up between its paws
             let k = Int(p.phase) & 1, b = oy + art.count - 1
@@ -3467,7 +3473,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         } else {
             c.rect(ox + 5, g - 1, 3, 2, .mark2); c.rect(ox + 14, g - 1, 3, 2, .mark2)
         }
-        if st == .umbrella { drawUmbrella(&c, ux: cx + 12, top: oy - 9, handleTo: (cx + 12, oy + 14)) }
+        if st == .umbrella { p.drawFloat(&c, ux: cx + 12, top: oy - 9, handleTo: (cx + 12, oy + 14)) }
         c.sprite(ox, oy, sheepSit, sheepMap)
         fx = ox + 5; fy = oy + 6; top = oy
         sheepFace(&c, p, fx, fy, top: top)

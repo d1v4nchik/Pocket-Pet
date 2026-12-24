@@ -2657,6 +2657,7 @@ final class Pet {
             p.stance = umbrella ? .umbrella : .held; p.bob = 0
             p.phase = t * (umbrella ? (family == .rodent ? 5 : 2) : 10)     // the rat's tail whirls
             p.eyes = umbrella ? .happy : .wide
+            p.lantern = umbrella && world.seasonalLooks && Season.lunarNewYear.isOn
             if family == .dog && umbrella { p.mouth = .tongue }
         case .drift:
             p.stance = .leap; p.bob = 0

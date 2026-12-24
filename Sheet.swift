@@ -75,6 +75,12 @@ func renderSheet(_ path: String, only: String? = nil) {
             for n in [1, 10] { add(n == 1 ? sanitize(sp.title) : "TOOT", sp) { $0.stance = .sit; $0.eyes = .happy; $0.outfit.hat = .party; $0.blower = n } }
         }
     }
+    if only == "lantern" {             // Lunar New Year: the ones that float down on a lantern, and the tortoise's balloons
+        for sp in [Species.ginger, .siamese, .tuxedo, .calico, .dalmatian, .fox, .redPanda, .rat] {
+            add(sanitize(sp.title), sp) { $0.stance = .umbrella; $0.eyes = .happy; $0.lantern = true }
+        }
+        for k in 0..<4 { add("SWAY \(k + 1)", .turtle) { $0.stance = .umbrella; $0.eyes = .happy; $0.phase = Double(k) * 1.57 } }
+    }
     if only == "turn" {                // one page turn, frame by frame
         for (i, k) in [0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0].enumerated() {
             add("FRAME \(i + 1)", .ginger) { $0.prop = .book; $0.turn = k; $0.stance = .lie; $0.headDY = 1; $0.tailUp = false; if k > 0.15 && k < 0.8 { $0.headDX = -1 } }
@@ -218,7 +224,7 @@ func renderSheet(_ path: String, only: String? = nil) {
             add("HAPPY", sp) { $0.eyes = .happy; $0.mouth = sp.family == .dog ? .tongue : .open; $0.blush = true; if !sp.isBird { $0.stance = .sit } }
         }
     }
-    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" && only != "ratlook" && only != "sheepkit" && only != "puffpop" && only != "cozy" && only != "newyear" && only != "pandalook" {
+    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" && only != "ratlook" && only != "sheepkit" && only != "puffpop" && only != "cozy" && only != "newyear" && only != "lantern" && only != "pandalook" {
         add(sanitize(sp.title), sp) { _ in }
         add("WALK", sp) { $0.stance = .walk; $0.phase = 1.2 }
         add("SIT", sp) { $0.stance = .sit; $0.tailUp = false }
