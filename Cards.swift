@@ -236,7 +236,8 @@ struct MusicCardView: View {
                 .buttonStyle(.plain)
                 .help(searching ? "Close search" : "Search and play")
             }
-            if sp.full && (sp.permission == AE.notAllowed || sp.permission == AE.notAsked) {
+            // only when there's no other way in: with your Spotify account connected everything works through it
+            if sp.full && !(sp.app == .spotify && sp.connected) && (sp.permission == AE.notAllowed || sp.permission == AE.notAsked) {
                 Button { sp.askAgain() } label: {
                     Text("Allow Pocket Pet to control \(sp.appName) for the cover and buttons")
                         .font(.system(size: 10.5)).foregroundStyle(.secondary).underline()

@@ -142,6 +142,7 @@ final class MusicPlayer {
     /// until answered). Once answered, the song is looked at again straight away.
     private func askOnce(_ bid: String) {
         guard !asked.contains(bid) else { return }
+        if bid == Self.spotifyID && connected { return }     // your account covers it all: no macOS question needed
         asked.insert(bid)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard AE.permission(bid, ask: false) == AE.notAsked else { return }
@@ -171,7 +172,8 @@ final class MusicPlayer {
             if r.permission == noErr { spotifyRefuses = false }
             else if !spotifyRefuses || Date() >= retrySpotifyAt { spotifyRefuses = true; retrySpotifyAt = Date().addingTimeInterval(300) }
         }
-        guard r.app == .spotify, r.permission != noErr, connected, !webLooking else { apply(r); return }
+        guard r.app == .spotify, r.permission != noErr, connected else { apply(r); return }
+        guard !webLooking else { return }        // its answer is on the way: nothing half-known in between
         webLooking = true
         api("GET", "/v1/me/player") { [weak self] json, _ in
             guard let self else { return }

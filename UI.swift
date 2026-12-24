@@ -320,7 +320,7 @@ struct RootView: View {
     func nowPlaying(_ world: World) -> some View {
         let sp = world.player
         let expanded = m.tab == 2
-        if sp.running && sp.full && sp.permission == AE.notAllowed {
+        if sp.running && sp.full && sp.permission == AE.notAllowed && !(sp.app == .spotify && sp.connected) {
             HStack {
                 hint("Let Pocket Pet control \(sp.appName) to show what's playing")
                 Spacer()
