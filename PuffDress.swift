@@ -50,18 +50,20 @@ private let puffHats: [Hat: ([String], [Character: Col], Int)] = [
         ".PBPBPBP.",
         ".SPSPSPS.",
     ], m(["S": .star, "P": .partyPink, "B": .partyBlue]), 2),
+    // big and floppy: the tip folds over, and the brim curves down over the wool
     .witch: ([
-        "KK...............",
-        ".KK..............",
-        "..KKK............",
-        "...KKKK..........",
-        "....KKKKK........",
-        ".....KKKKK.......",
-        ".....KKKKKK......",
-        "....KKKKKKKK.....",
-        "....PPPPPPPP.....",
-        "KKKKKKKKKKKKKKKKK",
-    ], m(["K": .witch, "P": .witchBand]), 3),
+        "..............KK....",
+        "..........hKKKKKK...",
+        "........hKKKKKkkKK..",
+        ".......hKKKKKKk..KK.",
+        "......hKKKKKKKk...K.",
+        "......KKKKKKKKKk....",
+        ".....PPPPYYPPPPPP...",
+        ".....PPPPYYPPPPPP...",
+        "..hKKKKKKKKKKKKKKKk.",
+        ".KKKKKKKKKKKKKKKKKKk",
+        "KKk..............kKK",
+    ], m(["K": .witch, "k": .witchDark, "h": .witchLight, "P": .witchBand, "Y": .popYellow]), 4),
     .cowboy: ([
         ".....CCCCCCC.....",
         "....CCCCDCCCC....",
@@ -201,7 +203,7 @@ func drawHatInPlay(_ c: inout Canvas, _ p: Pose, _ a: Anchors, cx: Int) {
     let lead = art.map { $0.prefix(while: { $0 == "." }).count }.min() ?? 0
     // the middle of the hat: on its head, on the floor, in its mouth
     let onHead = (x: Double(rest.x + lead) + Double(w) / 2, y: Double(rest.y) + Double(h) / 2)
-    let floor = (x: min(Double(cx) + 21.5, Double(c.w - 1) - Double(w) / 2), y: Double(g + 1) - Double(h) / 2)
+    let floor = (x: min(Double(cx) + 21.5, Double(c.w - 2) - Double(w) / 2), y: Double(g + 1) - Double(h) / 2)
     let mouth = (x: Double(head.headX) + 3, y: Double(head.headTop + 13) + Double(h) / 2)
 
     func put(_ m: (x: Double, y: Double), _ quarter: Int, loose: Bool = true) {

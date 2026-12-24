@@ -38,7 +38,8 @@ enum Col: UInt8, CaseIterable {
          balloonRed, balloonYellow, balloonBlue,                    // the tortoise's balloons
          confGold, confPink, confBlue, confGreen,        // New Year's confetti: no outline either
          heartSoft,                              // the goose's little drawn heart: soft pink, no outline
-         santaDark, santaLight, santaCuff        // Puff's little Santa hat: its shading and the cuff's shadow
+         santaDark, santaLight, santaCuff,       // Puff's little Santa hat: its shading and the cuff's shadow
+         witchDark, witchLight                   // ... and its big floppy witch hat
 }
 
 private let baseHex: [Col: UInt32] = [
@@ -80,7 +81,7 @@ private let baseHex: [Col: UInt32] = [
     .lanRed: 0xe5342c, .lanRib: 0xb91f25, .lanDark: 0xa3181f, .lanWarm: 0xff7a3d, .lanGlow: 0xffd06a, .lanGold: 0xf2b632,
     .balloonRed: 0xf0504a, .balloonYellow: 0xffcf3f, .balloonBlue: 0x3f9bea,
     .confGold: 0xffd84a, .confPink: 0xff7eb0, .confBlue: 0x6fb9ff, .confGreen: 0x8fe0a0,
-    .heartSoft: 0xf28bb0, .santaDark: 0xb83a3e, .santaLight: 0xf27a6e, .santaCuff: 0xc9cbd8,
+    .heartSoft: 0xf28bb0, .santaDark: 0xb83a3e, .santaLight: 0xf27a6e, .santaCuff: 0xc9cbd8, .witchDark: 0x5c36a0, .witchLight: 0x9e76e8,
     .bookCover: 0x3b3a6e, .spin1: 0x6e52d0, .spin2: 0xa48fe8, .spin3: 0xd2c8f4,     // pastel lavender spinner
 ]
 
