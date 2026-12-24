@@ -23,10 +23,6 @@ final class UIModel: ObservableObject {
     @Published var ownGoogle = false   // the steps for a Google Cloud client of your own are open
     @Published var songQuery = ""
     @Published var closetPart = 0              // 0: hat, glasses and neck; 3: blanket, cup and topping
-    /// Which Settings groups are unfolded.
-    @Published var open: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "openGroups") ?? ["Your pet"]) {
-        didSet { UserDefaults.standard.set(Array(open), forKey: "openGroups") }
-    }
     @Published var spotifyID = ""
     @Published var habitText = ""
     @Published var habitEvery = 0              // 0 = daily at habitTime
@@ -139,7 +135,7 @@ struct Tile: View {
 
 /// Small pixel pictures in one color, for buttons.
 enum Glyph {
-    case snowflake
+    case snowflake, sound, gravity, pets, drop, paw, gear
     var rows: [String] {
         switch self {
         case .snowflake: return [".....#.#.....",
@@ -155,6 +151,62 @@ enum Glyph {
                            "..#...#...#..",
                            "......#......",
                            ".....#.#....."]
+        case .sound: return [".....##.....",
+                             "....###..#..",
+                             "...####...#.",
+                             "#######.#..#",
+                             "#######..#.#",
+                             "#######..#.#",
+                             "#######..#.#",
+                             "#######.#..#",
+                             "...####...#.",
+                             "....###..#..",
+                             ".....##....."]
+        case .gravity: return ["....###....",
+                               "....###....",
+                               "....###....",
+                               "....###....",
+                               ".#########.",
+                               "..#######..",
+                               "...#####...",
+                               "....###....",
+                               ".....#.....",
+                               "...........",
+                               "###########"]
+        case .pets: return ["#....#.#....#",
+                            "##..##.##..##",
+                            "######.######",
+                            "#.##.#.#.##.#",
+                            "######.######",
+                            ".####...####."]
+        case .drop: return ["...#...",
+                            "...#...",
+                            "..###..",
+                            "..###..",
+                            ".#####.",
+                            "#######",
+                            "#.#####",
+                            ".#.###.",
+                            "..###.."]
+        case .paw: return ["...##..##...",
+                           "...##..##...",
+                           "##........##",
+                           "##..####..##",
+                           "...######...",
+                           "..########..",
+                           "..########..",
+                           "...##..##..."]
+        case .gear: return ["....###....",
+                            ".#..###..#.",
+                            "..#######..",
+                            "..#######..",
+                            "####...####",
+                            "####...####",
+                            "####...####",
+                            "..#######..",
+                            "..#######..",
+                            ".#..###..#.",
+                            "....###...."]
         }
     }
 }
@@ -658,6 +710,23 @@ struct RootView: View {
                 .buttonStyle(.plain)
             }
             Spacer()
+            if m.tab == 3, let world = m.world { moreMenu(world) }
+        }
+    }
+
+    /// Hide and Quit, behind the three dots beside the tabs.
+    @ViewBuilder
+    func moreMenu(_ world: World) -> some View {
+        let dots = Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold))
+        if plainGlass { dots } else {          // offscreen renders can't draw a real menu button
+            Menu {
+                Button(world.hidden ? "Show Pets" : "Hide Pets") { world.toggleHidden(); m.refresh() }
+                Divider()
+                Button("Quit Pocket Pet") { world.quit() }
+            } label: { dots }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("Hide or quit. ⌃⌥P brings your pets back")
+            .accessibilityLabel("Hide or quit")
         }
     }
 
@@ -972,62 +1041,95 @@ struct RootView: View {
         ["none": "Nothing", "scarf": "Scarf", "bowtie": "Bow tie", "bell": "Bell collar", "bandana": "Bandana"][n.rawValue] ?? n.rawValue
     }
 
-    /// The menu's Settings: only the basics, with your pet and several pets in groups that fold away
-    /// (which ones are open is remembered). Everything else is in the Advanced Settings window.
+    /// The menu's Settings: one tidy list of what you change most. Everything else is in the Advanced Settings window.
     func settingsTab(_ world: World) -> some View {
-        // several pets: the name is the one the menu is looking after (the pet you right-clicked); the rest is for all of them
-        let pet = world.focusedPet
-        return VStack(alignment: .leading, spacing: 10) {
-            row("Water") {
-                HStack(spacing: 2) {
-                    Text("\(world.waterText(world.waterToday, unit: false)) / \(world.waterText(world.waterGoalML))")
-                        .monospacedDigit().foregroundStyle(.secondary)
-                    control("minus", 11) { world.undoWater(); m.refresh() }.disabled(world.waterToday == 0).help("Take one off")
-                    control("plus", 11) { world.drankWater(); m.refresh() }.help("Add \(world.waterText(world.servingML))")
-                }
+        VStack(spacing: 9) {
+            card {
+                switchRow(.sound, "Sounds", "Your pets' voices and other sounds", world.soundOn) { world.setSound(!world.soundOn) }
+                line
+                switchRow(.gravity, "Gravity", "Off: your pet walks on every edge of the screen, and birds fly about", world.gravity) { world.setGravity(!world.gravity) }
+                line
+                switchRow(.snowflake, "Seasonal looks", "The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year. Pick which ones in More settings › Holidays",
+                          world.seasonalLooks) { world.seasonalLooks.toggle(); world.save() }
+                line
+                switchRow(.pets, "Several pets", "Up to five on your desktop together. Pick them in the Pets tab", world.multiPets) { world.setMultiPets(!world.multiPets) }
             }
-            .help("Goal, units and reminders are in Advanced Settings › Water")
-            section("Your pet")
-            if m.open.contains("Your pet") {
-                row("Name") {
-                    TextField("Name", text: Binding(get: { m.editing ? m.draft : pet.name }, set: { m.draft = $0; m.editing = true }),
-                              onCommit: { world.rename(pet, m.draft); m.editing = false; m.refresh() })
-                        .textFieldStyle(.roundedBorder).frame(width: 130)
-                        .id(pet.id)
-                }
-                row("Size") {
-                    Picker("", selection: Binding(get: { world.sizeSetting }, set: { world.setSize($0); m.refresh() })) {
-                        Text("S").tag(3); Text("M").tag(4); Text("L").tag(5)
+            card {
+                settingRow(.drop, "Water") {
+                    HStack(spacing: 2) {
+                        Text("\(world.waterText(world.waterToday, unit: false)) of \(world.waterText(world.waterGoalML, unit: world.waterUnit != .glasses))")
+                            .monospacedDigit().foregroundStyle(.secondary)
+                        control("minus", 11) { world.undoWater(); m.refresh() }.disabled(world.waterToday == 0).help("Take one off")
+                        control("plus", 11) { world.drankWater(); m.refresh() }.help("Add \(world.waterText(world.servingML))")
                     }
-                    .pickerStyle(.segmented).frame(width: 108)
                 }
-                row("Sounds") { toggle(Binding(get: { world.soundOn }, set: { world.setSound($0); m.refresh() })) }
-                row("Gravity") { toggle(Binding(get: { world.gravity }, set: { world.setGravity($0); m.refresh() })) }
-                    .help("Off: your pet walks on every edge of the screen, and birds fly about")
-                row("Seasonal looks") { toggle(Binding(get: { world.seasonalLooks }, set: { world.seasonalLooks = $0; world.save(); m.refresh() })) }
-                    .help("The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year. Pick which ones in Advanced Settings › Holidays")
+                .help("Goal, units and reminders are in More settings › Water")
+                line
+                settingRow(.paw, "Pet size") { sizePicker(world) }
             }
-            section("Several pets", note: world.multiPets ? "On" : "Off")
-            if m.open.contains("Several pets") {
-                row("Several at once") { toggle(Binding(get: { world.multiPets }, set: { world.setMultiPets($0); m.refresh() })) }
-                    .help("Pick extra pets in the Pets tab: up to five on your desktop together")
-                if world.multiPets {
-                    row("Play together") { toggle(Binding(get: { world.playTogether }, set: { world.playTogether = $0; world.save(); m.refresh() })) }
-                        .help("They visit each other, play tag and nap side by side")
-                    row("Nap and modes for all") { toggle(Binding(get: { world.modesTogether }, set: { world.modesTogether = $0; m.refresh() })) }
-                        .help("On: nap, stay put, freeze and study apply to all your pets. Off: just to the one you're looking after")
+            card {
+                Button { world.openAdvanced() } label: {
+                    settingRow(.gear, "More settings") {
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    }
                 }
-            }
-            Button { world.openAdvanced() } label: { Label("Advanced Settings…", systemImage: "gearshape") }
-                .buttonStyle(Pill()).fixedSize().padding(.top, 4)
+                .buttonStyle(.plain)
                 .help("Water, reminders, sleep, staying in place, following, sounds, calendar, music and the bell")
-            HStack {
-                Button(world.hidden ? "Show pet" : "Hide pet") { world.toggleHidden(); m.refresh() }.buttonStyle(Pill())
-                    .help("⌃⌥P brings your pet back (or opens this menu)")
-                Spacer()
-                Button("Quit") { world.quit() }.buttonStyle(Pill())
             }
         }
+    }
+
+    /// Rows that belong together, on one quiet card.
+    func card<C: View>(@ViewBuilder _ rows: () -> C) -> some View {
+        VStack(spacing: 0) { rows() }
+            .padding(.horizontal, 12)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(quiet))
+    }
+
+    var line: some View { Rectangle().fill(look?.empty ?? Color.primary.opacity(0.1)).frame(height: 1) }
+
+    func settingRow<C: View>(_ glyph: Glyph, _ name: String, @ViewBuilder _ end: () -> C) -> some View {
+        HStack(spacing: 9) {
+            GlyphView(glyph: glyph, pixel: 1.25).frame(width: 19)
+            Text(name).fontWeight(.medium).lineLimit(1).fixedSize()
+            Spacer(minLength: 4)
+            end()
+        }
+        .frame(height: 30)
+        .contentShape(Rectangle())
+    }
+
+    /// Click anywhere on the row to flip it.
+    func switchRow(_ glyph: Glyph, _ name: String, _ help: String, _ on: Bool, _ flip: @escaping () -> Void) -> some View {
+        Button { withAnimation(.easeOut(duration: 0.15)) { flip(); m.refresh() } } label: {
+            settingRow(glyph, name) {
+                Capsule().fill(on ? accent : look?.empty ?? Color.primary.opacity(0.16))
+                    .frame(width: 32, height: 19)
+                    .overlay(alignment: on ? .trailing : .leading) { Circle().fill(Color.white).padding(2) }
+            }
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(name).accessibilityValue(on ? "On" : "Off")
+    }
+
+    func sizePicker(_ world: World) -> some View {
+        HStack(spacing: 0) {
+            ForEach([(3, "Small"), (4, "Medium"), (5, "Big")], id: \.0) { size, name in
+                let on = world.sizeSetting == size
+                Button { world.setSize(size); m.refresh() } label: {
+                    Text(name).font(.system(size: 11.5, weight: on ? .semibold : .regular))
+                        .foregroundStyle(on ? look?.onAccent ?? Color.white : look?.ink ?? Color.primary)
+                        .frame(width: 52, height: 19)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(on ? accent : Color.clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(quiet))
     }
 
     // MARK: Advanced Settings panes (a standard settings window: a sidebar, and grouped forms)
@@ -1460,23 +1562,6 @@ struct RootView: View {
             }
         }
         if !u.status.isEmpty { hint(u.status) }
-    }
-
-    /// A group heading that folds its rows away (remembered between launches); `note` shows while it's folded.
-    func section(_ title: String, note: String = "") -> some View {
-        let isOpen = m.open.contains(title)
-        return Button {
-            if isOpen { m.open.remove(title) } else { m.open.insert(title) }
-        } label: {
-            HStack(spacing: 4) {
-                Text(title.uppercased()).font(.system(size: 10, weight: .semibold))
-                Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(isOpen ? 90 : 0))
-                Spacer()
-                if !isOpen && !note.isEmpty { Text(note).font(.system(size: 11)) }     // folded: how it's set, at a glance
-            }
-            .foregroundStyle(.secondary).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).padding(.top, 4)
     }
 
     /// One connection: an icon, its name, where it stands, and one control.
