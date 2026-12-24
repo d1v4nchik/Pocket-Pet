@@ -29,6 +29,7 @@ cd Pocket-Pet
 | `World.swift` | The app: senses (typing, videos, music, fullscreen), settings, menus, calendar, the bell |
 | `Pet.swift` | The pet's brain, movement, physics and mouse handling |
 | `Pets.swift` | Species and pixel art for every pet and outfit |
+| `Countdown.swift` | New Year's Eve: the countdown, party blowers and confetti |
 | `Cozy.swift` | Movie nights in winter: every pet under a blanket with cocoa |
 | `Art.swift` / `ItemArt.swift` | The pixel canvas, palette, font; snacks, toys and icons |
 | `UI.swift` / `Cards.swift` | The menu and the cards by the pet (calendar, music, bell) |

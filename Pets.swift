@@ -68,6 +68,7 @@ struct Pose {
     var turn = -1.0          // study mode: a page turning over, 0 (lifting on the right) to 1 (landed on the left); -1 none
     var sip = 0              // cocoa: how far the mug is lifted to its mouth (rows)
     var steam = 0            // ... and which way its steam curls
+    var blower = 0           // New Year's: its party blower, rolled up (1) or this many cells out
     var hatTip = false       // Puff with Pip up on its head: its hat knocked askew
     var tilt = 0.0           // the whole body tipped: nose up (+) or down (-), cells of rise per cell along (a pounce, a kick of the heels)
     var planted = false      // tipped with its feet still flat on the ground (the sheep's head down in the grass)
@@ -4179,7 +4180,7 @@ func danceFrame(_ c: inout Canvas, _ a: Anchors, cx: Int, _ p: Pose) {
 
 // MARK: - Particles
 
-enum PKind { case heart, z, star, bang, question, kernel, crumb, drop, puff, note, bubble, softHeart }
+enum PKind { case heart, z, star, bang, question, kernel, crumb, drop, puff, note, bubble, softHeart, confetti }
 
 struct Particle {
     var kind: PKind
@@ -4197,6 +4198,7 @@ func drawParticle(_ c: inout Canvas, _ p: Particle) {
     switch p.kind {
     case .heart: c.sprite(ix - 2, iy - 2, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .heart])
     case .softHeart: c.sprite(ix, iy, [".X", "XX"], ["X": .heartSoft])      // the flopped goose's, as sonik drew it: no outline
+    case .confetti: c.set(ix, iy, [.confGold, .confPink, .confBlue, .confGreen][p.size & 3])
     case .z: c.sprite(ix - 2, iy - 2, p.size > 0 ? ["XXXXX", "...X.", "..X..", ".X...", "XXXXX"] : ["XXXX", "..X.", ".X..", "XXXX"], ["X": .zzz])
     case .star: c.sprite(ix - 1, iy - 1, SPR_STAR, ["X": .star])
     case .bang: c.sprite(ix, iy - 2, ["X", "X", "X", ".", "X"], ["X": .heart])

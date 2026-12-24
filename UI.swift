@@ -307,6 +307,7 @@ struct RootView: View {
         case .ball, .butterfly, .zoomies, .hunt: return "playing"
         case .held: return "being held"
         case .glide: return "floating down"
+        case .party: return "celebrating"
         case .fly: return "flying"
         default:
             if pet.fullness < 25 { return "hungry" }

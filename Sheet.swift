@@ -21,7 +21,8 @@ func renderSheet(_ path: String, only: String? = nil) {
         if let h = sheetHat, !p.nightcap { p.outfit.hat = h }
         if let g = sheetGlasses { p.outfit.glasses = g }
         var c = Canvas(canvasW, canvasH)
-        drawPet(&c, sp, p, cx: canvasW / 2)
+        let a = drawPet(&c, sp, p, cx: canvasW / 2)
+        drawBlower(&c, sp, a, length: p.blower)
         c.outline()
         cells.append((name, c, makePalette(sp.colors)))
     }
@@ -61,6 +62,11 @@ func renderSheet(_ path: String, only: String? = nil) {
         for sp in Species.allCases {
             add(sanitize(sp.title), sp) { $0.stance = .sit; $0.prop = .cocoa; $0.eyes = .up }
             add("SIP", sp) { $0.stance = .sit; $0.prop = .cocoa; $0.sip = 4; $0.eyes = .happy; $0.outfit.hat = .santa }
+        }
+    }
+    if only == "newyear" {             // New Year's: every pet blowing its party blower, rolled up and out
+        for sp in Species.allCases {
+            for n in [1, 10] { add(n == 1 ? sanitize(sp.title) : "TOOT", sp) { $0.stance = .sit; $0.eyes = .happy; $0.outfit.hat = .party; $0.blower = n } }
         }
     }
     if only == "turn" {                // one page turn, frame by frame
@@ -206,7 +212,7 @@ func renderSheet(_ path: String, only: String? = nil) {
             add("HAPPY", sp) { $0.eyes = .happy; $0.mouth = sp.family == .dog ? .tongue : .open; $0.blush = true; if !sp.isBird { $0.stance = .sit } }
         }
     }
-    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" && only != "ratlook" && only != "sheepkit" && only != "puffpop" && only != "cozy" && only != "pandalook" {
+    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" && only != "ratlook" && only != "sheepkit" && only != "puffpop" && only != "cozy" && only != "newyear" && only != "pandalook" {
         add(sanitize(sp.title), sp) { _ in }
         add("WALK", sp) { $0.stance = .walk; $0.phase = 1.2 }
         add("SIT", sp) { $0.stance = .sit; $0.tailUp = false }

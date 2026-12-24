@@ -7,6 +7,7 @@ enum Mode {
          idle, walk, typing, watching, listening, yawning, sleeping, waking, catnap,
          eating, refusing, ball, tired, butterfly, vocal, angry, petted, beg, zoomies, hunt, agenda,
          social,                                 // doing something with another pet (Social.swift)
+         party,                                  // New Year's Eve: the countdown and the cheer (Countdown.swift)
          study                                   // study mode: reading a book (thinking hard now and then, dozing off)
 }
 enum IdleAct { case stand, look, preen, peck, sit, vocal, yawn, flap, hop, gaze, lie, groom, stretch, beg,
@@ -32,7 +33,7 @@ enum FlyGoal { case wander, land }
 private let edgeAngle: [CGFloat] = [0, -.pi / 2, .pi, .pi / 2]
 
 private let groundModes: Set<Mode> = [.typing, .watching, .listening, .yawning, .sleeping, .waking, .catnap,
-                                      .tired, .beg, .zoomies, .hunt, .walk, .refusing, .agenda, .social, .study]
+                                      .tired, .beg, .zoomies, .hunt, .walk, .refusing, .agenda, .social, .study, .party]
 
 struct PetRecord: Codable {
     var id: String
@@ -191,6 +192,7 @@ final class Pet {
     var socialGoal: CGFloat?, socialSpeed: CGFloat = 36, socialRun = false
     var game: Game?, stage = 0, stageT = 0.0, stageLen = 0.0, gameT = 0.0, lastDT = 0.0, legs = 0, rounds = 1, plot = 0
     var seated = false, popT = 0.0
+    var partyBursts = 0               // New Year's: how many handfuls of confetti it's thrown
     var nextReact = 0.0, nextBeg = 90.0, nextPeck = 0.0, peckStart = -10.0
     var nextKick = 0.0, kickUntil = 0.0, kicks = 0
     var refuseFacing = 1
@@ -313,7 +315,7 @@ final class Pet {
     var napping: Bool { isAsleep || napPending }
     /// Coming down with gravity on (the umbrella, the sheep's goat hops) or drifting to an edge with it off.
     var falling: Bool { mode == .glide || mode == .drift }
-    var sleepThreshold: Double { world.sleepAfter <= 0 ? .infinity : world.sleepAfter * (energy < 25 ? 0.5 : 1) }      // 0 = never naps by itself
+    var sleepThreshold: Double { world.sleepAfter <= 0 || world.partyClock.hats ? .infinity : world.sleepAfter * (energy < 25 ? 0.5 : 1) }      // 0 = never naps by itself (nor on New Year's Eve, near midnight)
 
     /// How often this pet needs to be redrawn right now (lower = less CPU).
     var wantsFPS: Double {
@@ -326,6 +328,7 @@ final class Pet {
         if inAir || running { return family == .bat && inAir ? 30 : 20 }      // a bat's quick wing beats need more frames
         if moving { return 15 }                           // its pixels are 4 pt wide, so walking looks the same at 15
         switch mode {
+        case .party: return world.partyClock.cheering ? 15 : 6
         case .sleeping, .catnap: return 4                // drifting Zzz read fine at 4
         case .study: return studyState == 1 ? 12 : (studyState == 2 ? 4 : (t < pageUntil + 0.2 ? 16 : 6))
         default: break
@@ -815,6 +818,7 @@ final class Pet {
 
     func think(_ dt: Double) {
         if t < scaredUntil && mode != .held { moving = false; return }     // too frightened to do anything else yet
+        if world.partyClock.left < 15 && party(dt) { return }
         if following { follow() }
         // "completely still": one calm pose (it still blinks) until you switch it off, put it to sleep or pick it up;
         // typing along, watching and listening still happen in place if Settings allows them
@@ -903,6 +907,7 @@ final class Pet {
                 act = isBird ? .stand : .sit; actT = 0; actDur = rnd(2, 4)
             }
         case .watching: watchThink(dt)
+        case .party: break                                // (looked after above)
         case .listening: listenThink(dt)
         case .yawning:
             if startledByMusic() { return }
@@ -2490,6 +2495,7 @@ final class Pet {
                 if isBird { p.arm = flapFast ? .raised : .rest } else { p.headDX = Int(mt / 0.2) % 2 }   // a happy wiggle, paws stay down
                 p.eyes = .happy; p.mouth = .open; p.headDY = 0
             }
+        case .party: partyPose(&p, blink: blink)
         case .watching:
             if moving { break }
             if world.cozyMovie {
@@ -2717,8 +2723,9 @@ final class Pet {
             else if species == .redPanda { p.stance = .upright; p.arm = .raised; p.phase = mt * 9; p.earsFlat = false }   // up on its hind legs, arms high: "back off"
             else if hopY <= 0 { p.stance = .crouch; p.wiggle = shake; p.tailUp = true }
         }
+        if world.partyClock.hats && !p.nightcap && !isAsleep { p.outfit.hat = .party }        // over whatever it wears; its own hat comes back after
         // the shark's jaws open and shut with its mouth while it chatters, gets cross, wriggles, munches popcorn or pants
-        if species == .shark && [.vocal, .angry, .held, .watching, .tired].contains(mode) { p.chomp = true }
+        if species == .shark && [.vocal, .angry, .held, .watching, .tired, .party].contains(mode) { p.chomp = true }
         // the sheep pokes its tongue out now and then, a little "bleh" for a couple of seconds, not all the time like a dog
         if species == .sheep && p.mouth == .tongue && t.truncatingRemainder(dividingBy: 9) > 2 { p.mouth = .closed }
         // the giraffe's long tongue: only now and then too
@@ -3193,6 +3200,7 @@ final class Pet {
         }
         var c = Canvas(cw, chh)
         let a = drawPet(&c, species, pose, cx: cx)
+        drawBlower(&c, species, a, length: pose.blower)
         danceFrame(&c, a, cx: cx, pose)                                     // dancing to the music
         if mirrored { c.mirror(around: cx) }
         // hopping down onto clouds: the window reaches further down so the cloud under it fits, and the pet is
@@ -3300,7 +3308,8 @@ final class Pet {
         // no speech while a menu or card is up: they'd sit on top of each other
         guard !world.hidden, !world.menuOpen, let lines = currentBubble(), !lines.isEmpty else { bubble.hide(); return }
         let (tip, below) = bubbleTip()
-        bubble.show(lines, tip: tip, below: below, px: max(2, (s * 0.5).rounded()))
+        let big: CGFloat = mode == .party && world.partyClock.count != nil ? 1 : 0.5         // the countdown's numbers, twice the size
+        bubble.show(lines, tip: tip, below: below, px: max(2, (s * big).rounded()))
     }
 
     /// Where speech and cards come from, in screen space so they're never sideways or inside the pet:

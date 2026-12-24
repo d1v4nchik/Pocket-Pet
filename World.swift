@@ -361,6 +361,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var videoPID: pid_t?, videoFrame: CGRect?, lastVideoSeen = -1000.0
     /// All winter, videos are watched under a blanket with cocoa. The popcorn comes back by itself when it's over.
     var cozyMovie: Bool { seasonalLooks && Season.winter.isOn }
+    /// New Year's Eve (Countdown.swift).
+    var partyClock = PartyClock()
     /// Apps making sound right now (asked off the main thread), so a muted clip in a document isn't taken for a video.
     private var soundingNow: [String] = []
     /// Apps keeping the screen awake (a video player, or a browser playing a clip), with their assertion's name.
@@ -632,6 +634,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         lastTick = n
         t += dt
         sense()
+        partyClock.look(t, on: seasonalLooks && Season.newYear.isOn)
         updateStats(dt)
         if !hidden { for p in pets { p.update(dt) } }
         for it in items where !it.gone { it.update(dt, world: self) }
