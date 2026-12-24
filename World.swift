@@ -2256,15 +2256,12 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         return img
     }
 
-    // MARK: Pictures for the panel (in grayscale, to match the black-and-white panel; the winter look keeps their colors)
-
-    private func menuPalette(_ pal: [CGColor]) -> [CGColor] { winterMenu ? pal : grayPalette(pal) }
-    private var lookKey: String { winterMenu ? "color-" : "" }
+    // MARK: Pictures for the panel (in grayscale, to match the black-and-white panel)
 
     func iconImage(_ ic: Icon) -> NSImage {
-        let key = lookKey + "icon-\(ic)"
+        let key = "icon-\(ic)"
         if let i = imageCache[key] { return i }
-        let img = iconCanvas(ic).trimmed(0).image(menuPalette(basePalette), scale: 8)
+        let img = iconCanvas(ic).trimmed(0).image(grayPalette(basePalette), scale: 8)
         imageCache[key] = img
         return img
     }
@@ -2277,9 +2274,9 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     }
 
     func itemImage(_ k: ItemKind) -> NSImage {
-        let key = lookKey + "item-\(k)"
+        let key = "item-\(k)"
         if let i = imageCache[key] { return i }
-        let pal = menuPalette(k == .butterfly ? makePalette(butterflyPalettes[0]) : basePalette)   // lavender, edged darker, reads well in gray
+        let pal = grayPalette(k == .butterfly ? makePalette(butterflyPalettes[0]) : basePalette)   // lavender, edged darker, reads well in gray
         let img = itemCanvas(k, bites: 0, frame: 0).trimmed(0).image(pal, scale: 8)
         imageCache[key] = img
         return img
@@ -2287,20 +2284,20 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     /// One accessory on its own, for the closet's tiles (nil for "none").
     func accessoryImage(_ o: Outfit) -> NSImage? {
-        let key = lookKey + "acc-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)"
+        let key = "acc-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)"
         if let i = imageCache[key] { return i }
         var c = Canvas(32, 28)
         drawAccessory(&c, o)
         guard c.bounds() != nil else { return nil }
         c.outline()
-        let img = c.trimmed(1).image(menuPalette(basePalette), scale: 8)
+        let img = c.trimmed(1).image(grayPalette(basePalette), scale: 8)
         imageCache[key] = img
         return img
     }
 
     /// The whole pet in its outfit, for the closet.
     func bodyImage(_ sp: Species, _ o: Outfit) -> NSImage {
-        let key = lookKey + "body-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)"
+        let key = "body-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)"
         if let i = imageCache[key] { return i }
         var p = Pose()
         p.outfit = o
@@ -2309,14 +2306,14 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         var c = Canvas(canvasW, canvasH)
         drawPet(&c, sp, p, cx: canvasW / 2)
         c.outline()
-        let img = c.trimmed(1).image(menuPalette(makePalette(sp.colors)), scale: 6)
+        let img = c.trimmed(1).image(grayPalette(makePalette(sp.colors)), scale: 6)
         imageCache[key] = img
         return img
     }
 
     /// Just the pet's face (and whatever it's wearing on its head).
     func faceImage(_ sp: Species, _ o: Outfit = Outfit(), roomForHat: Bool = false) -> NSImage {
-        let key = lookKey + "face-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)-\(roomForHat)"
+        let key = "face-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)-\(roomForHat)"
         if let i = imageCache[key] { return i }
         var p = Pose()
         p.outfit = o
@@ -2338,7 +2335,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             : a.profile
             ? c.cropped(a.headX - 4, a.headTop - up, a.headX + 8, a.headTop + 7)
             : c.cropped(a.headX - 7, a.headTop - up, a.headX + 7, a.headTop + 9)
-        let img = crop.image(menuPalette(makePalette(sp.colors)), scale: 6)
+        let img = crop.image(grayPalette(makePalette(sp.colors)), scale: 6)
         imageCache[key] = img
         return img
     }
