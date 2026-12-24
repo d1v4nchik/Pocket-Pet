@@ -39,11 +39,20 @@ var plainGlass = false
 
 extension View {
     /// Liquid Glass on macOS 26, frosted material before that.
-    @ViewBuilder func glass(_ radius: CGFloat = 10, interactive: Bool = true) -> some View {
-        if #available(macOS 26.0, *), !plainGlass {
-            self.glassEffect(interactive ? .regular.interactive() : .regular, in: .rect(cornerRadius: radius))
+    func glass(_ radius: CGFloat = 10, interactive: Bool = true) -> some View { modifier(Glass(radius: radius, interactive: interactive)) }
+}
+
+struct Glass: ViewModifier {
+    let radius: CGFloat
+    let interactive: Bool
+    @Environment(\.winter) private var winter
+    @ViewBuilder func body(content: Content) -> some View {
+        if winter {          // frosted flat tiles
+            content.background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Winter.tile))
+        } else if #available(macOS 26.0, *), !plainGlass {
+            content.glassEffect(interactive ? .regular.interactive() : .regular, in: .rect(cornerRadius: radius))
         } else {
-            self.background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.primary.opacity(0.06)))
+            content.background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.primary.opacity(0.06)))
         }
     }
 }
@@ -77,36 +86,47 @@ struct Tile: View {
     var badge: String? = nil
     /// How strongly a selected tile is outlined: the main pet full, pets that came along lighter.
     var strength: Double = 1
+    /// The winter look: snow lies on this tile while it's selected (a number that shapes the pile).
+    var snow: Int? = nil
     let action: () -> Void
+    @Environment(\.winter) private var winter
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
         let on = selected == true
+        let accent = winter ? Winter.accent : Color.accentColor
+        let snowed = winter && on && snow != nil
         Button(action: action) {
             Group {
-                if let img { Pixel(img: img).padding(size * 0.16) }
+                if let img { Pixel(img: img).padding(size * 0.16).offset(y: snowed ? 3 : 0) }
                 else { Image(systemName: symbol ?? "circle").font(.system(size: size * 0.4, weight: .regular)) }
             }
             .frame(width: size, height: size)
             .overlay(alignment: .topTrailing) {
-                if let badge {
-                    Image(systemName: badge)
-                        .font(.system(size: max(7, size * 0.16), weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: size * 0.3, height: size * 0.3)
-                        .background(Circle().fill(Color.accentColor))
-                        .padding(3)
-                }
+                if !snowed { star(accent) }
             }
             .foregroundStyle(.primary)
             .contentShape(Rectangle())
             // outline and fill go under the glass: drawn over it, glass blurs them away
-            .background(shape.fill(Color.accentColor.opacity(on ? 0.22 * strength : 0)))
-            .overlay(shape.strokeBorder(Color.accentColor.opacity(on ? 0.9 * strength : 0), lineWidth: strength < 1 ? 1 : 2))
+            .background(shape.fill(accent.opacity(on ? 0.22 * strength : 0)))
+            .overlay(shape.strokeBorder(accent.opacity(on ? 0.9 * strength : 0), lineWidth: strength < 1 ? 1 : 2))
             .glass(size * 0.3, interactive: selected == nil)
+            .overlay(alignment: .top) { if snowed { SnowCap(width: size, corner: size * 0.3, seed: 31 + (snow ?? 0) * 17) } }
+            .overlay(alignment: .topTrailing) { if snowed { star(accent) } }        // on top of the snow
         }
         .buttonStyle(.plain)
         .help(help)
+    }
+
+    @ViewBuilder private func star(_ accent: Color) -> some View {
+        if let badge {
+            Image(systemName: badge)
+                .font(.system(size: max(7, size * 0.16), weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: size * 0.3, height: size * 0.3)
+                .background(Circle().fill(accent))
+                .padding(3)
+        }
     }
 }
 
@@ -116,14 +136,16 @@ struct Meter: View {
     let value: Double
     let name: String
     var about = ""
+    @Environment(\.winter) private var winter
     var body: some View {
+        let accent = winter ? Winter.accent : Color.accentColor, off = winter ? Winter.empty : Color.primary.opacity(0.14)
         let lit = Int((value / 100 * 6).rounded(.up))
         HStack(spacing: 5) {
             Pixel(img: icon).frame(width: 17, height: 17)
             HStack(spacing: 2) {
                 ForEach(0..<6, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 1.5)
-                        .fill(i < lit ? AnyShapeStyle(Color.accentColor.opacity(lit <= 1 ? 0.55 : 1)) : AnyShapeStyle(Color.primary.opacity(0.14)))
+                        .fill(i < lit ? AnyShapeStyle(accent.opacity(lit <= 1 ? 0.55 : 1)) : AnyShapeStyle(off))
                         .frame(width: 8, height: 8)
                 }
             }
@@ -155,13 +177,23 @@ struct RowButton: ButtonStyle {
 
 struct Pill: ButtonStyle {
     var strong = false
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(strong ? Color.white : Color.primary)
-            .padding(.horizontal, 11).padding(.vertical, 5)
-            .background(Capsule().fill(strong ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.primary.opacity(0.08))))
-            .opacity(configuration.isPressed ? 0.6 : 1)
+    func makeBody(configuration: Configuration) -> some View { PillBody(configuration: configuration, strong: strong) }
+    struct PillBody: View {
+        let configuration: ButtonStyleConfiguration
+        let strong: Bool
+        @Environment(\.winter) private var winter
+        @Environment(\.colorScheme) private var scheme
+        var body: some View {
+            // the winter look's night blue is pale, so its strong buttons take dark letters
+            let text = !winter ? (strong ? Color.white : Color.primary) : !strong ? Winter.ink : scheme == .dark ? Color(red: 0.1, green: 0.14, blue: 0.25) : .white
+            let fill = !winter ? (strong ? Color.accentColor : Color.primary.opacity(0.08)) : strong ? Winter.accent : Winter.tile
+            configuration.label
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(text)
+                .padding(.horizontal, 11).padding(.vertical, 5)
+                .background(Capsule().fill(fill))
+                .opacity(configuration.isPressed ? 0.6 : 1)
+        }
     }
 }
 
@@ -178,9 +210,11 @@ struct AdvancedSettingsView: View {
             NavigationSplitView {
                 List(Self.panes, id: \.0, selection: $pane) { p in Label(p.0, systemImage: p.1).tag(p.0) }
                     .navigationSplitViewColumnWidth(min: 170, ideal: 180, max: 220)
+                    .modifier(WinterPane(on: Winter.on, snow: false))
             } detail: {
                 Form { RootView(m: m).pane(pane ?? "General", world) }
                     .formStyle(.grouped)
+                    .modifier(WinterPane(on: Winter.on, snow: true))
                     .navigationTitle(pane ?? "General")
             }
             .frame(minWidth: 640, minHeight: 460)
@@ -191,6 +225,9 @@ struct AdvancedSettingsView: View {
 struct RootView: View {
     @ObservedObject var m: UIModel
     @FocusState var naming: Bool          // the pet name being edited in the Pets tab
+    /// The menu in its winter clothes (see Winter.swift).
+    var winter: Bool { m.world?.winterMenu ?? false }
+    var accent: Color { winter ? Winter.accent : .accentColor }
 
     var body: some View {
         if let world = m.world, let main = world.pet {
@@ -215,6 +252,7 @@ struct RootView: View {
             .padding(16)
             .frame(width: 318)
             .font(.system(size: 12))
+            .modifier(WinterLook(on: winter))
         }
     }
 
@@ -226,7 +264,7 @@ struct RootView: View {
             // an update waiting: one click installs it
             if let r = world.updater.available {
                 HStack(spacing: 8) {
-                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.accentColor)
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(accent)
                     Text("Pocket Pet \(r.version) is ready").font(.system(size: 12, weight: .medium))
                     Spacer()
                     Button(world.updater.busy ? "Updating…" : "Update") { world.updater.install() }
@@ -238,7 +276,7 @@ struct RootView: View {
             HStack(spacing: 6) {
                 let several = !world.companions.isEmpty
                 Text(world.hidden ? "Hidden" : several ? "\(pet.name) is \(mood(world, pet))" : mood(world, pet).capitalizedFirst)
-                    .font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    .font(winter ? Winter.title(20) : .system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(winter ? 0.8 : 1)
                 Spacer()
                 if several && !world.hidden {
                     // pick which pet to feed, play with and dress up
@@ -351,7 +389,10 @@ struct RootView: View {
                 }
             }
             .padding(expanded ? 12 : 8)
+            .padding(.top, winter ? 5 : 0)
             .glass(14)
+            .overlay(alignment: .top) { if winter { SnowCap(width: 286, corner: 14, pile: 3, seed: 23) } }
+            .padding(.top, winter ? 3 : 0)
         }
     }
 
@@ -366,7 +407,7 @@ struct RootView: View {
     func toggleIcon(_ symbol: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                .foregroundStyle(on ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
                 .frame(width: 28, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -378,8 +419,8 @@ struct RootView: View {
             VStack(spacing: 3) {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.primary.opacity(0.12))
-                        Capsule().fill(Color.accentColor).frame(width: s.duration > 0 ? g.size.width * min(1, sp.elapsed / s.duration) : 0)
+                        Capsule().fill(winter ? Winter.empty : Color.primary.opacity(0.12))
+                        Capsule().fill(accent).frame(width: s.duration > 0 ? g.size.width * min(1, sp.elapsed / s.duration) : 0)
                     }
                 }
                 .frame(height: 3)
@@ -556,7 +597,7 @@ struct RootView: View {
                     VStack(spacing: 3) {
                         Text(title).font(.system(size: 12, weight: m.tab == i ? .semibold : .regular))
                             .foregroundStyle(m.tab == i ? .primary : .secondary)
-                        Capsule().fill(m.tab == i ? Color.accentColor : .clear).frame(height: 2)
+                        Capsule().fill(m.tab == i ? accent : .clear).frame(height: 2)
                     }
                     .fixedSize()
                 }
@@ -583,7 +624,7 @@ struct RootView: View {
                              help: main ? "\(pet.name) the \(sp.title): your main pet" : !multi ? sp.title
                                    : friend.map { "Send \($0.name) home" } ?? "Bring a \(sp.title) along",
                              selected: main || friend != nil, size: 48, badge: main && multi ? "star.fill" : nil,
-                             strength: main ? 1 : 0.5) {
+                             strength: main ? 1 : 0.5, snow: Species.allCases.firstIndex(of: sp)) {
                             if multi && !main { world.toggleCompanion(sp) } else { world.changeSpecies(to: sp) }
                             m.refresh()
                         }
@@ -637,7 +678,7 @@ struct RootView: View {
                             Image(systemName: "star.fill").font(.system(size: 9, weight: .bold))
                             Text("Main").font(.system(size: 11.5, weight: .semibold))
                         }
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(accent)
                         .padding(.horizontal, 6)
                         .help("Your main pet: the menu, dress-up and reminders are about it")
                     } else {
@@ -759,6 +800,8 @@ struct RootView: View {
                 row("Sounds") { toggle(Binding(get: { world.soundOn }, set: { world.setSound($0); m.refresh() })) }
                 row("Gravity") { toggle(Binding(get: { world.gravity }, set: { world.setGravity($0); m.refresh() })) }
                     .help("Off: your pet walks on every edge of the screen, and birds fly about")
+                row("Seasonal looks") { toggle(Binding(get: { world.seasonalLooks }, set: { world.seasonalLooks = $0; world.save(); m.refresh() })) }
+                    .help("The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year")
             }
             section("Several pets", note: world.multiPets ? "On" : "Off")
             if m.open.contains("Several pets") {
@@ -996,7 +1039,7 @@ struct RootView: View {
             if world.habits.isEmpty { caption("Add your own, like stretching, vitamins or a walk. Your pet tells you when it's time.") }
             ForEach(world.habits) { h in
                 HStack(spacing: 8) {
-                    Image(systemName: "checklist").foregroundStyle(Color.accentColor).frame(width: 18)
+                    Image(systemName: "checklist").foregroundStyle(accent).frame(width: 18)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(h.text).lineLimit(1)
                         Text(h.label).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -1212,7 +1255,7 @@ struct RootView: View {
     /// One connection: an icon, its name, where it stands, and one control.
     func connection<C: View>(_ symbol: String, _ title: String, _ status: String, @ViewBuilder _ control: () -> C) -> some View {
         HStack(spacing: 9) {
-            Image(systemName: symbol).font(.system(size: 13)).frame(width: 18).foregroundStyle(Color.accentColor)
+            Image(systemName: symbol).font(.system(size: 13)).frame(width: 18).foregroundStyle(accent)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 12, weight: .semibold))
                 Text(status).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)

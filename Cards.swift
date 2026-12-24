@@ -92,7 +92,7 @@ struct AgendaView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline) {
-                Text(agenda.date).font(.system(size: 13, weight: .semibold))
+                Text(agenda.date).font(Winter.on ? Winter.title(18) : .system(size: 13, weight: .semibold))
                 Spacer()
                 Image(systemName: "calendar").font(.system(size: 11)).foregroundStyle(.secondary)
             }
@@ -163,12 +163,30 @@ extension View {
     /// never the focused one, so glass on it was drawn dimmed and grey), with a faint edge and a soft shadow in the
     /// card's own rounded shape (the window has no shadow of its own, which macOS drew square). Measured on screen,
     /// it comes out as dark as the menu's popover over a dark background.
-    @ViewBuilder func card() -> some View {
+    func card() -> some View { modifier(CardLook(winter: Winter.on)) }
+}
+
+struct CardLook: ViewModifier {
+    let winter: Bool
+    @Environment(\.colorScheme) private var scheme
+    @ViewBuilder func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        if plainGlass {
-            self.background(shape.fill(Color(nsColor: .windowBackgroundColor)))
+        if winter {             // icy, with snow lying along the top (it reaches a little into the window's margin)
+            content
+                .padding(.top, 4)       // clear of the snow
+                .foregroundStyle(Winter.ink, Winter.softInk)
+                .tint(Winter.accent)
+                .environment(\.winter, true)
+                .background(alignment: .bottom) { SnowBank() }
+                .background(Winter.sky(scheme == .dark))
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75))
+                .overlay(alignment: .top) { GeometryReader { g in SnowCap(width: (g.size.width / 2).rounded() * 2, corner: 16, pile: 2, seed: 23) } }
+                .shadow(color: .black.opacity(plainGlass ? 0 : 0.28), radius: 12, x: 0, y: 5)
+        } else if plainGlass {
+            content.background(shape.fill(Color(nsColor: .windowBackgroundColor)))
         } else {
-            self.background(PopoverMaterial(cornerRadius: 16))
+            content.background(PopoverMaterial(cornerRadius: 16))
                 .overlay(shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75))
                 .shadow(color: .black.opacity(0.28), radius: 12, x: 0, y: 5)
         }
@@ -251,7 +269,7 @@ struct MusicCardView: View {
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.primary.opacity(0.12))
-                            Capsule().fill(Color.accentColor).frame(width: dur > 0 ? g.size.width * min(1, at / dur) : 0)
+                            Capsule().fill(Winter.accentNow).frame(width: dur > 0 ? g.size.width * min(1, at / dur) : 0)
                         }
                     }
                     .frame(height: 3)
@@ -424,7 +442,7 @@ struct HabitView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: "checklist").font(.system(size: 18)).foregroundStyle(Color.accentColor).frame(width: 26)
+                Image(systemName: "checklist").font(.system(size: 18)).foregroundStyle(Winter.accentNow).frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text).font(.system(size: 12.5, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                     Text(schedule).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -448,7 +466,8 @@ struct NameTagView: View {
     var body: some View {
         Text(name).font(.system(size: 10.5, weight: .semibold))
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Capsule().fill(.regularMaterial))
+            .foregroundStyle(Winter.on ? Winter.ink : Color.primary)
+            .background(Capsule().fill(Winter.on ? AnyShapeStyle(Winter.frost) : AnyShapeStyle(.regularMaterial)))
             .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
     }
 }
@@ -473,7 +492,7 @@ struct WaterView: View {
                 .transition(.scale.combined(with: .opacity))
                 .id(Int(progress * 100))
             VStack(alignment: .leading, spacing: 6) {
-                Text(done ? (progress >= 1 ? "Goal reached!" : "Nice, keep it up!") : title).font(.system(size: 12.5, weight: .semibold))
+                Text(done ? (progress >= 1 ? "Goal reached!" : "Nice, keep it up!") : title).font(Winter.on ? Winter.title(18) : .system(size: 12.5, weight: .semibold))
                 Text(line).font(.system(size: 11)).foregroundStyle(.secondary)
                 if let (had, goal) = dots {
                     HStack(spacing: 3) {

@@ -285,7 +285,7 @@ func renderSheet(_ path: String, only: String? = nil) {
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
 }
 
-/// Renders the control panel to a PNG (for checking the UI): `PocketPet --panel out.png <tab>`
+/// Renders the control panel to a PNG (for checking the UI): `PocketPet --panel out.png <tab> [dark] [--season winter|none]`
 @MainActor func renderPanel(_ path: String, tab: Int) {
     plainGlass = true
     let w = World()
@@ -295,16 +295,18 @@ func renderSheet(_ path: String, only: String? = nil) {
     w.ui.tab = tab >= 10 ? 3 : tab          // 11-13: Settings with a calendar way open
     if tab >= 10 && tab < 20 { w.ui.calWay = tab - 10 }
     if tab == 2 || tab == 20 { w.ui.tab = 2; w.player.preview(connected: tab == 20) }
-    let savedOpen = UserDefaults.standard.stringArray(forKey: "openSections")
-    defer { UserDefaults.standard.set(savedOpen, forKey: "openSections") }      // your real menu keeps its sections
-    if w.ui.tab == 3 { w.ui.open = ["Pet", "Water", "Reminders"] }
+    let savedOpen = UserDefaults.standard.object(forKey: "openGroups")
+    defer { UserDefaults.standard.set(savedOpen, forKey: "openGroups") }      // your real menu keeps its sections
+    if w.ui.tab == 3 { w.ui.open = ["Your pet", "Several pets"] }
     w.hidden = false                // windows were never shown; this just keeps the menu's header normal
+    w.seasonalLooks = true
     w.pet.mode = .idle
     w.pet.renderCanvas()
     // on a white panel over the same backdrop as the cards, so it reads on light and dark pages alike
     let r = ImageRenderer(content: RootView(m: w.ui)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(nsColor: .windowBackgroundColor)))
-        .padding(20).background(Color.gray.opacity(0.4)))
+        .padding(20).background(Color.gray.opacity(0.4))
+        .environment(\.colorScheme, CommandLine.arguments.contains("dark") ? .dark : .light))
     r.scale = 2
     guard let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return }
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
@@ -366,7 +368,13 @@ func renderSheet(_ path: String, only: String? = nil) {
         AgendaView(agenda: Agenda.build([], tasks: [ev(13, 20, "History essay", day: 1)], calendar: false, now: late))
         MusicCardView(player: sp, model: MusicCardModel())
         WaterView(title: "Water break?", line: "3 of 8 glasses today", progress: 3 / 8, dots: (3, 8), pace: "On track")
+        BellView(bell: World().iconImage(.bell), title: "Alex", detail: "2 new messages")
+        ToastView(title: "Goose is hidden", detail: "Press ⌃⌥P, or open Pocket Pet again, to bring them back.")
+        AskView(title: "Sharing your screen?", detail: "Goose can hide until you're done.", yes: "Hide", no: "Stay")
+        HabitView(text: "Stretch", schedule: "Every hour")
+        NameTagView(name: "Goose")
     }.padding(20).background(Color.gray.opacity(0.4))
+    .environment(\.colorScheme, CommandLine.arguments.contains("dark") ? .dark : .light)
     let r = ImageRenderer(content: view)
     r.scale = 2
     guard let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return }
