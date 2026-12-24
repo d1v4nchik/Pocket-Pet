@@ -159,6 +159,8 @@ final class Pet {
     var edge = 0                    // 0 floor, 1 right wall, 2 ceiling, 3 left wall
     var vx: CGFloat = 0, vy: CGFloat = 0
     var hopY: CGFloat = 0, hopV: CGFloat = 0, leapV: CGFloat = 0
+    private var hopTop: CGFloat = 0, crouched = 0.0, landedFrom: CGFloat = 0
+    var landedAt = -1.0
     var facing = 1, turnAt = -10.0
     var apexY: CGFloat = 0
     var inAir = false               // birds flying
@@ -350,6 +352,7 @@ final class Pet {
     var wantsFPS: Double {
         // As few frames as each moment needs: being dragged or thrown is the only thing that gets 30.
         if mode == .held || mode == .glide || mode == .drift || hopY > 0 { return 30 }
+        if hopV != 0 || t - landedAt < 0.22 { return 20 }      // crouching for a jump, or just landed
         if neck != 0 { return 30 }                        // the giraffe's neck easing back
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
         if stillness == 2 && !inAir && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
@@ -1140,7 +1143,7 @@ final class Pet {
             }
         case .hop where species == .sheep || family == .rodent:
             // jumping for joy: straight up again as soon as it lands, sometimes facing the other way
-            if hopY == 0 && hopV == 0 && actT > 0.1 && actDur - actT > 0.5 && stillness < 2 {
+            if grounded && t - landedAt > 0.15 && actT > 0.1 && actDur - actT > 0.8 && stillness < 2 {
                 hopV = CGFloat(rnd(230, 320)) * s / 4
                 if chance(0.4) && !inPlace { facing = -facing; turnAt = t }
             }
@@ -1213,7 +1216,7 @@ final class Pet {
             case ..<0.74: act = .peck; actDur = rnd(1.5, 3)
             case ..<0.78: act = .vocal; actDur = 0.9; say([species.vocal.word], 0.9)
             case ..<0.83: act = .flap; actDur = 1.0
-            case ..<0.87: act = .hop; actDur = 0.8; hopV = 320 * s / 4
+            case ..<0.87: act = .hop; actDur = 1.3; hopV = 320 * s / 4
             case ..<0.92: act = .gaze; actDur = rnd(1.5, 3)
             default:
                 if species == .goose && chance(0.45) { act = .pose; actDur = rnd(8, 16) }    // flops out flat on its belly
@@ -1260,7 +1263,7 @@ final class Pet {
                 if energy < 85 { napEnd = t + rnd(20, 50); setMode(.catnap); return }
                 act = .sit; actDur = rnd(4, 8)
             case ..<0.93: act = .vocal; actDur = 0.9; say([species.vocal.word], 0.9)
-            case ..<0.96: act = .hop; actDur = 0.8; hopV = 300 * s / 4           // a happy little jump
+            case ..<0.96: act = .hop; actDur = 1.3; hopV = 300 * s / 4           // a happy little jump
             default: act = .stand; actDur = rnd(1.5, 4)
             }
         case .turtle:
@@ -1287,7 +1290,7 @@ final class Pet {
             case ..<0.70: act = .look; actDur = rnd(3, 5)
             case ..<0.74: act = .vocal; actDur = 0.9; say([species.vocal.word + "!"], 0.9)
             case ..<0.79: zoomLeft = Int.random(in: 3...4); setMode(.zoomies); return
-            case ..<0.84: act = .hop; actDur = 0.8; hopV = 300 * s / 4
+            case ..<0.84: act = .hop; actDur = 1.3; hopV = 300 * s / 4
             case ..<0.90: act = .gaze; actDur = rnd(2, 4)
             default:
                 if species == .fox && chance(0.5) { act = .pose; actDur = rnd(6, 12) }     // sits facing you for a while
@@ -1814,7 +1817,7 @@ final class Pet {
             if chasing { if go(spot, speed: 120, dt, run: true) { chasing = false; nextShift = t + 0.5 } }
             else { face(toward: CGPoint(x: b.x, y: b.y), dead: inPlace ? 6 : 6 * s) }
             let reach: CGFloat = (inPlace ? 80 : 60) * s / 4
-            if edge == 0 && abs(b.x - x) < reach && b.y - y < 110 * s / 4 && hopY == 0 && chance(dt * (inPlace ? 1.6 : 2.5)) {
+            if edge == 0 && abs(b.x - x) < reach && b.y - y < 110 * s / 4 && grounded && chance(dt * (inPlace ? 1.6 : 2.5)) {
                 hopV = (inPlace ? 300 : 360) * s / 4
             }
         }
@@ -1859,7 +1862,7 @@ final class Pet {
                 leapV = CGFloat(facing) * max(120, min(320, abs(m.x - x) * 1.6)) * s / 4
             }
         case 2:
-            if hopY == 0 && huntT > 0.15 {
+            if grounded && huntT > 0.15 {
                 huntPhase = 3; huntT = 0
                 let mp = mouthPoint()
                 if hypot(m.x - mp.x, m.y - mp.y) < 70 {
@@ -1876,6 +1879,37 @@ final class Pet {
     }
 
     // MARK: Physics
+
+    /// Not in the middle of a jump, nor crouching for one.
+    var grounded: Bool { hopY == 0 && hopV == 0 }
+    /// A fright: straight up, no crouch first, and quicker.
+    private var jolted: Bool { t < scaredUntil || (mode == .social && social == .startled) || mode == .study }
+    /// How fast time runs for it in a jump: the bigger the animal, the longer it's up there.
+    private var jumpPace: Double {
+        switch species {
+        case .giraffe: return 0.66
+        case .turtle: return 0.7
+        case .redPanda, .goose, .shark: return 0.75
+        case .rat: return 0.95
+        case .parrot: return 0.85
+        default: return 0.78
+        }
+    }
+    private var crouchTime: Double { jolted || stillness == 2 ? 0 : hopV > 150 * s / 4 ? 0.17 : 0.07 }
+
+    /// Legs bending before a jump, and giving as it lands.
+    private func springLegs(_ p: inout Pose) {
+        guard family != .bat, family != .turtle, riding == nil, p.prop == .none, [.stand, .leap, .walk].contains(p.stance) else { return }
+        let since = t - landedAt, big = (hopV > 0 ? hopV : landedFrom) > 280 * s / 4
+        let dip: Int
+        if hopY == 0 && hopV > 0 { dip = crouched < 0.06 ? 1 : big ? 3 : 2 }
+        else if grounded && since < 0.22 { dip = since < 0.1 ? (big ? 3 : landedFrom > 150 * s / 4 ? 2 : 1) : 1 }
+        else { return }
+        p.tilt = 0
+        if isBird { p.stance = .stand; p.bob = min(2, dip) } else {
+            p.stance = .stretch; p.bow = 0; p.low = dip; p.bob = family == .rodent ? min(2, dip) : 0
+        }
+    }
 
     func physics(_ dt: Double) {
         let fdt = CGFloat(dt)
@@ -1896,14 +1930,21 @@ final class Pet {
         }
         if family == .bat && mode == .social { hoverStep(dt); return }
         if hopV != 0 || hopY > 0 {
-            hopV -= 1500 * fdt * s / 4
-            hopY += hopV * fdt
-            if hopY <= 0 {
-                hopY = 0; hopV = 0; leapV = 0
-            } else if leapV != 0 {
-                if wallMode { p += leapV * fdt } else { x += leapV * fdt }
+            // a crouch to gather itself (not when it's startled), then up, with time running slower towards the top so it
+            // hangs there a moment: as high and as far as ever, only never rushed
+            hopTop = max(hopTop, abs(hopV))
+            if hopY == 0 && crouched < crouchTime { crouched += dt } else {
+                let time = fdt * CGFloat(jolted ? 1 : jumpPace) * (0.7 + 0.3 * min(1, abs(hopV) / hopTop))
+                hopV -= 1500 * time * s / 4
+                hopY += hopV * time
+                if hopY <= 0 {
+                    landedAt = t; landedFrom = hopTop
+                    hopY = 0; hopV = 0; leapV = 0; crouched = 0; hopTop = 0
+                } else if leapV != 0 {
+                    if wallMode { p += leapV * time } else { x += leapV * time }
+                }
             }
-        }
+        } else { crouched = 0; hopTop = 0 }
         if mode == .held || mode == .glide || mode == .drift || inAir { return }
         if wallMode { placeOnPerimeter(); return }
         edge = 0
@@ -3306,6 +3347,7 @@ final class Pet {
     /// and comes down front paws first (`idleThink` does the jump), then noses about where it landed.
     func mousingPose(_ p: inout Pose) {
         p.mouth = .closed; p.tail = 0; p.tailUp = true; p.eyes = .wide
+        if hopY == 0 && hopV > 0 { p.stance = .crouch; return }
         if hopY > 0 { p.stance = .leap; p.tilt = clamp(Double(hopV / s) / 200, -0.5, 0.5); return }
         switch actT {
         case ..<1.7: let k = Int(actT / 0.55); p.headDX = k == 1 ? 1 : 0; p.headDY = k == 2 ? 1 : 0
@@ -3320,6 +3362,7 @@ final class Pet {
 
     func renderCanvas() {
         var pose = makePose()
+        springLegs(&pose)
         // a quick in-between frame when sitting down or getting up, so it doesn't snap
         let low: Set<Stance> = [.sit, .lie, .curl, .upright], high: Set<Stance> = [.stand, .walk, .eat]
         if pose.stance != lastStance {

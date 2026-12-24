@@ -42,7 +42,7 @@ extension Pet {
 
     /// Starts its habit if it's time for one and there's nothing in the way.
     func startHabit() -> Bool {
-        guard t > nextHabit, !inAir, hopY == 0, stillness < 2,
+        guard t > nextHabit, !inAir, grounded, stillness < 2,
               family == .bat ? edge == 2 : edge == 0 && !wallMode && !ceilingMode,
               !world.pets.contains(where: { $0 !== self && $0.mode == .idle && $0.act == .habit }) else { return false }
         // its habits take turns (the robin on top doesn't go with a hat on, and the parrot's tipped heads are drawn bare)

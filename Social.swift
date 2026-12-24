@@ -66,7 +66,7 @@ extension Pet {
     private func keepApart(_ f: Pet, _ dt: Double) {
         let close: Set<Social> = [.groom, .groomed, .rub, .sniff, .wag, .ride, .carry, .pounce, .hopBack,
                                   .slurp, .longLick, .headDown, .lean, .trail]
-        guard riding == nil, f.riding == nil, !moving, !f.moving, hopY == 0, f.hopY == 0, !close.contains(social), !close.contains(f.social) else { return }
+        guard riding == nil, f.riding == nil, !moving, !f.moving, grounded, f.grounded, !close.contains(social), !close.contains(f.social) else { return }
         let short = poseReach + f.poseReach - world.scale - abs(f.x - x)
         guard short > 2 else { return }
         let step = min(short, 60 * world.scale / 4 * CGFloat(dt)), side: CGFloat = x <= f.x ? -1 : 1
@@ -104,7 +104,7 @@ extension Pet {
     /// Another pet right on top of this one, that this one should step aside for (napping together and playing together
     /// are meant to be close; `tight` only minds the ones really inside each other). Pets just passing by don't count.
     func crowding(tight: Bool = false) -> Pet? {
-        guard !inAir, hopY == 0 else { return nil }
+        guard !inAir, grounded else { return nil }
         return world.pets.first { o in
             guard o !== self, o !== pal, !o.moving, o.edge == edge, tight || !(isAsleep && o.isAsleep), shouldYield(to: o),
                   let d = trackGap(to: o) else { return false }
@@ -585,7 +585,7 @@ extension Pet {
                 if chance(0.5) { a.say([a.species == .redPanda ? "HUFF!" : a.family == .cat ? "MRRP!" : a.species.hoofed ? "HMPF!" : "RUFF!"], 1) }
             }
         case 2:                                                       // in the air
-            if a.hopY == 0 && stageT > 0.2 {
+            if a.grounded && stageT > 0.2 {
                 stage = 3; stageT = 0; stageLen = rnd(1.6, 2.2)
                 a.leapV = 0; a.faceEach(b)
                 a.join(.swat, b); b.join(.swat, a); b.swatOffset = 0.36; a.swatOffset = 0     // turn about: one bats, the other ducks
@@ -629,10 +629,10 @@ extension Pet {
         case 2:                                                       // running
             let (runner, chaser) = legs % 2 == 0 ? (self, f) : (f, self)
             if stageT > 3 { runner.socialSpeed = 105 }                // lets itself get caught
-            let cornered = runner.socialGoal == nil && runner.hopY == 0       // out of room: it turns to face the music
+            let cornered = runner.socialGoal == nil && runner.grounded       // out of room: it turns to face the music
             if cornered { runner.facing = chaser.x > runner.x ? 1 : -1 }
             let touch = chaser.noseReach + (cornered ? runner.noseReach : runner.rumpReach) + 2 * world.scale
-            if (abs(runner.x - chaser.x) < touch && stageT > 0.6 && runner.hopY == 0) || stageT > 7 {     // nose reaches tail: tagged
+            if (abs(runner.x - chaser.x) < touch && stageT > 0.6 && runner.grounded) || stageT > 7 {     // nose reaches tail: tagged
                 stage = 3; stageT = 0
                 runner.spawnBang()
                 world.synth.play(chaser.species.vocal.sound)
@@ -644,7 +644,7 @@ extension Pet {
             }
         case 3:                                                       // tagged: face to face, a quick bow, then swap
             let (runner, chaser) = legs % 2 == 0 ? (self, f) : (f, self)
-            if stageT > 0.2 && runner.hopY == 0 && runner.social == .hopBack {
+            if stageT > 0.2 && runner.grounded && runner.social == .hopBack {
                 runner.facing = chaser.x > runner.x ? 1 : -1
                 if legs + 1 < rounds { chaser.join(.bow, runner); runner.join(.greet, chaser) }
             }
@@ -741,7 +741,7 @@ extension Pet {
                 if !rat.inPlace { rat.hopV = 160 * s / 4; rat.leapAway(from: cat, 90) }
             }
         case 2 where plot == 2:                                       // a beat, then it's on
-            if stageT > 0.55 && cat.hopY == 0 { startMouseChase(cat, rat) }
+            if stageT > 0.55 && cat.grounded { startMouseChase(cat, rat) }
         case 1:                                                       // stalking: the wind-up
             if plot == 0 && cross(stageLen * 0.6) { rat.join(.listen, cat); rat.say(["?"], 0.8) }   // ears up: uh oh
             if stageT > stageLen {
@@ -757,7 +757,7 @@ extension Pet {
                 if !rat.inPlace { rat.hopV = 240 * s / 4; rat.leapAway(from: cat, 120) }
             }
         case 2:                                                       // the cat lands where the rat just was
-            if cat.hopY == 0 && stageT > 0.2 { cat.leapV = 0; startMouseChase(cat, rat) }
+            if cat.grounded && stageT > 0.2 { cat.leapV = 0; startMouseChase(cat, rat) }
         case 3:                                                       // the chase: the rat's quicker
             if cat.socialSpeed < 200 && abs(rat.x - cat.x) < 16 * s { cat.socialSpeed = 90 }   // nearly! it lets it go
             if stageT > stageLen || abs(rat.x - cat.x) > 120 * s || (rat.socialGoal == nil && stageT > 1) {
@@ -790,7 +790,7 @@ extension Pet {
                 if !cat.inPlace { cat.hopV = 200 * s / 4; cat.leapAway(from: rat, 60) }
             }
         case 6:                                                       // the cat turns round... and gives it a slow blink
-            if stageT > 0.7 && cat.social == .startled && cat.hopY == 0 {
+            if stageT > 0.7 && cat.social == .startled && cat.grounded {
                 cat.faceEach(rat); cat.join(.blink, rat); rat.join(.proud, cat)
             }
             if cross(1.6) { cat.hearts(1); rat.hearts(1) }

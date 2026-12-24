@@ -102,7 +102,7 @@ extension Pet {
     /// Off to have a peek, if it's time for one.
     func startPeek() -> Bool {
         if nextPeek == 0 { nextPeek = t + rnd(40, 90) }
-        guard species == .fox, t > nextPeek, freeToPlay, !wallMode, !inPlace, hopY == 0, world.idleSecs < 60, !world.musicPlaying,
+        guard species == .fox, t > nextPeek, freeToPlay, !wallMode, !inPlace, grounded, world.idleSecs < 60, !world.musicPlaying,
               let side = peekSide() else { return false }
         nextPeek = t + rnd(180, 360)
         peekFrom = side; peekStep = 0; peekT = 0; peekHold = rnd(3.5, 6)

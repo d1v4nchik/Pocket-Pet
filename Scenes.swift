@@ -165,7 +165,7 @@ extension Pet {
         default: return false
         }
         if case .to = theirs { if case .be = m { return false } }                // it's coming over itself
-        guard riding == nil, o.riding == nil, hopY == 0, o.hopY == 0, !inPlace else { return true }
+        guard riding == nil, o.riding == nil, grounded, o.grounded, !inPlace else { return true }
         let theirs = o.reach(back: o.turnedAway)
         // (walking up it's longer than sat down: not so far that its head goes right into its friend on the way)
         let want = max(reach(back: turnedAway) + theirs + gap * s4, noseReach + theirs - 5 * s4), d = abs(o.x - x)
@@ -185,7 +185,7 @@ extension Pet {
 
     /// Each frame of a step, for the moves that go on for as long as it lasts.
     private func carryOn(_ m: Move, _ o: Pet, _ dt: Double) {
-        if bouncing > 0 && hopY == 0 && hopV == 0 && actT < actDur && !frozen { hopV = bouncing * s / 4 * CGFloat(rnd(0.9, 1.1)) }
+        if bouncing > 0 && grounded && t - landedAt > 0.15 && actT < actDur && !frozen { hopV = bouncing * s / 4 * CGFloat(rnd(0.9, 1.1)) }
         if social == .act && act == .mousing && hopY == 0 && actT >= Pet.mouseLeapAt && actT - dt < Pet.mouseLeapAt { hopV = 420 * s / 4 }
         if climbing != 0 {
             rideHop = min(1, max(0, rideHop + dt / 0.5 * Double(climbing)))
@@ -220,7 +220,7 @@ extension Pet {
 
     /// Got to where this step takes it?
     private func arrived(_ m: Move, _ o: Pet) -> Bool {
-        if climbing != 0 || (hopY > 0 && riding == nil && family != .bat) { return false }
+        if climbing != 0 || (!grounded && riding == nil && family != .bat) { return false }
         if socialGoal != nil { return false }
         if case .chase = m, let g = o.socialGoal, abs(g - o.x) > 3 { return false }
         return true
