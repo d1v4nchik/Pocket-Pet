@@ -398,8 +398,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var followSpeed = 1                  // 0 slow, 1 normal, 2 fast
     var showName = false
     /// The menu and the cards dress up by themselves for the seasons (see Seasons.swift); off keeps the normal menu all year.
-    var seasonalLooks = true { didSet { Winter.wanted = seasonalLooks } }
-    var winterMenu: Bool { Winter.on }
+    var seasonalLooks = true { didSet { Look.wanted = seasonalLooks } }
     /// Study mode: every pet sits and reads until you switch it off.
     var studying = UserDefaults.standard.bool(forKey: "studying") { didSet { UserDefaults.standard.set(studying, forKey: "studying") } }
 

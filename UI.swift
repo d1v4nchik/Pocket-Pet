@@ -45,10 +45,10 @@ extension View {
 struct Glass: ViewModifier {
     let radius: CGFloat
     let interactive: Bool
-    @Environment(\.winter) private var winter
+    @Environment(\.look) private var look
     @ViewBuilder func body(content: Content) -> some View {
-        if winter {          // frosted flat tiles
-            content.background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Winter.tile))
+        if let look {          // flat tiles in its color
+            content.background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(look.tile))
         } else if #available(macOS 26.0, *), !plainGlass {
             content.glassEffect(interactive ? .regular.interactive() : .regular, in: .rect(cornerRadius: radius))
         } else {
@@ -86,24 +86,24 @@ struct Tile: View {
     var badge: String? = nil
     /// How strongly a selected tile is outlined: the main pet full, pets that came along lighter.
     var strength: Double = 1
-    /// The winter look: snow lies on this tile while it's selected (a number that shapes the pile).
+    /// In a seasonal look: its art (snow, say) lies on this tile while it's selected. The number varies it a little.
     var snow: Int? = nil
     let action: () -> Void
-    @Environment(\.winter) private var winter
+    @Environment(\.look) private var look
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
         let on = selected == true
-        let accent = winter ? Winter.accent : Color.accentColor
-        let snowed = winter && on && snow != nil
+        let accent = look?.accent ?? Color.accentColor
+        let dressed = on && snow != nil ? look : nil
         Button(action: action) {
             Group {
-                if let img { Pixel(img: img).padding(size * 0.16).offset(y: snowed ? 3 : 0) }
+                if let img { Pixel(img: img).padding(size * 0.16).offset(y: dressed != nil ? 3 : 0) }
                 else { Image(systemName: symbol ?? "circle").font(.system(size: size * 0.4, weight: .regular)) }
             }
             .frame(width: size, height: size)
             .overlay(alignment: .topTrailing) {
-                if !snowed { star(accent) }
+                if dressed == nil { star(accent) }
             }
             .foregroundStyle(.primary)
             .contentShape(Rectangle())
@@ -111,8 +111,8 @@ struct Tile: View {
             .background(shape.fill(accent.opacity(on ? 0.22 * strength : 0)))
             .overlay(shape.strokeBorder(accent.opacity(on ? 0.9 * strength : 0), lineWidth: strength < 1 ? 1 : 2))
             .glass(size * 0.3, interactive: selected == nil)
-            .overlay(alignment: .top) { if snowed { SnowCap(width: size, corner: size * 0.3, seed: 31 + (snow ?? 0) * 17) } }
-            .overlay(alignment: .topTrailing) { if snowed { star(accent) } }        // on top of the snow
+            .overlay(alignment: .top) { if let dressed { LookCap(look: dressed, width: size, corner: size * 0.3, place: .tile(snow ?? 0)) } }
+            .overlay(alignment: .topTrailing) { if dressed != nil { star(accent) } }        // on top of the art
         }
         .buttonStyle(.plain)
         .help(help)
@@ -136,9 +136,9 @@ struct Meter: View {
     let value: Double
     let name: String
     var about = ""
-    @Environment(\.winter) private var winter
+    @Environment(\.look) private var look
     var body: some View {
-        let accent = winter ? Winter.accent : Color.accentColor, off = winter ? Winter.empty : Color.primary.opacity(0.14)
+        let accent = look?.accent ?? Color.accentColor, off = look?.empty ?? Color.primary.opacity(0.14)
         let lit = Int((value / 100 * 6).rounded(.up))
         HStack(spacing: 5) {
             Pixel(img: icon).frame(width: 17, height: 17)
@@ -181,12 +181,10 @@ struct Pill: ButtonStyle {
     struct PillBody: View {
         let configuration: ButtonStyleConfiguration
         let strong: Bool
-        @Environment(\.winter) private var winter
-        @Environment(\.colorScheme) private var scheme
+        @Environment(\.look) private var look
         var body: some View {
-            // the winter look's night blue is pale, so its strong buttons take dark letters
-            let text = !winter ? (strong ? Color.white : Color.primary) : !strong ? Winter.ink : scheme == .dark ? Color(red: 0.1, green: 0.14, blue: 0.25) : .white
-            let fill = !winter ? (strong ? Color.accentColor : Color.primary.opacity(0.08)) : strong ? Winter.accent : Winter.tile
+            let text = strong ? look?.onAccent ?? Color.white : look?.ink ?? Color.primary
+            let fill = strong ? look?.accent ?? Color.accentColor : look?.tile ?? Color.primary.opacity(0.08)
             configuration.label
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(text)
@@ -210,11 +208,11 @@ struct AdvancedSettingsView: View {
             NavigationSplitView {
                 List(Self.panes, id: \.0, selection: $pane) { p in Label(p.0, systemImage: p.1).tag(p.0) }
                     .navigationSplitViewColumnWidth(min: 170, ideal: 180, max: 220)
-                    .modifier(WinterPane(on: Winter.on, snow: false))
+                    .modifier(PaneLook(look: Look.today, art: false))
             } detail: {
                 Form { RootView(m: m).pane(pane ?? "General", world) }
                     .formStyle(.grouped)
-                    .modifier(WinterPane(on: Winter.on, snow: true))
+                    .modifier(PaneLook(look: Look.today, art: true))
                     .navigationTitle(pane ?? "General")
             }
             .frame(minWidth: 640, minHeight: 460)
@@ -225,9 +223,9 @@ struct AdvancedSettingsView: View {
 struct RootView: View {
     @ObservedObject var m: UIModel
     @FocusState var naming: Bool          // the pet name being edited in the Pets tab
-    /// The menu in its winter clothes (see Winter.swift).
-    var winter: Bool { m.world?.winterMenu ?? false }
-    var accent: Color { winter ? Winter.accent : .accentColor }
+    /// What the menu wears for the season (see Look.swift); nil is the normal menu.
+    var look: Look? { Look.today }
+    var accent: Color { look?.accent ?? Color.accentColor }
 
     var body: some View {
         if let world = m.world, let main = world.pet {
@@ -252,7 +250,7 @@ struct RootView: View {
             .padding(16)
             .frame(width: 318)
             .font(.system(size: 12))
-            .modifier(WinterLook(on: winter))
+            .modifier(MenuLook(look: look))
         }
     }
 
@@ -276,7 +274,7 @@ struct RootView: View {
             HStack(spacing: 6) {
                 let several = !world.companions.isEmpty
                 Text(world.hidden ? "Hidden" : several ? "\(pet.name) is \(mood(world, pet))" : mood(world, pet).capitalizedFirst)
-                    .font(winter ? Winter.title(20) : .system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(winter ? 0.8 : 1)
+                    .font(look?.title(20) ?? .system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(look != nil ? 0.8 : 1)
                 Spacer()
                 if several && !world.hidden {
                     // pick which pet to feed, play with and dress up
@@ -389,10 +387,10 @@ struct RootView: View {
                 }
             }
             .padding(expanded ? 12 : 8)
-            .padding(.top, winter ? 5 : 0)
+            .padding(.top, look != nil ? 5 : 0)
             .glass(14)
-            .overlay(alignment: .top) { if winter { SnowCap(width: 286, corner: 14, pile: 3, seed: 23) } }
-            .padding(.top, winter ? 3 : 0)
+            .overlay(alignment: .top) { if let look { LookCap(look: look, width: 286, corner: 14, place: .bigCard) } }
+            .padding(.top, look != nil ? 3 : 0)
         }
     }
 
@@ -419,7 +417,7 @@ struct RootView: View {
             VStack(spacing: 3) {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(winter ? Winter.empty : Color.primary.opacity(0.12))
+                        Capsule().fill(look?.empty ?? Color.primary.opacity(0.12))
                         Capsule().fill(accent).frame(width: s.duration > 0 ? g.size.width * min(1, sp.elapsed / s.duration) : 0)
                     }
                 }

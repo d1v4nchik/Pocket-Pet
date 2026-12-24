@@ -33,7 +33,8 @@ cd Pocket-Pet
 | `Art.swift` / `ItemArt.swift` | The pixel canvas, palette, font; snacks, toys and icons |
 | `UI.swift` / `Cards.swift` | The menu and the cards by the pet (calendar, music, bell) |
 | `Seasons.swift` | The year's schedule: which seasons and holidays are on today |
-| `Winter.swift` | The menu's winter look: snow, icicles, icy colors |
+| `Look.swift` | What a seasonal look is made of (colors, font, pixel art), and how the menu, the cards and the settings window wear it |
+| `Winter.swift` | The winter look: snow, icicles, icy colors |
 | `Music.swift` | Spotify, Apple Music and other players |
 | `Notifications.swift` | The notification bell (browser tabs and banners) |
 | `Google.swift`, `ICSCalendar.swift`, `MacCalendar.swift` | Calendar sources |
