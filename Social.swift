@@ -1039,23 +1039,23 @@ extension Pet {
             idlePose(&p)
         case .trail:
             if bird { break }
-            p.stance = .stand; p.tailUp = true; if dog { p.mouth = .tongue; p.tail = t * 9 }
+            p.stance = .stand; p.tailUp = true; if dog { p.mouth = .tongue; p.wag(t, species) }
         case .wiggle:                                      // low, eyes wide, bum going: about to spring
-            p.stance = .crouch; p.eyes = .wide; p.tailUp = true; p.tail = t * 10; p.earsFlat = family == .cat
+            p.stance = .crouch; p.eyes = .wide; p.tailUp = true; p.tail = t * 3; if dog { p.wag(t, species, 0.8) }; p.earsFlat = family == .cat
             p.wiggle = Int(t / 0.08) % 2 == 0 ? 1 : -1
         case .stare:                                       // not blinking. Not blinking
             p.stance = .sit; p.eyes = .wide; p.tailUp = false; p.bob = 0
         case .chatter:                                     // a cat's teeth going at something it can't reach
-            p.stance = .sit; p.eyes = .up; p.tailUp = false; p.tail = t * 6; p.mouth = Int(k / 0.09) % 2 == 0 ? .open : .closed
+            p.stance = .sit; p.eyes = .up; p.tailUp = false; p.tail = t * 4; p.mouth = Int(k / 0.09) % 2 == 0 ? .open : .closed
         case .reel:                                        // dizzy: its head goes on round by itself
             p.stance = .sit; p.eyes = .half; p.tailUp = false
             p.headDX = Int((1.5 * cos(k * 6)).rounded()); p.headDY = Int((sin(k * 6)).rounded())
         case .agape:                                       // jaws wide open, held there
             p.stance = .stand; p.mouth = .open; p.eyes = k > 0.6 && k < 1.1 ? .closed : .happy; p.chomp = true; p.tailUp = true
-            if dog { p.tail = t * 6; p.earsFlat = true }
+            if dog { p.wag(t, species, 0.5); p.earsFlat = true }
         case .slurp:                                       // big licks
             let lick = Int(k / 0.28) % 2 == 0
-            p.stance = .stand; p.eyes = .happy; p.tailUp = true; p.tail = t * (dog ? 14 : 3); p.mouth = lick ? .tongue : .closed
+            p.stance = .stand; p.eyes = .happy; p.tailUp = true; p.tail = t * 3; if dog { p.wag(t, species) }; p.mouth = lick ? .tongue : .closed
             p.headDX = 1; p.headDY = lick ? 0 : 1
         case .longLick:                                    // the giraffe's long tongue, from all the way down there
             let lick = Int(k / 0.4) % 2 == 0
@@ -1081,13 +1081,13 @@ extension Pet {
         case .greet, .approach:
             if bird { break }
             p.stance = dog ? .stand : .sit; p.tailUp = true
-            if dog { p.tail = t * 9; p.mouth = .tongue }
+            if dog { p.wag(t, species); p.mouth = .tongue }
         case .boop:
             let shut = k > 0.3 && k < 0.95
             p.eyes = shut ? .closed : .happy
             if species == .giraffe { p.stance = .stand; p.headDX = 8; p.headDY = 9; p.mouth = .closed }      // all the way down on its long neck
             else if species == .goose { p.headDX = 4; p.headDY = 9 }            // bends its long neck down to the other's nose
-            else if bird { p.headDX = 2; p.headDY = 2 } else { p.stance = .stand; p.headDX = 1; p.tailUp = true; if dog { p.mouth = .closed; p.tail = t * 12 } }
+            else if bird { p.headDX = 2; p.headDY = 2 } else { p.stance = .stand; p.headDX = 1; p.tailUp = true; if dog { p.mouth = .closed; p.wag(t, species, 0.7) } }
         case .rub:
             p.stance = .stand; p.eyes = .closed; p.tailUp = true; p.headDX = 1; p.headDY = 1; p.blush = true
         case .sniff:
@@ -1095,7 +1095,7 @@ extension Pet {
             if species == .giraffe { p.headDX = 8; p.headDY = 10 + Int(t / 0.3) % 2 }
         case .wag:
             p.stance = .stand; p.eyes = .happy; p.tailUp = true
-            if dog { p.tail = t * 16; p.mouth = .tongue }
+            if dog { p.wag(t, species); p.mouth = .tongue }
         case .groom:
             let lick = Int(k / 0.3) % 2 == 0
             p.stance = .sit; p.tailUp = false; p.eyes = .closed
@@ -1107,7 +1107,7 @@ extension Pet {
             // red pandas square up to play the way they square up to fight: up on the hind legs, forelimbs high
             p.stance = .upright; p.arm = .raised; p.phase = t * 9; p.eyes = .wide; p.tailUp = true
         case .crouch:
-            p.stance = .crouch; p.eyes = .wide; p.tailUp = true; p.tail = t * 10; p.earsFlat = family == .cat
+            p.stance = .crouch; p.eyes = .wide; p.tailUp = true; p.tail = t * 3; if dog { p.wag(t, species, 0.8) }; p.earsFlat = family == .cat
             if wiggling { p.wiggle = Int(t / 0.08) % 2 == 0 ? 1 : -1 }
             if dog { p.mouth = .tongue }
         case .pounce:
@@ -1123,20 +1123,20 @@ extension Pet {
             let beat = (k + swatOffset).truncatingRemainder(dividingBy: 0.72), hit = beat < 0.2, duck = beat > 0.34 && beat < 0.58
             p.stance = .upright; p.arm = species == .redPanda ? (hit ? .raised : .forward) : hit ? .toMouth : .forward; p.lean = duck ? -1 : 0
             p.eyes = duck ? .closed : .wide; p.mouth = hit ? .open : .closed; p.headDX = hit ? 1 : 0
-            p.earsFlat = family == .cat; p.tailUp = true; p.tail = t * 8
+            p.earsFlat = family == .cat; p.tailUp = true; p.tail = t * (family == .rodent ? 2 : 4)
         case .hopBack:
             p.stance = hopY > 0 ? .leap : .stand; p.eyes = .wide; p.tailUp = true
             if dog { p.mouth = .tongue }
         case .bow where family == .rodent:                 // a rat asks to play up on its hind legs, bright-eyed
-            p.stance = .upright; p.eyes = .happy; p.tailUp = true; p.tail = t * 6
+            p.stance = .upright; p.eyes = .happy; p.tailUp = true; p.tail = t * 3
         case .bow where species == .giraffe:               // legs apart, head right down, up again
             p.stance = k < 0.7 ? .eat : .stand; p.eyes = .happy; p.mouth = .closed
         case .bow where dog && species != .sheep:          // a real play bow: chest right down, rump up, tail going
-            p.stance = .stretch; p.tailUp = true; p.tail = t * (species == .fox ? 6 : 18); p.eyes = .happy; p.mouth = k < 0.35 ? .open : .tongue
+            p.stance = .stretch; p.tailUp = true; p.wag(t, species); p.eyes = .happy; p.mouth = k < 0.35 ? .open : .tongue
         case .bow where species == .sheep:                 // lambs ask with a springy little bounce on the spot
             p.stance = .stand; p.eyes = .happy; p.hop = Int((abs(sin(k * 9)) * 3).rounded())
         case .bow:
-            p.stance = .crouch; p.tailUp = true; p.tail = t * 18; p.eyes = .happy; p.mouth = dog ? .tongue : .open
+            p.stance = .crouch; p.tailUp = true; p.tail = t * 3; if dog { p.wag(t, species) }; p.eyes = .happy; p.mouth = dog ? .tongue : .open
             if k < 0.35 { p.mouth = .open }
         case .chase, .flee:
             p.stance = .stand; p.eyes = .happy; p.tailUp = true; if dog { p.mouth = .tongue }

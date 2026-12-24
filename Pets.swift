@@ -45,6 +45,8 @@ struct Pose {
     var mouth = Mouth.closed
     var arm = Arm.rest
     var tail = 0.0           // tail sway phase
+    var wag = 0.0            // how hard it's wagging (0 not at all, 1 all out), on top of the lazy sway
+    var wagT = 0.0           // and where in the wag it is
     var tailUp = true
     var earsFlat = false
     var prop = Prop.none
@@ -83,6 +85,12 @@ struct Pose {
     var chew: Int? = nil     // the sheep and the giraffe chewing the cud: the jaw goes round, left (-1), middle, right (1)
     var habit = -1.0         // seconds into its own little habit (Habits.swift); -1: not now
     var stretch = 0          // the giraffe: how many rows longer its neck is than usual (squashed shorter below 0)
+
+    /// Wags: about twice a second, like a real dog's (a fox's is slower and lower). Everyone else has no wag to speak of.
+    mutating func wag(_ t: Double, _ sp: Species, _ hard: Double = 1) {
+        guard sp == .dalmatian || sp == .fox else { return }
+        wag = hard; wagT = t * (sp == .fox ? 10 : 12.6)
+    }
 }
 
 /// Where the head ended up, so outfits, bubbles and particles can follow it.
@@ -579,9 +587,13 @@ private func legCol(_ q: QuadSpec, far: Bool) -> Col {
 /// points; every cell near enough to it is tail, bushiest in the middle and rounding off to the tip, and each cell is
 /// coloured by how far along the curve it sits, so the rings go straight across it whichever way it bends.
 private func ringedTail(_ c: inout Canvas, _ pts: [(Int, Int)], _ w: Int, edge: Bool = false) {
+    ringedTail(&c, pts.map { (Double($0.0), Double($0.1)) }, w, edge: edge)
+}
+
+private func ringedTail(_ c: inout Canvas, _ pts: [(Double, Double)], _ w: Int, edge: Bool = false) {
     // the points are where a w-thick stroke's top-left corner runs, so the curve itself runs through their middles
     let off = Double(w - 1) / 2
-    let P = pts.map { (Double($0.0) + off, Double($0.1) + off) }
+    let P = pts.map { ($0.0 + off, $0.1 + off) }
     var curve: [(x: Double, y: Double)] = []
     for i in 0..<(P.count - 1) {                          // Catmull-Rom, ends doubled
         let p0 = P[max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[min(P.count - 1, i + 2)]
@@ -791,27 +803,71 @@ private func sideCoat(_ c: inout Canvas, _ q: QuadSpec, _ x0: Int, _ x1: Int, _ 
     }
 }
 
+/// A tail as it really moves: always the same length, swinging round its root, the rest of it following a moment later,
+/// so it bends into a soft S as it goes over and slows down at each end. `from` and `to` are the way it points at the
+/// root and at the tip (degrees: 180 straight out behind, 90 straight up, 270 straight down), `sway` how far it drifts by
+/// itself and `wag` how far a real wag takes it. A point every half a cell.
+func tailLine(_ p: Pose, _ x: Double, _ y: Double, _ length: Double, from a0: Double, to a1: Double, sway: Double, wag: Double = 34,
+                      floor: Double = .infinity) -> [(Double, Double)] {
+    var at = (x, y), pts = [at]
+    let n = Int(length * 2), w = min(1, max(0, p.wag))
+    for i in 1...n {
+        let f = Double(i) / Double(n)
+        let swing = sway * (1 - w) * (0.15 + 0.85 * f) * sin(p.tail - 0.9 * f) + wag * w * (0.75 + 0.35 * f) * sin(p.wagT - 1.1 * f)
+        let a = (a0 + (a1 - a0) * f + swing) * Double.pi / 180
+        at = (at.0 + cos(a) / 2, min(floor, at.1 - sin(a) / 2))
+        pts.append(at)
+    }
+    return pts
+}
+
+/// Paints a tail along its line: the same thickness all the way, however it bends, rounding off at the tip. `col` gets
+/// how far along it is (0 root, 1 tip) and how many cells that is.
+private func tailStroke(_ c: inout Canvas, _ pts: [(Double, Double)], _ width: Double, _ col: (Double, Double) -> Col) {
+    let r = width / 2, last = Double(pts.count - 1)
+    let x0 = Int(pts.map(\.0).min()! - r) - 1, x1 = Int(pts.map(\.0).max()! + r) + 1
+    let y0 = Int(pts.map(\.1).min()! - r) - 1, y1 = min(c.h - 2, Int(pts.map(\.1).max()! + r) + 1)      // never below the ground row
+    guard x0 <= x1, y0 <= y1 else { return }
+    let mw = x1 - x0 + 3
+    var along = [Int](repeating: -1, count: mw * (y1 - y0 + 3))            // where along the line each cell of it is; a cell of margin
+    for y in y0...y1 { for x in x0...x1 {
+        var best = Double.infinity, bi = 0
+        for (i, q) in pts.enumerated() {
+            let dx = Double(x) - q.0, dy = Double(y) - q.1, d = dx * dx + dy * dy
+            if d < best { best = d; bi = i }
+        }
+        if best <= r * r { along[(y - y0 + 1) * mw + x - x0 + 1] = bi }
+    } }
+    let was = along
+    for y in y0...y1 { for x in x0...x1 {
+        let i = (y - y0 + 1) * mw + x - x0 + 1
+        guard was[i] >= 0, [i - 1, i + 1, i - mw, i + mw].filter({ was[$0] >= 0 }).count > 1 else { continue }     // no single cells sticking out
+        c.set(x, y, col(Double(was[i]) / last, Double(was[i]) / 2))
+    } }
+}
+
+/// The points a ringed tail's curve goes through, off the same swinging line.
+private func ringedLine(_ pts: [(Double, Double)]) -> [(Double, Double)] { [0, 1, 2, 3].map { pts[(pts.count - 1) * $0 / 3] } }
+
 private func sideTail(_ c: inout Canvas, _ q: QuadSpec, bx: Int, by: Int, _ p: Pose) {
-    let sw = Int((sin(p.tail) * 2).rounded()), sw2 = Int((sin(p.tail - 0.8) * 1.4).rounded())
+    let x = Double(bx), y = Double(by)
     switch q.tail {
     case .cat:
-        if p.tailUp { c.polyline([(bx, by), (bx - 3, by - 3), (bx - 3 + sw2, by - 7), (bx - 2 + sw, by - 10)], 2, .body) }
-        else { c.polyline([(bx, by + 1), (bx - 4, by + 3), (bx - 7 + sw2, by + 5)], 2, .body) }
-        if q.coat == .tabby { c.paint(.body, .mark) { x, y in y < by - 3 && y % 3 == 0 && x < bx } }
+        // up it's a greeting, the tip curling over; down, it hangs low and only the end of it moves
+        let pts = p.tailUp ? tailLine(p, x + 0.5, y + 0.5, 11.5, from: 145, to: 72, sway: 22) : tailLine(p, x + 0.5, y + 1.5, 8.5, from: 212, to: 200, sway: 18)
+        tailStroke(&c, pts, 2.1) { _, n in q.coat == .tabby && p.tailUp && n > 4 && Int(n) % 3 == 0 ? .mark : .body }
     case .fluffy:
-        c.polyline([(bx, by), (bx - 3, by - 3), (bx - 3 + sw2, by - 7), (bx - 2 + sw, by - 10)], 3, .mark)
+        tailStroke(&c, tailLine(p, x + 1, y + 1, 11.5, from: 145, to: 72, sway: 20), 3.1) { _, _ in .mark }
     case .thin:
-        c.polyline([(bx, by), (bx - 3, by - 2), (bx - 5 + sw, by - 5)], 2, .body)
+        // a dog's: held up and out behind, and the whole of it goes when it wags
+        tailStroke(&c, tailLine(p, x + 0.5, y + 0.5, 8.5, from: 160, to: 122, sway: 9), 2.1) { _, _ in .body }
     case .brush:
-        let pts = p.tailUp ? [(bx, by), (bx - 4, by - 2), (bx - 6 + sw2, by - 6), (bx - 5 + sw, by - 9)]
-                           : [(bx, by + 1), (bx - 4, by + 3), (bx - 8 + sw2, by + 4)]
-        c.polyline(pts, 3, .body)
-        whiteTip(&c, pts.last!)
+        let pts = p.tailUp ? tailLine(p, x + 1, y + 1, 11, from: 165, to: 85, sway: 18, wag: 28) : tailLine(p, x + 1, y + 2, 9.5, from: 208, to: 186, sway: 12, wag: 24)
+        tailStroke(&c, pts, 3.3) { f, _ in f > 0.72 ? .belly : .body }
     case .ringed:
         // carried out behind, a little raised, a lazy sway
-        let pts = p.tailUp ? [(bx, by + 1), (bx - 4, by), (bx - 8, by - 1 + sw2), (bx - 11, by - 3 + sw)]
-                           : [(bx, by + 1), (bx - 4, by + 3), (bx - 8, by + 4 + sw2 / 2), (bx - 11, by + 4)]
-        ringedTail(&c, pts, 4)
+        let pts = p.tailUp ? tailLine(p, x, y + 1, 11.8, from: 172, to: 150, sway: 16) : tailLine(p, x, y + 1, 11.4, from: 208, to: 178, sway: 8)
+        ringedTail(&c, ringedLine(pts), 4)
     }
 }
 
@@ -875,15 +931,15 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         if !wrap {
             switch q.tail {
             case .ringed:
-                ringedTail(&c, [(cx - 6, g - 2), (cx - 10, g - 4), (cx - 13 + Int(sin(p.tail - 0.8) * 1.4), g - 9), (cx - 12 + Int(sin(p.tail) * 2), g - 14)], 4)
+                ringedTail(&c, ringedLine(tailLine(p, Double(cx - 6), Double(g - 2), 15, from: 165, to: 75, sway: 14)), 4)
             case .cat, .fluffy:
-                c.polyline([(cx - 7, g - 3), (cx - 10, g - 7), (cx - 10 + Int(sin(p.tail - 0.8) * 1.4), g - 11), (cx - 9 + Int(sin(p.tail) * 2), g - 14)], q.tail == .fluffy ? 3 : 2, q.tail == .fluffy ? .mark : .body)
+                let thick = q.tail == .fluffy
+                tailStroke(&c, tailLine(p, Double(cx - 7) + (thick ? 1 : 0.5), Double(g - 3) + (thick ? 1 : 0.5), 12.5, from: 140, to: 72, sway: 20), thick ? 3.1 : 2.1) { _, _ in thick ? .mark : .body }
             case .brush:
-                let end = (cx - 10 + Int(sin(p.tail) * 2), g - 13)
-                c.polyline([(cx - 7, g - 3), (cx - 11, g - 6), (cx - 12 + Int(sin(p.tail - 0.8) * 1.4), g - 10), end], 3, .body)
-                whiteTip(&c, end)
+                tailStroke(&c, tailLine(p, Double(cx - 6), Double(g - 2), 12.5, from: 155, to: 72, sway: 16, wag: 24), 3.3) { f, _ in f > 0.74 ? .belly : .body }
             case .thin:
-                c.polyline([(cx - 6, g - 1), (cx - 10, g), (cx - 13 + Int(sin(p.tail) * 2), g)], 2, .body)
+                // sat on its rump with its tail out along the floor; wagging, it sweeps up off it and back down
+                tailStroke(&c, tailLine(p, Double(cx) - 6.5, Double(g) - 1.5, 9, from: 180, to: 166, sway: 5, wag: 26, floor: Double(g) - 0.5), 2.1) { _, _ in .body }
             }
         }
         let torso: [(Int, Int)] = q.coat == .redPanda        // plump and round, like the reference
@@ -942,7 +998,8 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         return drawStandingRedPanda(&c, sp, p, cx: cx)
 
     case .upright:
-        c.polyline([(cx - 2, g - 1), (cx - 7, g), (cx - 11 + Int(sin(p.tail) * 2), g - 1)], 2, .body)
+        tailStroke(&c, tailLine(p, Double(cx) - 1.5, Double(g) - 0.5, 10.5, from: 182, to: 168, sway: 16, wag: 20, floor: Double(g) - 0.5),
+                   q.tail == .thin || q.tail == .cat ? 2.1 : 2.6) { f, _ in q.tail == .brush && f > 0.75 ? .belly : q.tail == .fluffy ? .mark : .body }
         c.spans(cx, g - 14, [(-2, 2), (-3, 3), (-3, 3), (-3, 3), (-3, 3), (-3, 3), (-3, 3), (-3, 3), (-3, 3), (-3, 3), (-4, 3), (-4, 4), (-4, 4), (-4, 4), (-3, 3)], .body)
         c.spans(cx, g - 12, [(1, 2), (0, 2), (0, 2), (0, 2), (0, 2), (0, 2), (0, 2), (0, 2)], .belly)
         c.rect(cx + 3, g - 12, 2, 2, .body); c.rect(cx + 3, g - 9, 2, 2, .body)
@@ -959,10 +1016,13 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
             c.thick(x0 - 6, g - 1, x0 + 3, g - 1, 2, .body)
             whiteTip(&c, (x0 - 7, g - 1))
         } else if q.tail == .cat || q.tail == .fluffy {
-            c.hline(x0 - 3, x0 + 4, g, q.tail == .fluffy ? .mark : .body)
-            c.rect(x0 - 3, g - 2 + (sin(p.tail) > 0 ? 0 : 1), 1, 2, q.tail == .fluffy ? .mark : .body)
+            // flat along the floor, the tip lifting and settling
+            let col: Col = q.tail == .fluffy ? .mark : .body, up = 0.5 + 0.5 * sin(p.tail)
+            c.hline(x0 - 2, x0 + 4, g, col)
+            c.set(x0 - 3, g - (up > 0.3 ? 1 : 0), col); if up <= 0.7 { c.set(x0 - 4, g - (up > 0.3 ? 1 : 0), col) } else { c.rect(x0 - 4, g - 2, 1, 2, col) }
+            c.set(x0 - 3, g, col)
         } else if q.tail == .thin && !p.tailUp {
-            c.polyline([(x0 + 1, g - 2), (x0 - 3, g - 1), (x0 - 6 + Int((sin(p.tail) * 1.5).rounded()), g)], 2, .body)   // lying along the floor
+            tailStroke(&c, tailLine(p, Double(x0) + 1.5, Double(g) - 1.5, 8.5, from: 188, to: 174, sway: 6, wag: 20, floor: Double(g) - 0.5), 2.1) { _, _ in .body }   // lying along the floor
         } else {
             sideTail(&c, q, bx: x0 + 1, by: g - 4, p)
         }
@@ -1070,16 +1130,14 @@ private func drawQuadFront(_ c: inout Canvas, _ sp: Species, _ q: QuadSpec, _ p:
     let sk = sock(q)
     let bb = ht + 16
 
-    let sw = Int((sin(p.tail) * 2).rounded())
+    // out to the side: the angles run the other way round (0 straight out)
+    let tx = Double(cx + 2), ty = Double(bb - 2)
     switch q.tail {
-    case .cat: c.polyline([(cx + 2, bb - 2), (cx + 6, bb - 4), (cx + 7 + sw, bb - 9)], 2, .body)
-    case .fluffy: c.polyline([(cx + 2, bb - 2), (cx + 6, bb - 4), (cx + 7 + sw, bb - 9)], 3, .mark)
-    case .thin: c.polyline([(cx + 2, bb - 1), (cx + 6, bb + 1), (cx + 8 + sw, bb - 1)], 2, .body)
-    case .brush:
-        c.polyline([(cx + 2, bb - 2), (cx + 6, bb - 4), (cx + 7 + sw, bb - 9)], 3, .body)
-        whiteTip(&c, (cx + 7 + sw, bb - 9))
-    case .ringed:
-        ringedTail(&c, [(cx + 2, bb - 1), (cx + 7, bb - 3), (cx + 9 + sw, bb - 9)], 4)
+    case .cat: tailStroke(&c, tailLine(p, tx + 0.5, ty + 0.5, 9.5, from: 20, to: 88, sway: 20), 2.1) { _, _ in .body }
+    case .fluffy: tailStroke(&c, tailLine(p, tx + 1, ty + 1, 9.5, from: 20, to: 88, sway: 18), 3.1) { _, _ in .mark }
+    case .thin: tailStroke(&c, tailLine(p, tx + 0.5, ty + 1.5, 8, from: -20, to: 25, sway: 14), 2.1) { _, _ in .body }
+    case .brush: tailStroke(&c, tailLine(p, tx + 1, ty + 1, 9.5, from: 20, to: 88, sway: 16), 3.3) { f, _ in f > 0.7 ? .belly : .body }
+    case .ringed: ringedTail(&c, ringedLine(tailLine(p, tx, ty + 1, 11.5, from: 15, to: 88, sway: 14)), 4)
     }
     let k = s > 0 ? 1 : 0
     c.rect(cx - 3, bb, 2, 2 + k, legCol(q, far: false)); c.hline(cx - 3, cx - 2, bb + 1 + k, sk)
@@ -1710,9 +1768,9 @@ private let redPandaSitting = [
 /// here; the outline round the outside comes from the canvas's own outline pass.
 private func sittingRedPanda(_ c: inout Canvas, _ p: Pose, cx: Int, g: Int) {
     var rows = redPandaSitting.map { Array($0) }
-    let sway = Int(sin(p.tail).rounded())
-    if sway != 0 {
-        for r in 2...5 {                                   // the top of the tail sways a little
+    for r in 2...5 {                                       // the top of the tail sways a little, its tip a moment behind
+        let sway = Int(sin(p.tail - (r < 4 ? 0.7 : 0)).rounded())
+        if sway != 0 {
             let tail = Array(rows[r][0...5])
             for i in 0...5 { rows[r][i] = "." }
             for i in 0...5 where tail[i] != "." { let j = i + sway; if j >= 0 && j <= 6 && (j < 6 || rows[r][6] == ".") { rows[r][j] = tail[i] } }
@@ -1740,8 +1798,7 @@ private func sittingRedPanda(_ c: inout Canvas, _ p: Pose, cx: Int, g: Int) {
 private func drawStandingRedPanda(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     let q = sp.quad
     let g = c.h - 2
-    let sw = Int((sin(p.tail) * 2).rounded())
-    ringedTail(&c, [(cx - 2, g - 2), (cx - 7, g - 2), (cx - 11, g - 6), (cx - 11 + sw, g - 12)], 4)
+    ringedTail(&c, ringedLine(tailLine(p, Double(cx - 2), Double(g - 2), 16, from: 188, to: 72, sway: 12)), 4)
     c.spans(cx, g - 14, [(-3, 3), (-4, 4), (-5, 4), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-5, 5), (-4, 4), (-4, 4), (-3, 3), (-3, 3)], .mark)
     c.paint(.mark, .body) { x, y in (x <= cx - 5 || x >= cx + 5) && y < g - 6 }        // red fur down the sides
     c.hline(cx - 5, cx - 1, g, .markShade); c.hline(cx + 1, cx + 5, g, .markShade)    // feet

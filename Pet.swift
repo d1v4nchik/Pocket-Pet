@@ -326,6 +326,13 @@ final class Pet {
     var falling: Bool { mode == .glide || mode == .drift }
     var sleepThreshold: Double { world.sleepAfter <= 0 || world.partyClock.hats ? .infinity : world.sleepAfter * (energy < 25 ? 0.5 : 1) }      // 0 = never naps by itself (nor on New Year's Eve, near midnight)
 
+    /// The dalmatian wagging to itself: three seconds of it, then a rest, not going non-stop. It eases in and out.
+    var idleWag: Double {
+        guard species == .dalmatian, mode == .idle, happiness > 70, act == .stand || act == .sit else { return 0 }
+        let k = mt.truncatingRemainder(dividingBy: 11)
+        return k < 3.2 ? min(1, k / 0.4, (3.2 - k) / 0.6) : 0
+    }
+
     /// How often this pet needs to be redrawn right now (lower = less CPU).
     var wantsFPS: Double {
         // As few frames as each moment needs: being dragged or thrown is the only thing that gets 30.
@@ -359,6 +366,7 @@ final class Pet {
         case .idle where act == .shakeOff: return 20         // a second of quick shaking
         case .idle where act == .habit: return species == .siamese || species == .dalmatian || species == .bat ? 6 : 10
         case .idle where act == .cud || act == .nod || act == .wing: return 6
+        case .idle where idleWag > 0: return 16              // a wag needs the frames, or it only jitters
         case .idle, .listening, .watching, .agenda, .beg: return 8
         case .typing: return 12
         default: return 16
@@ -2474,7 +2482,11 @@ final class Pet {
         p.outfit = outfit
         p.phones = world.musicPlaying
         p.eyes = blink ? .closed : .open
-        p.tail = t * (wag ? 14 : 1.6)
+        p.tail = t * 1.6
+        if wag && !species.hoofed {
+            let k = mode == .idle ? idleWag : 1
+            if k > 0 { p.wag(t, species, k) }
+        }
         p.bob = isBird ? (mt.truncatingRemainder(dividingBy: 1.8) < 0.9 ? 0 : 1) : 0
         if family == .dog && !blink && (wag || mode == .walk) { p.mouth = .tongue }
         if moving {
@@ -2765,7 +2777,7 @@ final class Pet {
         if species.hoofed && p.arm == .raised { p.arm = .rest; p.mouth = .open; if p.eyes == .open { p.eyes = .happy } }
         // "completely still": the same frame every time (no blinking, swaying, tapping or dancing; props stay)
         if stillness == 2 && [.idle, .typing, .watching, .listening].contains(mode) {
-            p.bob = 0; p.phase = 0; p.tail = 0; p.wiggle = 0; p.headDX = 0; p.headDY = 0
+            p.bob = 0; p.phase = 0; p.tail = 0; p.wag = 0; p.wiggle = 0; p.headDX = 0; p.headDY = 0
             p.lean = 0; p.hop = 0; p.slide = 0; p.twirl = 0; p.tilt = 0; p.foot = 0; p.knead = 0; p.wings = 0; p.rise = 0; p.chew = nil; p.stretch = 0
             if mode == .listening { p.stance = isBird || family == .turtle || family == .bat ? .stand : .sit }
             p.eyes = .open; p.mouth = family == .dog ? .tongue : .closed
@@ -2949,7 +2961,7 @@ final class Pet {
         case .dalmatian:
             // a dog having a great time: prancing, a proper play bow (chest down, rump up, tail going), chasing its tail,
             // and a wag so big its whole body goes with it
-            p.stance = .stand; p.tailUp = true; p.tail = mt * 14; p.mouth = .tongue
+            p.stance = .stand; p.tailUp = true; p.wag(mt, species); p.mouth = .tongue
             switch bar {
             case 0: p.stance = .walk; p.phase = pi * beatT; p.hop = nod ? 0 : 1
             case 1:
@@ -3179,7 +3191,7 @@ final class Pet {
         guard k > 0.08, k < 0.92 else { return }
         p.eyes = .closed; p.mouth = .closed; p.bob = 0
         p.headDX = k < 0.65 ? side : 0
-        if k > 0.2 { p.slide = -side; p.tail = actT * 40 }
+        if k > 0.2 { p.slide = -side; if family == .dog || family == .cat { p.wag = 0.8; p.wagT = actT * 27 } }
         if isBird && k > 0.3 { p.arm = side > 0 ? .raised : .rest }
     }
 

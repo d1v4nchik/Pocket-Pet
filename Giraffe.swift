@@ -235,16 +235,15 @@ private func drawHead(_ c: inout Canvas, _ p: Pose, _ hx: Int, _ hy: Int) {
 }
 
 private func drawTail(_ c: inout Canvas, _ p: Pose, _ bx: Int, _ by: Int) {
-    // hanging out behind with its tuft on the end, swishing up and down
-    let s = sin(p.tail), lift = s > 0.4 ? 0 : s < -0.4 ? 3 : 1
+    // thin, with its tuft on the end, swishing slowly up and down behind it
     if [.sit, .lie].contains(p.stance) {               // lying down, it trails on the ground
-        c.hline(bx + 3, bx + 5, by + 21, .whisker); c.rect(bx + 1, by + 21 - (lift == 0 ? 1 : 0), 2, 1, .mark)
+        c.hline(bx + 3, bx + 5, by + 21, .whisker); c.rect(bx + 1, by + 21 - (sin(p.tail) > 0.4 ? 1 : 0), 2, 1, .mark)
         return
     }
-    c.set(bx + 5, by + 19, .whisker); c.set(bx + 4, by + 20, .whisker); c.set(bx + 3, by + 20 + (lift == 3 ? 1 : 0), .whisker)
-    c.set(bx + 2, by + (lift == 0 ? 19 : lift == 1 ? 20 : 22), .whisker)
-    let ty = by + (lift == 0 ? 17 : lift == 1 ? 18 : 23)
-    c.set(bx + 1, ty, .mark); c.set(bx + 1, ty + 1, .mark)
+    let pts = tailLine(p, Double(bx) + 5, Double(by) + 19, 5, from: 218, to: 188, sway: 46)
+    for q in pts { c.set(Int(q.0.rounded()), Int(q.1.rounded()), .whisker) }
+    let x = Int(pts.last!.0.rounded()), y = Int(pts.last!.1.rounded())
+    c.set(x, y, .mark); c.set(x, y + (y > by + 20 ? 1 : -1), .mark)
 }
 
 /// Four thin legs with orange hooves: the hind pair at columns 7 and 9, the front pair at 11 and 15.
