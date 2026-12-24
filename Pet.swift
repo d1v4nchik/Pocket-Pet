@@ -980,6 +980,7 @@ final class Pet {
                 sleptAt = 0
                 setMode(.idle)
                 act = isBird ? .stand : .sit; actT = 0; actDur = 2
+                lastStance = isBird ? .stand : .sit                  // already sitting down: no extra frame for it
             }
         case .eating: eatThink(dt)
         case .refusing:
@@ -2627,6 +2628,19 @@ final class Pet {
                 else if modeT < 1.0 { p.stance = .sit; p.eyes = .wide; p.bob = 0; p.arm = flapFast ? .raised : .rest }
                 else if modeT < 2.6 { p.headDY = -3; p.mouth = .open; p.eyes = .closed; p.arm = .raised; p.bob = 0 }
                 else { p.eyes = (modeT > 2.8 && modeT < 2.95) || (modeT > 3.2 && modeT < 3.35) ? .closed : .open }
+            } else if family == .cat || species == .dalmatian || species == .fox {
+                // one flowing move: eyes open, head up, onto its feet, down into a long stretch with a yawn, up again
+                // and its rump sinks into a sit
+                func ease(_ a: Double, _ b: Double) -> Double { let k = clamp((modeT - a) / (b - a), 0, 1); return k * k * (3 - 2 * k) }
+                p.bob = 0; p.mouth = .closed; p.tailUp = modeT > 1.1 && modeT < 3.4
+                if modeT < 0.4 { p.stance = .curl; p.eyes = modeT > 0.15 ? .half : .closed; p.nightcap = world.isNight }
+                else if modeT < 0.95 { p.stance = .lie; p.eyes = .wide }
+                else {
+                    p.stance = .stretch; p.low = Int((3 * (1 - ease(0.95, 1.25))).rounded())
+                    p.bow = ease(1.25, 1.8) - ease(2.6, 3.1) - ease(3.4, 3.8)
+                    p.eyes = p.bow > 0.4 ? .closed : modeT > 3.2 && modeT < 3.35 ? .closed : .open
+                    p.mouth = modeT > 1.8 && modeT < 2.5 ? .open : .closed
+                }
             } else {
                 if modeT < 0.35 { p.stance = .curl; p.bob = -1; p.eyes = modeT > 0.15 ? .wide : .closed; p.nightcap = world.isNight }
                 else if modeT < 1.0 { p.stance = .sit; p.eyes = .wide; p.tailUp = true }
@@ -2810,7 +2824,7 @@ final class Pet {
         // "completely still": the same frame every time (no blinking, swaying, tapping or dancing; props stay)
         if stillness == 2 && [.idle, .typing, .watching, .listening].contains(mode) {
             p.bob = 0; p.phase = 0; p.tail = 0; p.wag = 0; p.wiggle = 0; p.headDX = 0; p.headDY = 0
-            p.lean = 0; p.hop = 0; p.slide = 0; p.twirl = 0; p.tilt = 0; p.foot = 0; p.knead = 0; p.wings = 0; p.rise = 0; p.chew = nil; p.stretch = 0
+            p.lean = 0; p.hop = 0; p.slide = 0; p.twirl = 0; p.turned = nil; p.tilt = 0; p.foot = 0; p.knead = 0; p.wings = 0; p.rise = 0; p.chew = nil; p.stretch = 0
             if mode == .listening { p.stance = isBird || family == .turtle || family == .bat ? .stand : .sit }
             p.eyes = .open; p.mouth = family == .dog ? .tongue : .closed
             if p.arm == .tap { p.arm = .forward }
@@ -2948,17 +2962,30 @@ final class Pet {
                 p.eyes = .happy; p.blush = true
             }
         case .sheep:
-            // a lamb feeling the spring: bobbing, stiff-legged bounces off all four feet, a jump with a twist in the
-            // air, and a kick of its heels
-            p.stance = .stand; p.eyes = .happy
+            // facing you all the way, so it stays one round puff: a bob, woolly hops from side to side, a springy jump
+            // that takes it right round (each side its own drawing, never a squashed one), then its back to you and a
+            // wiggle of its bum
+            p.stance = .sit; p.eyes = .happy; p.turned = 0
+            func face(_ way: Int) { p.turned = way; p.stance = way % 2 == 0 ? .sit : .stand; if way == 2 { p.outfit.glasses = .none; p.outfit.neck = .none } }
             switch bar {
-            case 0: p.stance = .sit; p.bob = nod ? 1 : 0
-            case 1: p.hop = Int((abs(sin(pi * b)) * 5).rounded())
+            case 0: p.bob = nod ? 1 : 0; p.slide = Int((1.4 * sin(pi * beatT / 2)).rounded())
+            case 1:
+                // over in the first two thirds of each beat, then a soft landing
+                let k = min(1, b / 0.7), e = k * k * (3 - 2 * k), to = Int(inBar) % 2 == 0 ? 1.0 : -1.0, from = inBar < 1 ? 0 : -to
+                p.slide = Int((3 * (from + (to - from) * e) * (inBar >= 3 ? 1 - e : 1)).rounded())
+                p.hop = Int((sin(k * pi) * 4).rounded()); p.bob = b > 0.7 && b < 0.9 ? 1 : 0
             case 3:
-                if inBar < 3 { p.hop = Int((abs(sin(pi * b)) * 4).rounded()); p.tilt = -0.2 * sin(pi * b) }      // rump up
-                else { p.stance = .sit; p.blush = true; p.mouth = .tongue }
+                if inBar < 0.25 { face(1) } else if inBar < 3 {
+                    face(2)
+                    let swing = min(1, (inBar - 0.25) / 0.3, (3 - inBar) / 0.3), s = Int((1.6 * swing * sin(2 * pi * inBar)).rounded())
+                    p.slide = s; p.wiggle = Int((1.6 * swing * sin(2 * pi * inBar - 0.9)).rounded())      // its pom-pom a moment behind
+                } else if inBar < 3.25 { face(3) } else { p.blush = true; p.mouth = .tongue }
             default:
-                if inBar < 2 && dancingShow() { spin(height: 6) } else { p.stance = .sit; p.blush = true; p.mouth = .tongue; p.bob = nod ? 1 : 0 }
+                if inBar < 0.3 { p.bob = 1 }                                       // down to spring
+                else if inBar < 2 {
+                    let k = through(0.3, 2)
+                    p.hop = Int((sin(k * pi) * 7).rounded()); face([0, 1, 2, 3, 0][min(4, Int(k * 5))])
+                } else { p.bob = inBar < 2.25 ? 1 : nod && inBar >= 3 ? 1 : 0; p.blush = true; p.mouth = .tongue }
             }
         case .goose:
             // a goose's triumph ceremony: head pumping, neck stretched out low and cackling, then up tall with its
@@ -3200,6 +3227,8 @@ final class Pet {
                 p.stance = p.rise == 2 ? .stretch : .stand; p.eyes = blink ? .closed : .happy
             case .stretch:
                 p.stance = .stretch; p.eyes = .closed
+                let k: Double = clamp(min(actT, actDur - actT) / 0.5, 0, 1)
+                p.bow = k * k * (3 - 2 * k)
                 p.mouth = actT > 0.8 && actT < 2.2 ? .open : .closed
             case .drowsy: drowsyPose(&p, blink: blink)
             case .yawn: p.stance = .sit; p.mouth = actT > 0.4 && actT < 2 ? .open : .closed; p.eyes = .closed; p.tailUp = false
@@ -3264,7 +3293,7 @@ final class Pet {
             }
             lastStance = pose.stance
         }
-        if t < transitionUntil && pose.habit < 0 && !isBird && family != .bat && family != .turtle && family != .rodent { pose.stance = .crouch }
+        if t < transitionUntil && pose.habit < 0 && pose.turned == nil && !isBird && family != .bat && family != .turtle && family != .rodent { pose.stance = .crouch }
         if family == .turtle {
             // tucking into its shell (or coming out) takes about a second, never a sudden blink
             let tucked = [.squash, .crouch, .held, .umbrella].contains(pose.stance)

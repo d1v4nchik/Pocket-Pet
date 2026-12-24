@@ -65,6 +65,9 @@ struct Pose {
     var peek: Int? = nil     // the fox: peeking round the side of the screen, how far out it is (FoxPeek.swift)
     var flop = false         // the goose: flopped out flat on its belly, chin on the ground (its picture pose)
     var twirl = 0.0          // dancing: how far round it has spun on the spot (radians, 0 facing the usual way)
+    var bow = 1.0            // stretching: how far into it, 0 stood up, 1 chest on the floor; below 0 its rump goes down instead (-1: about to sit)
+    var low = 0              // ... and how far its legs are still folded (rows), getting up off the floor
+    var turned: Int? = nil   // Puff dancing: facing you (0), side on to the right (1), its back to you (2), side on to the left (3)
     var pitch = 0.0          // the shark swimming: how far its nose points up (+) or down (-) the screen, radians
     var chomp = false        // the shark: its jaws follow `mouth` (chattering, cross, wriggling, munching), not just asleep
     var asleep = false       // settled down to sleep (the shark lies flat on its belly for it)
@@ -1079,15 +1082,36 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         ht = g - 8 + p.headDY
 
     case .stretch:
-        let x0 = cx - q.half
-        sideTail(&c, q, bx: x0 + 1, by: g - 12, p)
-        c.rect(x0 + 3, g - 7, 2, 8, legCol(q, far: true))
-        c.rect(x0 + 1, g - 7, 2, 8, legCol(q, far: false))
-        c.thick(x0, g - 12, cx + 4, g - 7, 5, .body)
-        c.rect(cx + 3, g - 1, 9, 2, legCol(q, far: false))
-        c.hline(cx + 10, cx + 11, g, sk)
-        hx = cx + 4 + p.headDX
-        ht = g - 10 + p.headDY
+        // the standing body bent into a smooth curve, coat and all, so it can ease into the stretch and out again
+        let into = max(0, p.bow), sit = max(0, -p.bow), low = Double(p.low)
+        let x0 = cx - q.half, flat = cx + q.half - 1, x1 = flat - Int((4 * sit).rounded())
+        let rb = g - q.legH, r0 = rb - q.bodyH + 1, legs = Double(q.legH)
+        var coat = Canvas(c.w, c.h)
+        coat.rect(x0, r0, flat - x0 + 1, q.bodyH, .body)
+        sideCoat(&coat, q, x0, flat, r0, rb)
+        func along(_ x: Int) -> Double { let k = min(1, max(0, (Double(x - x0) / Double(x1 - x0) - 0.15) / 0.7)); return k * k * (3 - 2 * k) }
+        func top(_ x: Int) -> Double { let k = along(x); return Double(r0) + low + (1 - k) * (3 * sit - 2 * into) + k * (4 * into - 2 * sit) }
+        func bottom(_ x: Int) -> Double { let k = along(x); return min(Double(g), Double(rb) + low + (1 - k) * (legs * sit - into) + k * ((legs - 1) * into - sit)) }
+        sideTail(&c, q, bx: x0 + 1, by: Int(top(x0).rounded()) + 1, p)
+        let hind = Int(bottom(x0 + 2).rounded())
+        c.rect(x0 + 3, hind, 2, g - hind + 1, legCol(q, far: true)); c.rect(x0 + 1, hind, 2, g - hind + 1, legCol(q, far: false))
+        c.hline(x0 + 1, x0 + 2, g, sk)
+        // front legs: under it, sliding out in front as its chest goes down
+        let elbow = min(g - 1, Int(bottom(x1 - 3).rounded())), out = Int((5 * into).rounded())
+        c.thick(x1 - 2, elbow, x1 - 2 + out, g - 1, 2, legCol(q, far: true))
+        c.thick(x1 - 4, elbow, x1 - 4 + out, g - 1, 2, legCol(q, far: false))
+        c.rect(x1 - 4 + out, g - 1, 2, 2, legCol(q, far: false)); c.hline(x1 - 4 + out, x1 - 1 + out, g, sk)
+        for x in x0...x1 {
+            let edge = x == x0 ? 2 : x == x0 + 1 || x == x1 ? 1 : 0
+            let t = Int(top(x).rounded()) + edge, b = max(t + 2, Int(bottom(x).rounded()) - (edge > 0 ? 1 : 0))
+            for y in t...min(g, b) {
+                let from = r0 + min(q.bodyH - 1, Int((Double(y - t) / Double(max(1, b - t)) * Double(q.bodyH - 1)).rounded()))
+                let sx = x0 + (x - x0) * (flat - x0) / (x1 - x0)
+                c.px[y * c.w + x] = coat.get(sx, from)
+            }
+        }
+        hx = flat - 4 - Int((7 * sit).rounded()) - (low > 0 ? p.low / 2 : 0) + Int(into.rounded()) + p.headDX
+        ht = r0 - 6 + Int((6 * into - 4 * sit).rounded()) + p.low * 2 / 3 + p.headDY
 
     case .leap, .fly:
         let r0 = g - 13 + p.bob
@@ -3421,6 +3445,33 @@ private let sheepSit = [
     ".........cccc..........",
 ]
 
+/// The same from behind: no face, just wool and the backs of its ears.
+private let sheepBack = [
+    "..........WWWW.........",
+    "......WWWWWWWWWWW......",
+    "....WWWWWWWWWWWWWWW....",
+    "....WWWWWWWWWWWWWWW....",
+    "..WHHWWWWWWWWWWWWWHH...",
+    ".WWnWWWWWWWWWWWWWWWnWW.",
+    ".WWWWWWWWWWWWWWWWWWWWW.",
+    ".WWWWWWWWWWWWWWWWWWWWWW",
+    ".WKKWWWWWWWWWWWWWWWKKW.",
+    "WKKKWWWWWWWWWWWWWWWKKK.",
+    "WWWWWWWWWWWWWWWWWWWWWWW",
+    "WWWWWWWWWWWWWWWWWWWWWWW",
+    "WWWWWWWWWWWWWWWWWWWWWWW",
+    ".WWWWWWWWWWWWWWWWWWWWWW",
+    ".WWWWWWWWWWWWWWWWWWWWW.",
+    "cWWWWWWWWWWWWWWWWWWWWW.",
+    ".WWWWWWWWWWWWWWWWWWWWW.",
+    ".ccWWWWWWWWWWWWWWWWWWc.",
+    "...cWWWWWWWWWWWWWWWcc..",
+    "....WWWWWWWWWWWWWWW....",
+    "....ccWWWWWWWWWWWcc....",
+    "......cccWWWWcccc......",
+    ".........cccc..........",
+]
+
 /// Standing side on, facing right, its head turned to you: the fleece and the head's own puff. Face at (14, 5).
 private let sheepStand = [
     "..................WWWWW........",
@@ -3562,9 +3613,16 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             c.rect(ox + 5, g - 1, 3, 2, .mark2); c.rect(ox + 14, g - 1, 3, 2, .mark2)
         }
         if st == .umbrella { p.drawFloat(&c, ux: cx + 12, top: oy - 9, handleTo: (cx + 12, oy + 14)) }
-        c.sprite(ox, oy, sheepSit, sheepMap)
         fx = ox + 5; fy = oy + 6; top = oy
-        sheepFace(&c, p, fx, fy, top: top)
+        if p.turned == 2 {
+            // from behind: wool all over, the backs of its ears, and its pom-pom (swinging with `wiggle`)
+            c.sprite(ox, oy, sheepBack, sheepMap)
+            c.sprite(ox + 7 + p.wiggle, oy + 13, ["..cc.cc..", ".cWWcWWc.", "cWWWWWWWc", "oWWWWWWWo", "ocWWWWWco", ".occWcco.", "..oo.oo.."], ["W": .body, "c": .bodyShade, "o": .accent])
+            sheepPhones(&c, p, fx, fy, top: top)
+        } else {
+            c.sprite(ox, oy, sheepSit, sheepMap)
+            sheepFace(&c, p, fx, fy, top: top)
+        }
         neckNow()
         if popcorn {
             drawPopcorn(&c, bx: cx + 1, g: g)
@@ -4275,6 +4333,7 @@ func turnFrame(_ c: inout Canvas, _ a: Anchors, cx: Int, angle: Double, hop: Int
 /// stepping side to side, bouncing up off the ground and tipping nose up or down.
 func danceFrame(_ c: inout Canvas, _ a: Anchors, cx: Int, _ p: Pose) {
     if p.twirl != 0 { turnFrame(&c, a, cx: cx, angle: p.twirl, hop: 0) }
+    if p.turned == 3 { c.mirror(around: cx) }
     guard p.lean != 0 || p.hop != 0 || p.slide != 0 || p.tilt != 0 else { return }
     let g = c.h - 2
     // tipped nose up or down: each column rises with how far along the body it is; the head moves as one piece, so
