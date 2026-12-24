@@ -39,7 +39,7 @@ Requires macOS 13 or newer, on Apple Silicon or Intel. Updates install from insi
 
 ## Pets
 
-<img src="assets/readme/pets.gif" width="100%" alt="Goose, parrot, ginger cat, Siamese cat, tabby cat, calico cat, dalmatian, fox, tortoise, bat, shark, rat and sheep">
+<img src="assets/readme/pets.gif" width="100%" alt="Goose, parrot, ginger cat, Siamese cat, tabby cat, calico cat, dalmatian, fox, tortoise, red panda, bat, shark, rat, sheep and giraffe">
 
 ## Privacy
 
