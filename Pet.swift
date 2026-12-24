@@ -221,6 +221,7 @@ final class Pet {
     var flyUntil = 0.0                // a bat's free flight: when it heads home to hang again
     var seatLeft: Bool?               // watching a video: sitting at its bottom-left corner (or bottom-right)
     var seatOff: CGFloat = 0, seatX: CGFloat?, nextSeatCheck = 0.0      // its seat: how far from that corner, and where that is now
+    var gooseRest: GooseRest?            // how the goose is resting right now
     var nextPeek = 0.0, peekT = 0.0, peekHold = 4.0, peekStep = 0, peekFrom = 1     // the fox's peek round the side of the screen
     var highFiveAt = -10.0            // paw on the glass: when you last high-fived it
     var tuck = 0.0, lastTuckT = 0.0   // the turtle: how far into its shell (0 out, 1 all the way in)
@@ -1165,6 +1166,7 @@ final class Pet {
             // Left alone for a few minutes, pets settle down like real ones: longer rests, fewer walks (and much less power).
             act = isBird ? (species == .goose ? [.sit, .pose, .sit, .stand] : [.sit, .stand, .sit]).randomElement()! : [.lie, .sit, .lie, family == .cat || family == .rodent ? .groom : .lie].randomElement()!
             actDur = rnd(10, 25)
+            pickGooseRest()
             if species.hoofed || family == .bat { trueToLife() }           // resting sheep chew the cud
             return
         }
@@ -1265,6 +1267,7 @@ final class Pet {
             }
         }
         trueToLife()
+        pickGooseRest()
         if energy < 30 && chance(0.3) { act = .yawn; actDur = 1.4 }
     }
 
@@ -3080,7 +3083,8 @@ final class Pet {
         switch family {
         case .bird:
             switch act {
-            case .sit: p.stance = .sit; p.bob = 0
+            case .sit: p.stance = .sit; p.bob = 0; p.rest = gooseRest
+            case .vocal where species == .goose && gooseRest == .sky: p.stance = .sit; p.bob = 0; p.rest = .sky      // honking at the sky
             case .pose: p.stance = .lie; p.flop = true; p.bob = 0; p.eyes = blink ? .closed : .open
             case .preen:
                 if species == .goose { p.headDX = -2; p.headDY = 11 + Int(mt / 0.18) % 2 } else { p.headDX = -3; p.headDY = 2 + Int(mt / 0.18) % 2 }

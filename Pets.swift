@@ -61,6 +61,7 @@ struct Pose {
     var tuck = 0.0           // the turtle: how far it has pulled into its shell (0 out, 1 in)
     var onBook = false       // study mode: dozing with its head on the book (otherwise the book is in front of it)
     var frontSit = false     // the fox: sitting facing you (its picture pose)
+    var rest: GooseRest? = nil     // the goose: how it's resting (GooseRest.swift)
     var peek: Int? = nil     // the fox: peeking round the side of the screen, how far out it is (FoxPeek.swift)
     var flop = false         // the goose: flopped out flat on its belly, chin on the ground (its picture pose)
     var twirl = 0.0          // dancing: how far round it has spun on the spot (radians, 0 facing the usual way)
@@ -508,6 +509,7 @@ private func drawGooseFlop(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
 /// Long-necked goose, side view facing right.
 private func drawGoose(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     if p.flop && p.stance == .lie { return drawGooseFlop(&c, p, cx: cx) }
+    if let r = p.rest, p.stance == .sit, p.prop == .none { return drawRestingGoose(&c, p, cx: cx, r) }
     let g = c.h - 2
     let st = p.stance
     let sitting = st == .sit || st == .lie || st == .curl
@@ -4011,6 +4013,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     case .goose:
         a = drawGoose(&c, p, cx: cx)
         if p.flop && p.stance == .lie { p.outfit.neck = .none }       // chin on the ground: no neck to put it on
+        if p.rest == .chin && p.outfit.glasses == .round { p.outfit.glasses = .none }   // dozing: round ones come off
     case .parrot: a = drawParrot(&c, p, cx: cx); p.phones = false          // it wears its own, fitted round its head
     case .shark:
         a = drawShark(&c, p, cx: cx); p.phones = false
