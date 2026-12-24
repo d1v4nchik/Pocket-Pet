@@ -132,7 +132,6 @@
   .tile .box { position: relative; height: 130px; background: var(--glass-2); border-radius: 14px; }
   .tile .box .pet { left: 50%; cursor: inherit; }
   .tile .name { display: block; margin-top: 10px; color: var(--pink-2); font-size: 15px; }
-  .tile .nick { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; margin-top: 2px; }
   .tile .likes { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; margin-top: 2px; }
   .tile .take { display: block; margin-top: auto; padding-top: 8px; font-size: 12px; color: var(--pink); opacity: 0; transition: opacity .2s; }
   .tile:hover .take, .tile[aria-pressed="true"] .take { opacity: 1; }
@@ -209,7 +208,7 @@
       <div class="card glass"><div class="art"><img src="img/water.gif" alt="The parrot with a glass of water"></div>
         <h3>Looks after you</h3><p>Water reminders that keep pace with your day, your own habits, calendar nudges and homework that's due soon.</p></div>
       <div class="card glass"><div class="art"><img src="img/umbrella.gif" alt="A Siamese cat floating down on an umbrella"></div>
-        <h3>Pick it up and throw it</h3><p>Cats float down on a little umbrella, Pip on its spinning tail, and Puff hops down from cloud to cloud. The bat just flies back up.</p></div>
+        <h3>Pick it up and throw it</h3><p>Cats float down on a little umbrella, the rat on its spinning tail, and the sheep hops down from cloud to cloud. The bat just flies back up.</p></div>
     </div>
   </section>
 
@@ -274,19 +273,19 @@
 <script>
 (() => {
   const PETS = [
-    { id: 'goose', name: 'Goose', nick: 'Honk', likes: 'Flying around, honking, cookies', w: 27, h: 32 },
-    { id: 'parrot', name: 'Parrot', nick: 'Kiwi', likes: 'Saying hello, berries, its tail', w: 27, h: 22 },
-    { id: 'ginger', name: 'Ginger cat', nick: 'Mango', likes: 'Fish and chasing your cursor', w: 27, h: 26 },
-    { id: 'siamese', name: 'Siamese cat', nick: 'Mochi', likes: 'Yarn and grooming', w: 27, h: 26 },
-    { id: 'tuxedo', name: 'Tabby cat', nick: 'Pebble', likes: 'Touching noses with friends', w: 28, h: 26 },
-    { id: 'calico', name: 'Calico cat', nick: 'Patches', likes: 'Play-fights and yarn', w: 27, h: 26 },
-    { id: 'dalmatian', name: 'Dalmatian', nick: 'Domino', likes: 'Bones, balls, zoomies', w: 32, h: 23 },
-    { id: 'fox', name: 'Fox', nick: 'Ember', likes: 'Berries and long naps', w: 30, h: 26 },
-    { id: 'turtle', name: 'Tortoise', nick: 'Mossy', likes: 'Strawberries, slow strolls', w: 32, h: 18, slow: true },
-    { id: 'bat', name: 'Bat', nick: 'Luna', likes: 'Hanging upside down, fruit', w: 40, h: 30, flies: true },
-    { id: 'shark', name: 'Shark', nick: 'Bubbles', likes: 'Swimming anywhere, crawling on land', w: 30, h: 25 },
-    { id: 'rat', name: 'Rat', nick: 'Pip', likes: 'Cheese, its propeller tail, teasing cats', w: 37, h: 22, size: .7 },
-    { id: 'sheep', name: 'Sheep', nick: 'Puff', likes: 'Hopping down on clouds, giving Pip rides', w: 33, h: 31 },
+    { id: 'goose', name: 'Goose', likes: 'Flying around, honking, cookies', w: 27, h: 32 },
+    { id: 'parrot', name: 'Parrot', likes: 'Saying hello, berries, its tail', w: 27, h: 22 },
+    { id: 'ginger', name: 'Ginger cat', likes: 'Fish and chasing your cursor', w: 27, h: 26 },
+    { id: 'siamese', name: 'Siamese cat', likes: 'Yarn and grooming', w: 27, h: 26 },
+    { id: 'tuxedo', name: 'Tabby cat', likes: 'Touching noses with friends', w: 28, h: 26 },
+    { id: 'calico', name: 'Calico cat', likes: 'Play-fights and yarn', w: 27, h: 26 },
+    { id: 'dalmatian', name: 'Dalmatian', likes: 'Bones, balls, zoomies', w: 32, h: 23 },
+    { id: 'fox', name: 'Fox', likes: 'Berries and long naps', w: 30, h: 26 },
+    { id: 'turtle', name: 'Tortoise', likes: 'Strawberries, slow strolls', w: 32, h: 18, slow: true },
+    { id: 'bat', name: 'Bat', likes: 'Hanging upside down, fruit', w: 40, h: 30, flies: true },
+    { id: 'shark', name: 'Shark', likes: 'Swimming anywhere, crawling on land', w: 30, h: 25 },
+    { id: 'rat', name: 'Rat', likes: 'Cheese, its propeller tail, teasing cats', w: 37, h: 22, size: .7 },
+    { id: 'sheep', name: 'Sheep', likes: 'Hopping down on clouds, giving the rat rides', w: 33, h: 31 },
   ];
   const byId = Object.fromEntries(PETS.map(p => [p.id, p]));
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -313,7 +312,7 @@
       el.style.width = def.w * scale + 'px'; el.style.height = def.h * scale + 'px';
       el.style.backgroundImage = `url(sprites/${def.id}.png)`;
       el.style.backgroundSize = `${def.w * 38 * scale}px ${def.h * scale}px`;
-      el.setAttribute('role', 'img'); el.setAttribute('aria-label', `${def.nick} the ${def.name.toLowerCase()}`);
+      el.setAttribute('role', 'img'); el.setAttribute('aria-label', def.name);
       parent.appendChild(el);
       this.x = opts.x ?? 0; this.target = null; this.facing = 1;
       this.t = opts.phase ?? 0; this.hopT = 0; this.happyT = 0; this.alt = 0; this.altTarget = 0;
@@ -483,7 +482,7 @@
   PETS.forEach((def, i) => {
     const b = document.createElement('button');
     b.className = 'tile glass'; b.type = 'button'; b.setAttribute('aria-pressed', 'false');
-    b.innerHTML = `<div class="box"></div><span class="name pixel">${def.name}</span><span class="nick">${def.nick}</span><span class="likes">${def.likes}</span><span class="take pixel">take me along ♥</span>`;
+    b.innerHTML = `<div class="box"></div><span class="name pixel">${def.name}</span><span class="likes">${def.likes}</span><span class="take pixel">take me along ♥</span>`;
     const p = new Pet(b.querySelector('.box'), def, 3, { centered: true, bottom: 14, phase: i * .37 });
     all.push(p);
     b.addEventListener('mouseenter', () => p.hop());
