@@ -7,7 +7,7 @@ extension Species {
     /// How long each of its other habits lasts (seconds), in turn; most have one, some none.
     var otherHabits: [Double] {
         switch self {
-        case .ginger: return [8.4, 8]    // nods off sitting up, and wakes with a jolt; a feather lands on its nose
+        case .ginger: return [8.4]       // nods off sitting up, and wakes with a jolt (a feather on its nose is drawn too, not switched on yet)
         case .tuxedo: return [7.6, 9]    // wiggles its bum, pounces, and there's nothing there; unrolls the toilet paper
         case .dalmatian: return [7.6]    // has the hiccups
         case .goose: return [9.4]        // picks a flower and puts it down for you
