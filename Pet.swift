@@ -352,7 +352,8 @@ final class Pet {
     var wantsFPS: Double {
         // As few frames as each moment needs: being dragged or thrown is the only thing that gets 30.
         if mode == .held || mode == .glide || mode == .drift || hopY > 0 { return 30 }
-        if hopV != 0 || t - landedAt < 0.22 { return 20 }      // crouching for a jump, or just landed
+        if hopV != 0 { return 30 }                        // a quick crouch for a jump
+        if t - landedAt < 0.17 { return 20 }              // just landed: its legs give a little
         if neck != 0 { return 30 }                        // the giraffe's neck easing back
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
         if stillness == 2 && !inAir && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
@@ -1887,23 +1888,23 @@ final class Pet {
     /// How fast time runs for it in a jump: the bigger the animal, the longer it's up there.
     private var jumpPace: Double {
         switch species {
-        case .giraffe: return 0.66
-        case .turtle: return 0.7
-        case .redPanda, .goose, .shark: return 0.75
-        case .rat: return 0.95
-        case .parrot: return 0.85
-        default: return 0.78
+        case .giraffe: return 0.85
+        case .turtle: return 0.9
+        case .redPanda, .goose, .shark: return 0.95
+        case .rat: return 1.15
+        case .parrot: return 1.05
+        default: return 1
         }
     }
-    private var crouchTime: Double { jolted || stillness == 2 ? 0 : hopV > 150 * s / 4 ? 0.17 : 0.07 }
+    private var crouchTime: Double { jolted || stillness == 2 ? 0 : hopV > 150 * s / 4 ? 0.1 : 0.05 }
 
     /// Legs bending before a jump, and giving as it lands.
     private func springLegs(_ p: inout Pose) {
         guard family != .bat, family != .turtle, riding == nil, p.prop == .none, [.stand, .leap, .walk].contains(p.stance) else { return }
         let since = t - landedAt, big = (hopV > 0 ? hopV : landedFrom) > 280 * s / 4
         let dip: Int
-        if hopY == 0 && hopV > 0 { dip = crouched < 0.06 ? 1 : big ? 3 : 2 }
-        else if grounded && since < 0.22 { dip = since < 0.1 ? (big ? 3 : landedFrom > 150 * s / 4 ? 2 : 1) : 1 }
+        if hopY == 0 && hopV > 0 { dip = crouched < 0.04 ? 1 : big ? 3 : 2 }
+        else if grounded && since < 0.17 { dip = since < 0.08 ? (big ? 3 : landedFrom > 150 * s / 4 ? 2 : 1) : 1 }
         else { return }
         p.tilt = 0
         if isBird { p.stance = .stand; p.bob = min(2, dip) } else {
@@ -1934,7 +1935,7 @@ final class Pet {
             // hangs there a moment: as high and as far as ever, only never rushed
             hopTop = max(hopTop, abs(hopV))
             if hopY == 0 && crouched < crouchTime { crouched += dt } else {
-                let time = fdt * CGFloat(jolted ? 1 : jumpPace) * (0.7 + 0.3 * min(1, abs(hopV) / hopTop))
+                let time = fdt * CGFloat(jolted ? 1.1 : jumpPace) * (0.6 + 0.4 * min(1, abs(hopV) / hopTop))
                 hopV -= 1500 * time * s / 4
                 hopY += hopV * time
                 if hopY <= 0 {
