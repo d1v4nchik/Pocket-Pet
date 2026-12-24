@@ -31,7 +31,7 @@ if [[ "${1:-}" == "--new-signing-identity" ]]; then
 fi
 
 SOURCES=(main.swift PuffDress.swift Art.swift Pets.swift Giraffe.swift Cozy.swift Pet.swift ItemArt.swift World.swift Google.swift MacCalendar.swift ICSCalendar.swift
-         Cards.swift AppleEvents.swift Music.swift Notifications.swift Updater.swift UI.swift Sound.swift Sheet.swift Social.swift Seasons.swift Look.swift Winter.swift)
+         Cards.swift AppleEvents.swift Music.swift Notifications.swift Updater.swift UI.swift Sound.swift Sheet.swift Social.swift Seasons.swift Look.swift Winter.swift NewYear.swift)
 
 # Version and update settings live in small files next to this script (release.sh sets VERSION).
 VERSION="$(cat VERSION 2>/dev/null || echo 3.0)"
@@ -73,7 +73,7 @@ else
     swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos13" -o "$APP/Contents/MacOS/PocketPet" "${SOURCES[@]}"
 fi
 
-cp assets/fonts/*.ttf assets/fonts/*-LICENSE.txt "$APP/Contents/Resources/"          # the winter menu's title font
+cp assets/fonts/*.ttf assets/fonts/*-LICENSE.txt "$APP/Contents/Resources/"          # the seasonal looks' title fonts
 
 # The app icon is drawn by the app itself, from the same pixel art as the pets.
 ICONSET="$(mktemp -d)/AppIcon.iconset"
