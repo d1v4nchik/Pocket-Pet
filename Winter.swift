@@ -12,7 +12,7 @@ extension Look {
         top: { .eave($0, .of($1)) }, foot: { .hills($0, .of($1)) },
         cardTop: { w, r, big, dark in .drape(w, corner: r, pile: big ? 3 : 2, .of(dark), seed: 23) },
         cardFoot: { .bank($0, .of($1)) },
-        tileTop: { w, r, kind, dark in .drape(w, corner: r, pile: 2, .of(dark), seed: 31 + kind * 17) },
+        tileTop: { w, r, kind, dark in .tuft(w, corner: r, .of(dark), seed: 31 + kind * 17) },
         menuTop: 23, menuFoot: 34, paneTop: 40, paneFoot: 52, cardRoom: 4)
 }
 
@@ -68,6 +68,22 @@ extension PixelArt {
             let height = round((1.2 + pile * exp(-u * u * 9)) * f.squareRoot() + Double(uneven[x]) * f * 0.6)
             let y0 = surface - height, y1 = surface + round(Double(1 + low[x]) * min(1, e / 3))
             for y in y0...max(y0, y1) { a.set(x, y, y == y1 ? p.edge : y == y1 - 1 ? p.shade : y == y0 ? p.rim : p.snow) }        // a rim, so white snow shows on the pale day sky
+        }
+        a.rise = rise
+        return a
+    }
+
+    /// A little snow on a tile: only on the flat part of its top edge, as far from the left corner as from the right.
+    static func tuft(_ w: Int, corner r: Int, _ p: SnowPaint, seed: Int) -> PixelArt {
+        let rise = 3, inset = round(Double(r) / 2), last = w - 1 - inset
+        var a = PixelArt(w, rise + 5), dice = Dice(s: seed)
+        let peak = 0.4 + dice.roll() * 0.2
+        let low = bumps(w, base: 0, by: 1.7, seed: seed + 5, every: 5)
+        for x in inset...last {
+            let e = min(x - inset, last - x), u = (Double(x - inset) + 0.5) / Double(w - 2 * inset) - peak
+            let y0 = rise - round((1 + 1.7 * exp(-u * u * 10)) * min(1, Double(e + 1) / 3))
+            let y1 = rise + (e == 0 ? 0 : e == 1 ? 1 : 1 + low[x])
+            for y in y0...max(y0, y1) { a.set(x, y, y == y1 ? p.edge : y == y1 - 1 && y1 > rise ? p.shade : y == y0 ? p.rim : p.snow) }
         }
         a.rise = rise
         return a

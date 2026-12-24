@@ -73,9 +73,33 @@ struct Pixel: View {
     var body: some View { Image(nsImage: img).interpolation(.none).resizable().aspectRatio(contentMode: .fit) }
 }
 
+/// A pet's face on its tile. Every face stands on the same line, in pixels as big as fit (whole or half points on a big
+/// tile, so they're all square), which makes a goose and a sheep look about the same size.
+struct FaceOnTile: View {
+    let img: NSImage
+    let size: CGFloat
+    var body: some View {
+        let w = img.size.width / World.faceScale, h = img.size.height / World.faceScale
+        let maxW = size * 0.76, maxH = size * 0.67
+        let steps: [CGFloat] = [2.5, 2, 1.5]
+        let pixel: CGFloat = size < 40 ? min(maxW / w, maxH / h) : (steps.first { w * $0 <= maxW && h * $0 <= maxH } ?? 1)
+        Pixel(img: img)
+            .frame(width: w * pixel, height: h * pixel)
+            .padding(.leading, (size - w * pixel).rounded() / 2)
+            .padding(.bottom, (size * 0.18).rounded())
+            .frame(width: size, height: size, alignment: .bottomLeading)
+    }
+}
+
+/// Runs a change to the menu with a short, soft movement (none if the Mac is set to reduce motion).
+@MainActor func smoothly(_ change: () -> Void) {
+    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { change() } else { withAnimation(.easeInOut(duration: 0.22), change) }
+}
+
 /// A small glass button showing a pixel picture or a symbol, with a tooltip.
 struct Tile: View {
     var img: NSImage? = nil
+    var face: NSImage? = nil
     var symbol: String? = nil
     var glyph: Glyph? = nil
     let help: String
@@ -83,8 +107,6 @@ struct Tile: View {
     /// so the glow under the cursor can't be mistaken for the current choice.
     var selected: Bool? = nil
     var size: CGFloat = 34
-    /// How strongly a selected tile is outlined: the main pet full, pets that came along lighter.
-    var strength: Double = 1
     /// In a seasonal look: its art (snow, say) lies on this tile while it's selected. The number varies it a little.
     var snow: Int? = nil
     let action: () -> Void
@@ -97,7 +119,8 @@ struct Tile: View {
         let dressed = on && snow != nil ? look : nil
         Button(action: action) {
             Group {
-                if let img { Pixel(img: img).padding(size * 0.16).offset(y: (dressed?.tileDrop ?? 0) * min(1, size / 48)) }
+                if let face { FaceOnTile(img: face, size: size).offset(y: dressed?.tileDrop ?? 0) }
+                else if let img { Pixel(img: img).padding(size * 0.16) }
                 else if let glyph { GlyphView(glyph: glyph, pixel: size / 22) }
                 else { Image(systemName: symbol ?? "circle").font(.system(size: size * 0.4, weight: .regular)) }
             }
@@ -105,8 +128,8 @@ struct Tile: View {
             .foregroundStyle(.primary)
             .contentShape(Rectangle())
             // outline and fill go under the glass: drawn over it, glass blurs them away
-            .background(shape.fill(accent.opacity(on ? 0.22 * strength : 0)))
-            .overlay(shape.strokeBorder(accent.opacity(on ? 0.9 * strength : 0), lineWidth: strength < 1 ? 1 : 2))
+            .background(shape.fill(accent.opacity(on ? 0.24 : 0)))
+            .overlay(shape.strokeBorder(accent.opacity(on ? 1 : 0), lineWidth: 1.5))
             .glass(size * 0.3, interactive: selected == nil)
             .overlay(alignment: .top) { if let dressed { LookCap(look: dressed, width: size, corner: size * 0.3, place: .tile(snow ?? 0)) } }
         }
@@ -314,6 +337,7 @@ struct AdvancedSettingsView: View {
 struct RootView: View {
     @ObservedObject var m: UIModel
     @FocusState var naming: Bool          // the pet name being edited in the Pets tab
+    @Namespace var underline              // the line under the open tab
     /// What the menu wears for the season (see Look.swift); nil is the normal menu.
     var look: Look? { Look.today }
     var accent: Color { look?.accent ?? Color.accentColor }
@@ -370,8 +394,8 @@ struct RootView: View {
                 if several && !world.hidden {
                     // pick which pet to feed, play with and dress up
                     ForEach(world.pets, id: \.id) { p in
-                        Tile(img: world.faceImage(p.species), help: "Look after \(p.name)", selected: p === pet, size: 26) {
-                            lookAfter(world, p, insteadOf: pet)
+                        Tile(face: world.faceImage(p.species), help: "Look after \(p.name)", selected: p === pet, size: 26) {
+                            smoothly { lookAfter(world, p, insteadOf: pet) }
                         }
                     }
                 }
@@ -686,7 +710,8 @@ struct RootView: View {
                     VStack(spacing: 3) {
                         Text(title).font(.system(size: 12, weight: m.tab == i ? .semibold : .regular))
                             .foregroundStyle(m.tab == i ? .primary : .secondary)
-                        Capsule().fill(m.tab == i ? accent : .clear).frame(height: 2)
+                        if m.tab == i { Capsule().fill(accent).frame(height: 2).matchedGeometryEffect(id: "line", in: underline) }
+                        else { Color.clear.frame(height: 2) }
                     }
                     .fixedSize()
                 }
@@ -695,6 +720,7 @@ struct RootView: View {
             Spacer()
             if m.tab == 3, let world = m.world { moreMenu(world) }
         }
+        .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeInOut(duration: 0.22), value: m.tab)   // the line slides over
     }
 
     /// Hide and Quit, behind the three dots beside the tabs.
@@ -731,18 +757,18 @@ struct RootView: View {
     /// lies only on the pet you're looking after: they're all yours here, so it would mark nothing on every one.
     func myPets(_ world: World, _ main: Pet, _ pet: Pet) -> some View {
         let several = world.pets.count > 1
-        let size: CGFloat = world.pets.count > 4 ? 40 : 48         // five pets and the + still fit the menu's width
+        // up to four pets and the + stand in the columns of five; with five pets they all move up a little
+        let size: CGFloat = world.pets.count > 4 ? 42 : 46, gap: CGFloat = world.pets.count > 4 ? 6 : 14
         return VStack(alignment: .leading, spacing: 8) {
             GlassGroup {
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: gap) {
                     ForEach(world.pets, id: \.id) { p in
                         VStack(spacing: 4) {
-                            Tile(img: world.faceImage(p.species),
+                            Tile(face: world.faceImage(p.species),
                                  help: several && p === main ? "\(p.name) the \(p.species.title): your main pet" : "\(p.name) the \(p.species.title)",
-                                 selected: true, size: size,
-                                 strength: p === pet ? 1 : 0.5,
+                                 selected: p === pet, size: size,
                                  snow: p === pet ? Species.allCases.firstIndex(of: p.species) : nil) {
-                                lookAfter(world, p, insteadOf: pet)
+                                smoothly { lookAfter(world, p, insteadOf: pet) }
                             }
                             .overlay(alignment: .bottomTrailing) {          // the season's art lies along the top
                                 if several && m.pointed == p.id { homeButton(world, p) }
@@ -763,7 +789,7 @@ struct RootView: View {
                             Button("Rename \(p.name)") { startRenaming(world, p) }
                             if p !== main { Button("Make \(p.name) my main pet") { world.makeMain(p); m.refresh() } }
                             else if several { Button("\(p.name) is your main pet") {}.disabled(true) }
-                            if several { Button("Send \(p.name) home") { sendHome(world, p) } }
+                            if several { Button("Send \(p.name) home") { smoothly { sendHome(world, p) } } }
                         }
                     }
                     VStack(spacing: 4) {
@@ -790,7 +816,7 @@ struct RootView: View {
 
     /// The small x on the pet under the cursor: one click and it goes home.
     func homeButton(_ world: World, _ p: Pet) -> some View {
-        Button { sendHome(world, p) } label: {
+        Button { smoothly { sendHome(world, p) } } label: {
             Image(systemName: "xmark")
                 .font(.system(size: 7, weight: .bold)).foregroundStyle(.white)
                 .frame(width: 15, height: 15)
@@ -829,27 +855,33 @@ struct RootView: View {
         let full = world.multiPets && world.companions.count >= World.maxCompanions
         return VStack(spacing: 9) {
             HStack(spacing: 4) {
-                arrow("chevron.left", "More pets", height: 46) { m.page = (page + pages - 1) % pages }
+                arrow("chevron.left", "More pets", height: 46) { smoothly { m.page = (page + pages - 1) % pages } }
+                // one long row behind a window five pets wide; the arrows slide it along
                 GlassGroup {
                     HStack(spacing: 4) {
-                        ForEach(Array(all[from..<min(from + 5, all.count)])) { sp in petChoice(world, main, sp) }
+                        ForEach(Array(all.enumerated()), id: \.element) { i, sp in
+                            let showing = i >= from && i < from + 5
+                            petChoice(world, main, sp).allowsHitTesting(showing).accessibilityHidden(!showing)
+                        }
                     }
                 }
-                arrow("chevron.right", "More pets", height: 46) { m.page = (page + 1) % pages }
+                .offset(x: CGFloat(from) * -50)
+                .frame(width: 246, alignment: .leading)
+                .padding(.horizontal, 3).padding(.vertical, 8)          // room for the art around a tile
+                .clipped()
+                .padding(.horizontal, -3).padding(.vertical, -8)
+                arrow("chevron.right", "More pets", height: 46) { smoothly { m.page = (page + 1) % pages } }
             }
-            ZStack {
-                HStack(spacing: 5) {
-                    ForEach(0..<pages, id: \.self) { i in
-                        Circle().fill(i == page ? accent : look?.empty ?? Color.primary.opacity(0.14)).frame(width: 5, height: 5)
-                    }
+            HStack(spacing: 5) {
+                ForEach(0..<pages, id: \.self) { i in
+                    Circle().fill(i == page ? accent : look?.empty ?? Color.primary.opacity(0.14)).frame(width: 5, height: 5)
+                        .accessibilityHidden(true)
                 }
-                .accessibilityHidden(true)
-                HStack {
-                    if full { hint("5 is the most") }
-                    Spacer(minLength: 0)
-                    Button("Done") { m.choosing = false }.buttonStyle(Pill()).fixedSize()
-                }
+                if full { hint("5 is the most").padding(.leading, 6) }
+                Spacer(minLength: 0)
+                Button("Done") { m.choosing = false }.buttonStyle(Pill()).fixedSize()
             }
+            .padding(.horizontal, 20)           // in line with the pets, not the arrows
         }
     }
 
@@ -859,12 +891,14 @@ struct RootView: View {
         let tip: String
         if let out { tip = world.pets.count > 1 ? "Send \(out.name) home" : "\(out.name) the \(sp.title)" }
         else { tip = multi ? "Bring a \(sp.title) along" : sp.title }
-        return Tile(img: world.faceImage(sp), help: tip, selected: out != nil, size: 46,
-                    strength: out === main ? 1 : 0.5, snow: Species.allCases.firstIndex(of: sp)) {
-            if !multi { world.changeSpecies(to: sp); m.choosing = false }
-            else if let out { sendHome(world, out) }
-            else { world.toggleCompanion(sp) }
-            m.refresh()
+        return Tile(face: world.faceImage(sp), help: tip, selected: out != nil, size: 46, snow: Species.allCases.firstIndex(of: sp)) {
+            if !multi { world.changeSpecies(to: sp); m.choosing = false; m.refresh() }
+            else {
+                smoothly {
+                    if let out { sendHome(world, out) } else { world.toggleCompanion(sp) }
+                    m.refresh()
+                }
+            }
         }
         .opacity(out == nil ? 0.75 : 1)
         .contextMenu {
@@ -915,7 +949,7 @@ struct RootView: View {
                     }
                     if world.cozyMovie {
                         Tile(glyph: .snowflake, help: movie ? "Hats, glasses and neck" : "Blanket and cup for movie nights", selected: movie, size: 26) {
-                            m.closetPart = movie ? 0 : 3
+                            smoothly { m.closetPart = movie ? 0 : 3 }
                         }
                     }
                 }
@@ -965,7 +999,7 @@ struct RootView: View {
             let item = all[(i + d + n) % n]
             return Spot(id: name(item), item: item, picked: d == 0)
         }
-        func spin(_ to: T) { withAnimation(.easeOut(duration: 0.18)) { pick(to) } }
+        func spin(_ to: T) { smoothly { pick(to) } }
         return HStack(spacing: 0) {
             arrow("chevron.left", "Previous", height: 35) { spin(all[(i + n - 1) % n]) }
             ForEach(spots) { spot in
@@ -992,14 +1026,15 @@ struct RootView: View {
 
     func reelItem(_ img: NSImage?, _ picked: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        // the same size of pixel for everything in the row: 2 points in the middle, 1.5 beside it
+        let cells = (img?.size.height ?? 8) / 8, pixel = min(picked ? 2 : 1.5, (picked ? 27 : 20) / cells)
         return Group {
-            if let img { Pixel(img: img) } else { Image(systemName: "circle.slash").font(.system(size: picked ? 15 : 12)) }
+            if let img { Pixel(img: img).frame(width: img.size.width / 8 * pixel, height: cells * pixel) } else { Image(systemName: "circle.slash").font(.system(size: picked ? 15 : 12)) }
         }
-        .frame(width: picked ? 32 : 22, height: picked ? 23 : 16)
         .frame(width: picked ? 46 : 34, height: 31)
         .opacity(picked ? 1 : 0.45)
-        .background(shape.fill(accent.opacity(picked ? 0.22 : 0)))
-        .overlay(shape.strokeBorder(accent.opacity(picked ? 0.9 : 0), lineWidth: 1.5))
+        .background(shape.fill(accent.opacity(picked ? 0.24 : 0)))
+        .overlay(shape.strokeBorder(accent.opacity(picked ? 1 : 0), lineWidth: 1.5))
         .contentShape(Rectangle())
     }
 
@@ -1085,7 +1120,7 @@ struct RootView: View {
 
     /// Click anywhere on the row to flip it.
     func switchRow(_ glyph: Glyph, _ name: String, _ help: String, _ on: Bool, _ flip: @escaping () -> Void) -> some View {
-        Button { withAnimation(.easeOut(duration: 0.15)) { flip(); m.refresh() } } label: {
+        Button { smoothly { flip(); m.refresh() } } label: {
             settingRow(glyph, name) {
                 Capsule().fill(on ? accent : look?.empty ?? Color.primary.opacity(0.16))
                     .frame(width: 32, height: 19)
@@ -1101,7 +1136,7 @@ struct RootView: View {
         HStack(spacing: 0) {
             ForEach([(3, "Small"), (4, "Medium"), (5, "Big")], id: \.0) { size, name in
                 let on = world.sizeSetting == size
-                Button { world.setSize(size); m.refresh() } label: {
+                Button { smoothly { world.setSize(size); m.refresh() } } label: {
                     Text(name).font(.system(size: 11.5, weight: on ? .semibold : .regular))
                         .foregroundStyle(on ? look?.onAccent ?? Color.white : look?.ink ?? Color.primary)
                         .frame(width: 52, height: 19)

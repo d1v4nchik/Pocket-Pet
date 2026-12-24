@@ -40,7 +40,7 @@ final class Look {
          cardTop: @escaping (Int, Int, Bool, Bool) -> PixelArt, cardFoot: @escaping (Int, Bool) -> PixelArt,
          tileTop: @escaping (Int, Int, Int, Bool) -> PixelArt,
          menuTop: CGFloat, menuFoot: CGFloat, paneTop: CGFloat, paneFoot: CGFloat, cardRoom: CGFloat,
-         tileDrop: CGFloat = 3) {
+         tileDrop: CGFloat = 0) {
         self.accent = accent; self.ink = ink; self.softInk = softInk
         self.tile = tile; self.empty = empty; self.tag = tag; self.onAccent = onAccent
         self.sky = sky; self.font = font; self.fontScale = fontScale

@@ -2367,6 +2367,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     }
 
     /// Just the pet's face (and whatever it's wearing on its head).
+    static let faceScale: CGFloat = 6          // how big a face's pixels are in its picture
     func faceImage(_ sp: Species, _ o: Outfit = Outfit(), roomForHat: Bool = false) -> NSImage {
         let key = "face-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)-\(roomForHat)"
         if let i = imageCache[key] { return i }
@@ -2390,7 +2391,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             : a.profile
             ? c.cropped(a.headX - 4, a.headTop - up, a.headX + 8, a.headTop + 7)
             : c.cropped(a.headX - 7, a.headTop - up, a.headX + 7, a.headTop + 9)
-        let img = crop.image(grayPalette(makePalette(sp.colors)), scale: 6)
+        let img = crop.trimmed(0).image(grayPalette(makePalette(sp.colors)), scale: Int(Self.faceScale))
         imageCache[key] = img
         return img
     }

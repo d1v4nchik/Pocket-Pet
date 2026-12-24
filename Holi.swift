@@ -13,7 +13,7 @@ extension Look {
         top: { .powder($0, .of($1)) }, foot: { .piles($0, .of($1)) },
         cardTop: { w, r, big, dark in .drape(w, corner: r, pile: big ? 3 : 2, PowderPaint.of(dark).pinkSnow, seed: 23) },
         cardFoot: { w, _ in PixelArt(w, 5) },
-        tileTop: { w, r, kind, dark in .drape(w, corner: r, pile: 2, PowderPaint.of(dark).pinkSnow, seed: 31 + kind * 17) },
+        tileTop: { w, r, kind, dark in .tuft(w, corner: r, PowderPaint.of(dark).pinkSnow, seed: 31 + kind * 17) },
         menuTop: 24, menuFoot: 42, paneTop: 30, paneFoot: 58, cardRoom: 4)
 }
 
