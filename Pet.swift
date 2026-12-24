@@ -1794,8 +1794,9 @@ final class Pet {
         switch huntPhase {
         case 0:
             face(toward: m, dead: 20)
-            let tx = m.x - CGFloat(facing) * 80 * s / 4
-            if go(tx, speed: 30, dt) || huntT > 5 { huntPhase = 1; huntT = 0 }
+            // near enough to pounce already: it stays there (heading for the far side of the cursor made it turn round every frame)
+            let tx = floorTarget(m.x - CGFloat(facing) * 80 * s / 4, y)
+            if abs(m.x - x) <= 80 * s / 4 || go(tx, speed: 30, dt) || huntT > 5 { huntPhase = 1; huntT = 0 }
             if abs(m.x - x) > 650 || m.y - y > 300 { spawn(.question, Double(head.x), Double(head.y) - 3, vy: -2, life: 1); setMode(.idle) }
         case 1:
             face(toward: m, dead: 20)
