@@ -345,6 +345,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var lastTick = 0.0
     private var timer: Timer?
     private var chaseRow: [Pet] = []
+    var chaseLeft = 0                 // how many of them go to the left of a pet that's asleep there (the others go to its right)
     private weak var chaser: Pet?
     private var fps = 30.0, lowSince = 0.0
 
@@ -1642,6 +1643,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         let now = pets.filter { $0.mode == .butterfly && !$0.inAir && !$0.inPlace }
         if now.count != chaseRow.count || !now.allSatisfy({ q in chaseRow.contains { $0 === q } }) {
             chaseRow = now.sorted { ($0.x, $0.petIndex) < ($1.x, $1.petIndex) }
+            chaseLeft = 0
         }
         return chaseRow
     }

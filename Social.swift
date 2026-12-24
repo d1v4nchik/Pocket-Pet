@@ -184,14 +184,24 @@ extension Pet {
         // the row opens up around anybody who's asleep there, so nobody ends up standing on them
         let resting = world.pets.filter { $0.stayingHere && !$0.inAir && $0.edge == edge && abs($0.y - y) < 30 }.sorted { $0.x < $1.x }
         guard !resting.isEmpty else { return start + at[me] }
-        var spots: [CGFloat] = []
-        for (i, q) in row.enumerated() {
-            var c = i == 0 ? start : max(start + at[i], spots[i - 1] + row[i - 1].bodyHalf + q.bodyHalf + gap)
-            for o in resting where abs(o.x - c) < q.bodyHalf + o.bodyHalf + gap { c = o.x + q.bodyHalf + o.bodyHalf + gap }
-            spots.append(c)
+        // the first `left` of the row make way to the left of anybody resting, the others to the right; nil if there's no room
+        func lay(_ left: Int) -> [CGFloat]? {
+            var spots = at.map { start + $0 }
+            for i in (0..<left).reversed() {
+                if i + 1 < left { spots[i] = min(spots[i], spots[i + 1] - row[i].bodyHalf - row[i + 1].bodyHalf - gap) }
+                for o in resting.reversed() where abs(o.x - spots[i]) < row[i].bodyHalf + o.bodyHalf + gap { spots[i] = o.x - row[i].bodyHalf - o.bodyHalf - gap }
+            }
+            for i in left..<row.count {
+                if i > left { spots[i] = max(spots[i], spots[i - 1] + row[i - 1].bodyHalf + row[i].bodyHalf + gap) }
+                for o in resting where abs(o.x - spots[i]) < row[i].bodyHalf + o.bodyHalf + gap { spots[i] = o.x + row[i].bodyHalf + o.bodyHalf + gap }
+            }
+            return spots[0] >= lo && spots[row.count - 1] <= hi ? spots : nil
         }
-        if let last = spots.last, last > hi { return row.count == 1 ? roomy(start) : start + at[me] }    // no room to open up
-        return spots[me]
+        // the way it opened up last time while that still fits (so nobody runs back and forth), else all to the right, all to the left, or some each way
+        for left in [world.chaseLeft, 0, row.count] + Array(1..<max(1, row.count)) {
+            if let spots = lay(left) { world.chaseLeft = left; return spots[me] }
+        }
+        return row.count == 1 ? roomy(start) : start + at[me]      // no room to open up
     }
 
     func floorClamp(_ v: CGFloat) -> CGFloat {
