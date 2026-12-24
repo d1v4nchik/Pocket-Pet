@@ -52,7 +52,8 @@ final class Look {
     // MARK: Today's
 
     /// Every look there is, by the season it's for.
-    static let all: [Season: Look] = [.winter: .winter, .newYear: .newYear, .lunarNewYear: .lunarNewYear, .valentines: .valentines]
+    static let all: [Season: Look] = [.winter: .winter, .newYear: .newYear, .lunarNewYear: .lunarNewYear, .valentines: .valentines, .holi: .holi,
+                                      .hanukkah: .hanukkah, .spring: .spring, .summer: .summer, .autumn: .autumn]
     /// The Seasonal looks switch in Settings.
     static var wanted = true
     /// What the menu, the cards and the settings window wear today; nil is the normal look.
@@ -145,6 +146,39 @@ struct PixelArt {
             let top = h - Self.round(rise)
             for y in top..<h { set(x, y, y == top || (y == top + 1 && (x + y) % 2 == 0) ? c.light : c.color) }
         }
+    }
+
+    /// A small drawing, a letter for each color; any other character is see-through.
+    mutating func stamp(_ rows: [String], _ x: Int, _ y: Int, _ colors: [Character: UInt32]) {
+        for (j, row) in rows.enumerated() {
+            for (i, c) in row.enumerated() { if let color = colors[c] { set(x + i, y + j, color) } }
+        }
+    }
+
+    /// A plum or cherry blossom, seven pixels wide.
+    mutating func flower(_ x: Int, _ y: Int, petal: UInt32, dark: UInt32) {
+        stamp(["..ppp..", "..ppp..", "ppdpdpp", "pppyppp", ".dpypd.", "ppp.ppp", ".pp.pp."], x, y, ["p": petal, "d": dark, "y": 0xffd75e])
+    }
+
+    /// A treetop made of a few round shapes, lit from the top left.
+    mutating func treetop(_ rounds: [(x: Int, y: Int, r: Double)], _ c: (color: UInt32, light: UInt32, dark: UInt32)) {
+        func inside(_ x: Int, _ y: Int) -> Bool {
+            rounds.contains { hypot(Double(x - $0.x), Double(y - $0.y)) <= $0.r + 0.25 }
+        }
+        for y in 0..<h {
+            for x in 0..<w where inside(x, y) {
+                let even = (x + y) % 2 != 0
+                if !inside(x, y + 2) || (even && !inside(x, y + 4)) { set(x, y, c.dark) }
+                else if !inside(x - 1, y - 2) || (even && !inside(x - 2, y - 3)) { set(x, y, c.light) }
+                else { set(x, y, c.color) }
+            }
+        }
+    }
+
+    /// How far below the top edge a rounded corner is, `x` pixels along something `w` wide.
+    static func curve(_ x: Int, _ w: Int, corner r: Int) -> Int {
+        let edge = Double(min(x, w - 1 - x)), R = Double(r)
+        return edge < R ? round(R - (R * R - (R - edge - 0.5) * (R - edge - 0.5)).squareRoot()) : 0
     }
 
     /// One screen pixel per art pixel; shown at 2 points each, like the pets.

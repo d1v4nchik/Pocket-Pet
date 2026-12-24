@@ -6,11 +6,11 @@ import Foundation
 
 enum Season: String, CaseIterable {
     // holidays first: a holiday's look goes before the look of the season it falls in
-    case newYear, lunarNewYear, valentines, stPatricks, easter, halloween, christmas
-    case winter
+    case newYear, lunarNewYear, valentines, stPatricks, holi, easter, halloween, hanukkah, christmas
+    case winter, spring, summer, autumn
 
     /// Seasons with a menu look of their own. The others are only dates until theirs is drawn; add each one here then.
-    static let menuLooks: Set<Season> = [.winter, .newYear, .lunarNewYear, .valentines]
+    static let menuLooks: Set<Season> = [.winter, .newYear, .lunarNewYear, .valentines, .holi, .hanukkah, .spring, .summer, .autumn]
 
     /// What it's called in Settings.
     var title: String {
@@ -19,10 +19,15 @@ enum Season: String, CaseIterable {
         case .lunarNewYear: return "Lunar New Year"
         case .valentines: return "Valentine's Day"
         case .stPatricks: return "St. Patrick's Day"
+        case .holi: return "Holi"
         case .easter: return "Easter"
         case .halloween: return "Halloween"
+        case .hanukkah: return "Hanukkah"
         case .christmas: return "Christmas"
         case .winter: return "Winter"
+        case .spring: return "Spring"
+        case .summer: return "Summer"
+        case .autumn: return "Autumn"
         }
     }
 
@@ -34,6 +39,9 @@ enum Season: String, CaseIterable {
         func day(_ m: Int, _ d: Int, _ y: Int = 0) -> DateComponents { DateComponents(year: year + y, month: m, day: d) }
         switch self {
         case .winter: return (day(12, 1), day(3, 0, 1))              // through the last day of February
+        case .spring: return (day(3, 1), day(5, 31))
+        case .summer: return (day(6, 1), day(8, 31))
+        case .autumn: return (day(9, 1), day(11, 30))
         case .christmas: return (day(12, 18), day(12, 26))
         case .newYear: return (day(12, 31), day(1, 1, 1))
         case .valentines: return (day(2, 10), day(2, 14))
@@ -41,6 +49,8 @@ enum Season: String, CaseIterable {
         case .halloween: return (day(10, 24), day(10, 31))
         case .lunarNewYear: return Self.around(Self.lunarNewYear(year), from: -1, to: 6)     // the eve and the first week
         case .easter: return Self.around(Self.easter(year), from: -2, to: 1)                 // Good Friday to Easter Monday
+        case .holi: return Self.around(Self.holi(year), from: -1, to: 0)                     // the bonfire night and the day of colors
+        case .hanukkah: return Self.around(Self.hanukkah(year), from: -1, to: 7)             // it starts the evening before
         }
     }
 
@@ -126,6 +136,36 @@ enum Season: String, CaseIterable {
         let l = (32 + 2 * (b % 4) + 2 * (c / 4) - h - c % 4) % 7
         let n = h + l - 7 * ((a + 11 * h + 22 * l) / 451) + 114
         return DateComponents(year: year, month: n / 31, day: n % 31 + 1)
+    }
+
+    /// The day of colors in India, from 2026 on, as month * 100 + day (timeanddate.com, calendardate.com).
+    private static let holiDays = [304, 322, 311, 301, 320, 309]
+
+    /// Past the list, it's worked out from the same new moon as Lunar New Year, which is right to about a day: the full
+    /// moon after it, or the next one when that would still be in February.
+    static func holi(_ year: Int) -> DateComponents {
+        if holiDays.indices.contains(year - 2026) {
+            let d = holiDays[year - 2026]
+            return DateComponents(year: year, month: d / 100, day: d % 100)
+        }
+        let g = Calendar(identifier: .gregorian)
+        guard let new = g.date(from: lunarNewYear(year)), let early = g.date(from: DateComponents(year: year, month: 2, day: 27)),
+              let first = g.date(byAdding: .day, value: 15, to: new), let next = g.date(byAdding: .day, value: 44, to: new)
+        else { return DateComponents(year: year, month: 3, day: 15) }
+        return g.dateComponents([.year, .month, .day], from: first < early ? next : first)
+    }
+
+    /// Hanukkah's first day: 25 Kislev, the third month of the Hebrew calendar.
+    static func hanukkah(_ year: Int) -> DateComponents {
+        let g = Calendar(identifier: .gregorian)
+        var hebrew = Calendar(identifier: .hebrew)
+        hebrew.timeZone = g.timeZone
+        for n in 0..<45 {
+            guard let noon = g.date(from: DateComponents(year: year, month: 11, day: 20 + n, hour: 12)) else { continue }
+            let c = hebrew.dateComponents([.month, .day], from: noon)
+            if c.month == 3 && c.day == 25 { return g.dateComponents([.year, .month, .day], from: noon) }
+        }
+        return DateComponents(year: year, month: 12, day: 15)
     }
 
     private static func around(_ d: DateComponents, from: Int, to: Int) -> (DateComponents, DateComponents) {

@@ -82,7 +82,7 @@ extension PixelArt {
     /// Plum blossoms near the corners of a card.
     static func blossoms(_ w: Int, _ p: FestivePaint) -> PixelArt {
         var a = PixelArt(w, 9)
-        a.flower(3, 0, p); a.flower(11, 2, p); a.flower(w - 11, 1, p)
+        a.flower(3, 0, petal: p.petal, dark: p.petalDark); a.flower(11, 2, petal: p.petal, dark: p.petalDark); a.flower(w - 11, 1, petal: p.petal, dark: p.petalDark)
         a.rise = 4
         return a
     }
@@ -90,18 +90,12 @@ extension PixelArt {
     /// One plum blossom on the corner of a tile.
     static func blossom(_ w: Int, _ p: FestivePaint) -> PixelArt {
         var a = PixelArt(w, 7)
-        a.flower(0, 0, p)
+        a.flower(0, 0, petal: p.petal, dark: p.petalDark)
         a.rise = 4
         return a
     }
 
     // MARK: Pieces
-
-    private mutating func flower(_ x: Int, _ y: Int, _ p: FestivePaint) {
-        for (j, row) in ["..ppp..", "..ppp..", "ppdpdpp", "pppyppp", ".dpypd.", "ppp.ppp", ".pp.pp."].enumerated() {
-            for (i, c) in row.enumerated() where c != "." { set(x + i, y + j, c == "y" ? 0xffd75e : c == "d" ? p.petalDark : p.petal) }
-        }
-    }
 
     private mutating func lantern(_ rows: [String], _ x: Int, _ y: Int, _ s: FestivePaint.Shades, _ gold: UInt32) {
         for (j, row) in rows.enumerated() {
