@@ -224,6 +224,7 @@ final class Pet {
     var neck = 0.0, neckLean = 0.0, tall = 0
     var aloft = 0.0                 // how far its feet are above the floor while its window stands on the floor under it (cells)
     var resized = false, arriving = false
+    var dozing = false              // asleep, but only just: its head is still up
     var hang: CGPoint?, hangV = CGVector.zero, feetDown = false, feetAt = -10.0
     // study mode: 0 reading, 1 thinking very hard, 2 dozing over the book, 3 jolted awake
     var studyState = 0, studyUntil = 0.0, nextThink = 0.0, nextPage = 0.0, pageUntil = 0.0, dozeAt = 0.0
@@ -3130,6 +3131,10 @@ final class Pet {
         if topView && !inAir { pose.pitch = facing < 0 ? .pi : 0 }
         let mirrored = facing < 0 && !topView
         if species == .giraffe {
+            // it nods off with its head up, then curls up in a ball once it's fast asleep
+            if mode == .yawning { dozing = true } else if mode == .sleeping || mode == .catnap { dozing = modeT < 15 }
+            pose.doze = dozing
+            if dozing && pose.stance == .curl && modeT.truncatingRemainder(dividingBy: 5) > 3 { pose.headDY = 1 }        // its head sinks, then comes up again
             pose.stretch += Int((neck + aloft).rounded()) - Int(aloft.rounded());      // (its head holds still while its body goes down)
             pose.headDX += facing * Int(neckLean.rounded())
         }

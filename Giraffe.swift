@@ -38,10 +38,11 @@ private let giraffeMap: [Character: Col] = ["Y": .body, "S": .bodyShade, "M": .m
 private let neckRows = 6
 
 func drawGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
+    if p.stance == .curl { return drawSleepingGiraffe(&c, p, cx: cx) }
     let g = c.h - 2
     let ox = cx - 11                                   // the picture's column 0
     let st = p.stance
-    let down = [.sit, .lie, .curl].contains(st)        // giraffes don't sit: they fold their legs and keep their neck up
+    let down = [.sit, .lie].contains(st)              // giraffes don't sit: they fold their legs and keep their neck up
     var drop = 0                                       // how far its body is lowered (rows)
     var up = 0                                         // ... or up off the ground
     var dx = p.headDX, dy = p.headDY - p.stretch       // where its head is, from its usual place over its shoulders
@@ -50,7 +51,6 @@ func drawGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     switch st {
     case .sit: drop = 3
     case .lie: drop = 3; dy += 1
-    case .curl: drop = 3
     case .crouch: drop = 1; dy += 2
     case .squash: drop = 2; dy += 1
     case .stretch: dy -= 9                             // a good stretch goes all the way up its neck
@@ -75,31 +75,84 @@ func drawGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     c.sprite(bx + 7, by + 15, giraffeBody, giraffeMap)
 
     let hx: Int, hy: Int                                                // the picture's column 0 and row 0, for its head
-    var collar: (Int, Int)
-    if st == .curl {
-        // asleep: its neck curves right back over its body and its head rests on its rump (drawn here the other way
-        // round, tail to the right, so the head faces right like every other pose; drawPet turns it back)
-        hx = ox + 4; hy = by + 9 + p.bob
-        c.sprite(bx + 7, by + 15, giraffeBody.map { String($0.reversed()) }, giraffeMap)
-        bentNeck(&c, from: (Double(bx) + 8, Double(by) + 15.5), to: (Double(hx) + 13, Double(hy) + 6), over: (Double(bx) + 7, Double(by) + 3))
-        collar = (-9, -9)
+    let collar: (Int, Int)
+    hx = bx + dx; hy = by + dy
+    if dy >= 5 {
+        // bent down: over from its shoulders and into the back of its head
+        bentNeck(&c, from: (Double(bx) + 14, Double(by) + 15), to: (Double(hx) + 13, Double(hy) + 6),
+                 over: (Double(bx) + 15 + Double(dx) * 0.35, Double(min(by + 12, hy + 3)) - 1))
+        collar = (bx + 14, by + 14)
     } else {
-        hx = bx + dx; hy = by + dy
-        if dy >= 5 {
-            // bent down: over from its shoulders and into the back of its head
-            bentNeck(&c, from: (Double(bx) + 14, Double(by) + 15), to: (Double(hx) + 13, Double(hy) + 6),
-                     over: (Double(bx) + 15 + Double(dx) * 0.35, Double(min(by + 12, hy + 3)) - 1))
-            collar = (bx + 14, by + 14)
-        } else {
-            straightNeck(&c, x0: hx, x1: bx, top: hy + 9, bottom: by + 14)
-            collar = (hx + 14, hy + 10)
-        }
+        straightNeck(&c, x0: hx, x1: bx, top: hy + 9, bottom: by + 14)
+        collar = (hx + 14, hy + 10)
     }
     drawHead(&c, p, hx, hy)
     drawGiraffeProps(&c, p, ox, g, hx, hy)
     if p.phones { giraffePhones(&c, p, hx, hy) }
-    if p.outfit.glasses == .round && st != .curl { giraffeSpecs(&c, p, hx, hy) }
+    if p.outfit.glasses == .round { giraffeSpecs(&c, p, hx, hy) }
     return Anchors(headX: hx + 14, headTop: hy + 4, headW: 8, eyes: [(hx + 15, hy + 5)], profile: true, neck: collar, hatDX: 1)
+}
+
+/// Nodding off: legs folded, its neck still up and its head drooping. (These two are drawn facing right.)
+private let giraffeDozing = [
+    "......................M..M....",
+    "......................YOOY....",
+    ".....................OYYYYY...",
+    "...................SYOYYYYYY..",
+    "...................SSOYYYYYYY.",
+    "...................SOSYYKYYKYW",
+    "...................OOSPPYKKYWW",
+    "...................MYOSYPYYWW.",
+    "...................YYMOO......",
+    "...................YYMM.......",
+    "............YYYYY.YYYMM.......",
+    "........YYYYYYYYYYMMYYY.......",
+    "......YYYYYYYYYYMMYMYYY.......",
+    ".....YYYYYMMMYYMMYYYMMYO......",
+    ".....YYYYYMMMYYYYYYYMMMO......",
+    ".....YYYYYYMYYYYYYYYMMYY......",
+    "....OYYMMYYYYYYYYYYMMMYY......",
+    "MM.SOSOOOOOYYYYYYYYMMOOOO.....",
+    "MMSS.OMYYYYOSSSSSSSSOYYYYYM...",
+    "......MMSSSOSSSSSSSSOSSSSMM...",
+]
+/// Fast asleep: curled up in a ball like a calf, its neck wrapped round and its chin on the ground by its hind legs.
+/// (Its body faces left here so its head faces right like every other pose; drawPet turns it back.)
+private let giraffeAsleep = [
+    ".......YYYYYYYYYYY.......",
+    ".....YYYYMMMYYYMMYYY.....",
+    "....YYYYYMMMYYMMMYYYY....",
+    "...MMMMYYMMYYYYYYYYYYY...",
+    "..MMMYYYYYYYYYYYYOYMOYY..",
+    ".MMMYYYYYYYYYYYYOMOOMOY..",
+    ".MMYYYYYYYYYYYOOOYOOYOY..",
+    "YYYYYYYYYYYYOOSYOYYYYYO..",
+    "YYYYMOOOOOOOYOSSOYYYYYY..",
+    "YYYYYMMYYYMMYOSOYYYYYYYY.",
+    "YYMYYYYYYYYYYMOSSYYKYYKYW",
+    ".MMMMYYYMMYYYMMOSPPYKKYWW",
+    "..MMMYYYMMMYYOOOOSYPYYWW.",
+]
+
+private func drawSleepingGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
+    var art = (p.doze ? giraffeDozing : giraffeAsleep).map(Array.init)
+    let w = art[0].count, top = p.doze ? 0 : 5                          // the row its horns start on
+    // a hat or its nightcap goes on instead of its horns
+    if p.nightcap || ![.none, .bow, .flower].contains(p.outfit.hat) {
+        for r in max(0, top - 1)...(top + 1) { for x in (w - 9)..<(w - 3) { art[r][x] = p.doze ? "." : "Y" } }
+    }
+    let eye = (w - 6, top + 5)                                          // the back end of its shut eye
+    if p.eyes != .closed {                                              // just waking up
+        for (x, y) in [(0, 0), (3, 0), (1, 1), (2, 1)] { art[eye.1 + y][eye.0 + x] = "Y" }
+        for y in -1...1 { for x in 1...2 { art[eye.1 + y][eye.0 + x] = "K" } }
+    }
+    // breathing: its back sinks a row and comes up again; dozing, its head nods a row lower as well
+    if p.bob > 0 { art.remove(at: p.doze ? 14 : 2) }
+    if p.doze && p.headDY > 0 { art.remove(at: 9) }
+    let x0 = cx - w / 2, y0 = c.h - 1 - art.count
+    var map = giraffeMap; map["O"] = .outline
+    c.sprite(x0, y0, art.map { String($0) }, map)
+    return Anchors(headX: x0 + w - 7, headTop: c.h - 1 - (p.doze ? art.count - 2 : 6), headW: 8, eyes: [(x0 + eye.0 + 1, y0 + eye.1)], profile: true, neck: (-9, -9), hatDX: 1)
 }
 
 /// The neck, straight or leaning: `x0` where the head is, `x1` where the body is, eased so both ends leave upright.
@@ -177,7 +230,6 @@ private func drawHead(_ c: inout Canvas, _ p: Pose, _ hx: Int, _ hy: Int) {
 }
 
 private func drawTail(_ c: inout Canvas, _ p: Pose, _ bx: Int, _ by: Int) {
-    if p.stance == .curl { return }
     // hanging out behind with its tuft on the end, swishing up and down
     let s = sin(p.tail), lift = s > 0.4 ? 0 : s < -0.4 ? 3 : 1
     if [.sit, .lie].contains(p.stance) {               // lying down, it trails on the ground

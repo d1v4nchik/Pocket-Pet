@@ -75,6 +75,7 @@ struct Pose {
     var foot = 0             // the parrot: a foot lifted off the ground (1), or right up to scratch its head (2)
     var wings = 0            // the bat, hanging on by its feet: one wing stretched out (1 or 2) or both (3)
     var fan = 0.0            // ... and how far up they're held, 0...1
+    var doze = false         // the giraffe: only nodding off, its head still up
     var rise = 0             // the tortoise: up high on straight legs (rows)
     var chew: Int? = nil     // the sheep and the giraffe chewing the cud: the jaw goes round, left (-1), middle, right (1)
     var stretch = 0          // the giraffe: how many rows longer its neck is than usual (squashed shorter below 0)
@@ -3879,9 +3880,19 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         a = drawGiraffe(&c, p, cx: cx); p.phones = false        // it wears its own, over its ear
         if p.outfit.glasses == .round { p.outfit.glasses = .none }   // drawn round its eye already
         if p.stance == .curl {
-            // asleep with its head back on its rump: drawn facing its tail, nightcap and all, then turned round
+            // curled up asleep: drawn facing its tail, nightcap and all, then turned round
             p.outfit.neck = .none; p.outfit.glasses = .none
+            if p.doze { drawExtras(&c, p, a); return a }          // only dozing, it faces the usual way
+            let bare = c.px
             drawExtras(&c, p, a)
+            if p.nightcap || ![.none, .bow, .flower].contains(p.outfit.hat) {
+                // its hat lies against its back here, so it needs a line of its own round it
+                let worn = c
+                func hat(_ x: Int, _ y: Int) -> Bool { x >= 0 && x < c.w && y >= 0 && y < c.h && worn.px[y * c.w + x] != bare[y * c.w + x] }
+                for y in 0..<a.headTop { for x in 0..<c.w where !hat(x, y) && worn.get(x, y) != 0 {
+                    if hat(x - 1, y) || hat(x + 1, y) || hat(x, y - 1) || hat(x, y + 1) { c.set(x, y, .outline) }
+                } }
+            }
             c.mirror(around: cx)
             var b = a
             b.headX = 2 * cx - a.headX; b.eyes = a.eyes.map { (2 * cx - $0.0, $0.1) }
