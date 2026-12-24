@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pocket Pet: a pixel pet for your Mac</title>
 <meta name="description" content="A little pixel pet that lives on your Mac's desktop. Free and open source.">
-<meta name="theme-color" content="#140f1a">
+<meta name="theme-color" content="#f5fafc">
 <link rel="canonical" href="https://d1v4nchik.github.io/Pocket-Pet/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Pocket Pet">
@@ -14,261 +14,294 @@
 <meta property="og:image" content="https://d1v4nchik.github.io/Pocket-Pet/img/social.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Silkscreen&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/pixelify-sans-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
 <style>
-  :root {
-    --bg: #140f1a;
-    --glass: rgba(42, 31, 54, 0.62);
-    --glass-2: rgba(58, 44, 74, 0.55);
-    --line: rgba(255, 255, 255, 0.09);
-    --pink: #ff6fb0;
-    --pink-2: #ffb0d3;
-    --pink-d: #c2457f;
-    --text: #f7eef6;
-    --muted: #b7a6c4;
-    --radius: 22px;
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0; color: var(--text); background: var(--bg);
-    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
-    -webkit-font-smoothing: antialiased; overflow-x: hidden;
-  }
-  body::before {
-    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-    background:
-      radial-gradient(60vw 40vw at 15% -5%, rgba(255, 111, 176, 0.22), transparent 70%),
-      radial-gradient(50vw 40vw at 100% 30%, rgba(150, 90, 220, 0.18), transparent 70%),
-      radial-gradient(60vw 50vw at 30% 110%, rgba(255, 111, 176, 0.12), transparent 70%),
-      var(--bg);
-  }
-  .stars { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
-  .stars i { position: absolute; width: 3px; height: 3px; background: var(--pink-2); opacity: .25; animation: twinkle 3s steps(2) infinite; }
-  @keyframes twinkle { 50% { opacity: .9; } }
-  a { color: var(--pink-2); }
-  img { image-rendering: pixelated; }
-  .pixel { font-family: "Silkscreen", ui-monospace, monospace; letter-spacing: .02em; }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+  /* the desktop */
+  .desk { position: relative; min-height: max(720px, min(calc(100svh - 36px), 960px)); overflow: hidden; background: #bfe3f2; }
+  .desk > canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  .windows { position: relative; z-index: 3; display: grid; grid-template-columns: minmax(0, 584fr) minmax(0, 400fr); gap: 80px; padding-top: 124px; padding-bottom: 236px; align-items: start; pointer-events: none; }
+  .windows > * { pointer-events: auto; position: relative; }
+  .welcome .in { padding: 32px 36px 36px; }
+  .welcome h1 { font-size: clamp(38px, 4.4vw, 56px); line-height: 1.07; letter-spacing: -.01em; }
+  .welcome p { margin: 16px 0 24px; color: var(--soft); font-size: 18px; }
+  .welcome .small { margin: 16px 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  .film { margin-top: 80px; }
+  .film .screen { position: relative; height: 212px; border-radius: 0 0 12px 12px; overflow: hidden; background: #25345a; }
+  .film canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .film .play { position: absolute; left: 16px; right: 16px; bottom: 14px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .3); }
+  .film .play::after { content: ""; display: block; height: 4px; border-radius: 2px; background: #fff; transform-origin: 0 50%; animation: play 60s linear infinite; }
+  @keyframes play { from { transform: scaleX(0); } }
+  .perch { position: absolute; bottom: 100%; height: 0; }
+  .stage { position: absolute; inset: 0; z-index: 2; }
+  .pet { position: absolute; padding: 0; border: 0; cursor: pointer; background-color: transparent; background-repeat: no-repeat; image-rendering: pixelated; transform-origin: 50% 100%; }
+  .heart { position: absolute; z-index: 5; pointer-events: none; width: 21px; height: 18px; background: var(--pink); clip-path: polygon(14% 0, 43% 0, 43% 17%, 57% 17%, 57% 0, 86% 0, 86% 17%, 100% 17%, 100% 50%, 86% 50%, 86% 67%, 71% 67%, 71% 83%, 57% 83%, 57% 100%, 43% 100%, 43% 83%, 29% 83%, 29% 67%, 14% 67%, 14% 50%, 0 50%, 0 17%, 14% 17%); animation: float 1s var(--ease) forwards; }
+  @keyframes float { to { transform: translateY(-40px); opacity: 0; } }
+  .companion { position: fixed; left: 0; right: 0; bottom: 0; height: 1px; z-index: 30; }
 
-  /* nav */
-  nav { position: sticky; top: 12px; z-index: 20; margin: 12px auto 0; }
-  nav .bar {
-    display: flex; align-items: center; gap: 16px; padding: 8px 10px 8px 14px;
-    background: var(--glass); border: 1px solid var(--line); border-radius: 999px;
-    backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  }
-  nav .brand { display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font-weight: 700; }
-  nav .brand img { width: 28px; height: 28px; }
-  nav .links { display: flex; gap: 4px; margin-left: auto; }
-  nav .links a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 999px; font-size: 14px; }
-  nav .links a:hover { color: var(--text); background: rgba(255,255,255,.06); }
-  nav .links a.cta { background: var(--pink); color: #2a0f1d; font-weight: 700; }
-  @media (max-width: 640px) { nav .links a:not(.cta) { display: none; } }
+  .dock { position: absolute; z-index: 3; left: 50%; bottom: 12px; transform: translateX(-50%); height: 64px; padding: 8px; display: flex; gap: 8px; border-radius: 18px; background: #e3efdd; box-shadow: 0 0 0 1px rgba(28, 58, 74, .14); }
+  .dock a { position: relative; width: 48px; height: 48px; border-radius: 10px; display: grid; place-items: center; transition: background-color .15s var(--ease); }
+  .dock a:hover { background-color: #fff; }
+  .dock img, .dock svg { width: 40px; height: 40px; display: block; }
+  .dock span { position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); padding: 2px 10px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 14px; line-height: 20px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s var(--ease); }
+  .dock a:hover span, .dock a:focus-visible span { opacity: 1; }
 
-  /* glass panel */
-  .glass {
-    background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius);
-    backdrop-filter: blur(20px) saturate(1.3); -webkit-backdrop-filter: blur(20px) saturate(1.3);
-    box-shadow: 0 20px 60px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .06);
-  }
+  section { padding-top: 96px; }
+  h2 { font-size: clamp(32px, 3.6vw, 44px); line-height: 1.1; }
+  .sub { margin: 8px 0 32px; max-width: 600px; color: var(--soft); }
 
-  /* hero */
-  .hero { margin-top: 28px; padding: 48px 24px 0; text-align: center; position: relative; overflow: hidden; }
-  .hero h1 { margin: 0; }
-  .hero h1 img { width: min(560px, 86%); height: auto; filter: drop-shadow(0 0 24px rgba(255, 111, 176, .45)); }
-  .hero p.lead { font-size: 19px; color: var(--muted); max-width: 560px; margin: 18px auto 26px; }
-  .hero p.lead b { color: var(--text); }
-  .buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 999px;
-    font-weight: 700; text-decoration: none; border: 0; cursor: pointer; font-size: 16px;
-    transition: transform .15s ease, box-shadow .15s ease;
-  }
-  .btn:hover { transform: translateY(-2px); }
-  .btn.primary { background: linear-gradient(180deg, #ff86bd, var(--pink)); color: #2a0f1d; box-shadow: 0 8px 28px rgba(255, 111, 176, .4); }
-  .btn.ghost { background: rgba(255,255,255,.07); color: var(--text); border: 1px solid var(--line); }
-  .small { font-size: 13px; color: var(--muted); margin-top: 12px; }
-  .stage { position: relative; height: 170px; margin: 26px 0 0; }
-  .stage::after {
-    content: ""; position: absolute; left: 0; right: 0; bottom: 22px; height: 3px;
-    background: repeating-linear-gradient(90deg, rgba(255,255,255,.12) 0 9px, transparent 9px 12px);
-  }
-  .hint { position: absolute; right: 0; top: 0; font-size: 12px; color: var(--muted); }
+  /* what it does: one window, six scenes */
+  .scenes { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .scene { padding: 24px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .scene:nth-child(3n) { border-right: 0; } .scene:nth-child(n+4) { border-bottom: 0; }
+  .scene .art { height: 184px; margin-bottom: 20px; border-radius: 8px; display: grid; place-items: end center; overflow: hidden; background: linear-gradient(var(--a) 0 148px, var(--b) 148px); }
+  .scene .art img { width: 192px; height: 176px; margin-bottom: 8px; image-rendering: pixelated; }
+  .scene p { margin-top: 4px; color: var(--soft); font-size: 16px; line-height: 24px; }
 
-  /* pets drawn from sprite sheets */
-  .pet { position: absolute; bottom: 24px; cursor: pointer; background-repeat: no-repeat; image-rendering: pixelated; transform-origin: 50% 100%; }
-  .heart { position: absolute; z-index: 2; pointer-events: none; color: var(--pink); font-family: "Silkscreen", monospace; font-size: 20px; animation: float 1s ease-out forwards; }
-  @keyframes float { to { transform: translateY(-46px); opacity: 0; } }
-  .companion { position: fixed; bottom: 0; z-index: 30; }
-  .companion .pet { bottom: 4px; }
-
-  section { margin-top: 96px; }
-  h2 { font-size: clamp(28px, 4vw, 40px); line-height: 1.15; margin: 0 0 10px; letter-spacing: -.01em; }
-  h2 .pixel { color: var(--pink); font-size: .55em; display: block; letter-spacing: .08em; margin-bottom: 8px; }
-  .sub { color: var(--muted); max-width: 640px; margin: 0 0 28px; font-size: 17px; }
-
-  /* features */
-  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-  .card { padding: 22px; transition: transform .2s ease, border-color .2s ease; }
-  .card:hover { transform: translateY(-4px); border-color: rgba(255, 111, 176, .35); }
-  .card .art { height: 196px; display: grid; place-items: center; background: var(--glass-2); border-radius: 16px; margin-bottom: 16px; }
-  .card .art img { width: 192px; height: 176px; max-width: 100%; object-fit: contain; }
-  .card h3 { margin: 0 0 6px; font-size: 19px; }
-  .card p { margin: 0; color: var(--muted); font-size: 15px; }
-
-  /* pets */
-  .pets { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-  @media (min-width: 900px) { .pets { grid-template-columns: repeat(5, 1fr); } }
-  .tile {
-    display: flex; flex-direction: column; justify-content: flex-start;
-    padding: 14px; text-align: center; cursor: pointer; color: var(--text); font: inherit;
-    transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
-  }
-  .tile:hover { transform: translateY(-4px); }
-  .tile[aria-pressed="true"] { border-color: var(--pink); box-shadow: 0 0 0 2px var(--pink), 0 16px 40px rgba(255, 111, 176, .25); }
-  .tile .box { position: relative; height: 130px; background: var(--glass-2); border-radius: 14px; }
+  /* the pets folder */
+  .folder { padding: 24px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 16px 4px; }
+  .tile { min-width: 0; padding: 12px 4px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px; transition: background-color .15s var(--ease); }
+  .tile:hover { background: #f2f6f8; }
+  .tile .box { position: relative; width: 100%; height: 104px; }
   .tile .box .pet { left: 50%; cursor: inherit; }
-  .tile .name { display: block; margin-top: 10px; color: var(--pink-2); font-size: 15px; }
-  .tile .likes { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; margin-top: 2px; }
-  .tile .take { display: block; margin-top: auto; padding-top: 8px; font-size: 12px; color: var(--pink); opacity: 0; transition: opacity .2s; }
-  .tile:hover .take, .tile[aria-pressed="true"] .take { opacity: 1; }
-  .wide { margin-top: 16px; padding: 18px; text-align: center; }
-  .wide img { width: 100%; height: auto; }
+  .tile .name { padding: 0 8px; border-radius: 5px; font-size: 15px; line-height: 20px; }
+  .tile[aria-pressed="true"] { background: var(--select); }
+  .tile[aria-pressed="true"] .name { background: var(--blue); color: #fff; }
+  .status { min-height: 36px; padding: 8px 16px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 14px; line-height: 20px; }
+  .closet { margin-top: 24px; }
+  .closet .in { padding: 20px 24px 0; background: #fbe6ec; }
+  .closet img { width: 100%; height: auto; display: block; image-rendering: pixelated; }
 
-  /* menu screenshot */
-  .shot { padding: 14px; }
-  .shot img { width: 100%; height: auto; border-radius: 14px; display: block; image-rendering: auto; }
+  /* the menu, today's calendar, the music card and a water break, as they look in the app */
+  .screen-shot { border-radius: 12px; overflow: hidden; background: #c9e6f2; box-shadow: 0 0 0 1px var(--line); }
+  .screen-shot .strip { height: 32px; padding: 0 20px; display: flex; align-items: center; background: rgba(255, 255, 255, .7); font-size: 14px; }
+  .strip b { width: 32px; height: 24px; margin-left: 12px; border-radius: 5px; display: grid; place-items: center; background: rgba(28, 58, 74, .14); } .strip img { width: 18px; height: 18px; display: block; }
+  .cards { --ac: #0a7aff; --tint: #eeeef0; --dim: #6b6b70; padding: 12px 32px 40px; display: grid; grid-template-columns: 382px minmax(0, 330px) minmax(0, 314px); gap: 24px; justify-content: space-between; align-items: start; color: #1d1d1f; font: 15px/20px -apple-system, BlinkMacSystemFont, Figtree, sans-serif; }
+  .card { border-radius: 20px; background: #fff; box-shadow: 0 8px 24px rgba(28, 58, 74, .16); }
+  .cards b { font-weight: 600; } .cards .dim { color: var(--dim); }
+  .stack { display: grid; gap: 24px; justify-items: start; }
+  .px { flex: none; width: 44px; height: 44px; background: url(img/menu.png) 0 0 / 572px 88px; image-rendering: pixelated; }
+  .panel { padding: 20px; display: grid; gap: 16px; }
+  .meters { display: flex; justify-content: space-between; } .meters div { display: flex; align-items: center; gap: 4px; }
+  .meters .px { width: 28px; height: 24px; }
+  .meters i { width: 10px; height: 10px; margin-right: -1px; border-radius: 2px; background: var(--ac); } .meters i.no { background: #dcdcdf; }
+  .acts { display: flex; justify-content: space-between; } .acts div { width: 37px; height: 37px; border-radius: 11px; display: grid; place-items: center; background: var(--tint); }
+  .acts .px { width: 32px; height: 32px; }
+  .tabs { display: flex; gap: 20px; color: var(--dim); } .tabs b { color: #1d1d1f; padding-bottom: 4px; box-shadow: inset 0 -2px var(--ac); }
+  .cards button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .choose { display: flex; align-items: center; justify-content: space-between; margin: 0 -8px; }
+  .choose > button { width: 20px; height: 56px; color: var(--dim); } .choose svg, .round svg { display: block; margin: auto; }
+  .faces { display: flex; gap: 5px; } .cards .faces button { width: 56px; height: 56px; border-radius: 17px; display: grid; place-items: center; background: var(--tint); } .faces .px { opacity: .75; }
+  .cards .faces [aria-pressed="true"] { background: #cfe4ff; box-shadow: inset 0 0 0 2px var(--ac); } .faces [aria-pressed="true"] .px { opacity: 1; }
+  .pages { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; } .pages div { grid-column: 2; display: flex; gap: 6px; } .pages i { width: 6px; height: 6px; border-radius: 50%; background: #dcdcdf; } .pages i.on { background: var(--ac); }
+  .pages span { justify-self: end; padding: 5px 14px; border-radius: 15px; background: var(--tint); font-size: 14px; }
+  .agenda { padding: 20px; } .agenda > b { font-size: 16px; } .agenda > .dim { margin: 4px 0 8px; }
+  .agenda dl { margin: 0; display: grid; grid-template-columns: 78px minmax(0, 1fr); row-gap: 8px; } .agenda dt { color: var(--dim); } .agenda dd { margin: 0; } .agenda dd span { display: block; font-size: 13px; color: var(--dim); }
+  .agenda .now { color: inherit; font-weight: 600; }
+  .music { width: 100%; padding: 16px; display: grid; gap: 14px; } .song { display: flex; align-items: center; gap: 12px; } .song i { width: 52px; height: 52px; border-radius: 9px; background: linear-gradient(150deg, #ff9e73, #ee5c8f); }
+  .song div div { font-size: 14px; } .music .line { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--ac) 40%, #dcdcdf 40%); }
+  .music svg { display: block; margin: auto; }
+  .water { padding: 10px 11px 10px 15px; display: flex; align-items: center; gap: 11px; }
+  .water .glass { position: relative; width: 22px; height: 26px; border: solid #4a4a4e; border-width: 0 2px 2px; background: linear-gradient(#8fd0ff 2px, #3d9bf0 2px) no-repeat 0 100% / 100% 37.5%; }
+  .sip { width: 192px; height: 176px; margin: -108px 0 -8px -12px; image-rendering: pixelated; pointer-events: none; }
+  .round { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--tint); } .cards button.round { background: var(--ac); color: #fff; }
 
   /* install */
-  .two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-  .two .glass { padding: 26px; }
-  .two h3 { margin: 0 0 8px; }
-  .two p, .two li { color: var(--muted); }
-  .cmd { display: flex; align-items: center; gap: 8px; background: #0e0a12; border: 1px solid var(--line); border-radius: 14px; padding: 12px 12px 12px 16px; margin: 14px 0; }
-  .cmd code { flex: 1; overflow-x: auto; white-space: nowrap; color: var(--pink-2); font: 13px/1.4 ui-monospace, "SF Mono", Menlo, monospace; }
-  .cmd button { border: 0; border-radius: 10px; padding: 8px 12px; background: var(--pink); color: #2a0f1d; font-weight: 700; cursor: pointer; }
-  ol { padding-left: 20px; } li { margin: 6px 0; }
+  .two { display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; align-items: stretch; }
+  .term { background: #1d272f; color: #dfe8ec; display: flex; flex-direction: column; }
+  .term .bar { color: #a9b8c1; border-color: rgba(255, 255, 255, .1); }
+  .pad { padding: 24px; }
+  .term p { color: #b9c6cd; }
+  .cmd { margin: 20px 0; display: flex; align-items: center; gap: 12px; }
+  .cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 14px/22px ui-monospace, "SF Mono", Menlo, monospace; color: #fff; }
+  .cmd code::before { content: "$ "; color: #7fd08f; }
+  .cmd button { flex: none; min-width: 84px; padding: 8px 14px; border: 0; border-radius: 8px; background: #dfe8ec; color: var(--ink); font: 600 15px/20px Figtree, sans-serif; cursor: pointer; }
+  .drag { height: 124px; display: flex; align-items: center; justify-content: center; gap: 24px; border-bottom: 1px solid var(--line); background: #eaf4ec; }
+  .drag img, .drag svg { width: 72px; height: 72px; image-rendering: pixelated; } .drag .to { width: 36px; height: 36px; }
+  ol { margin: 0; padding-left: 20px; color: var(--soft); } li { margin: 4px 0; }
 
-  /* privacy */
-  .privacy { padding: 30px; display: grid; gap: 22px; grid-template-columns: auto 1fr; align-items: center; }
-  .privacy .lock { width: 72px; height: 72px; border-radius: 20px; background: var(--glass-2); display: grid; place-items: center; font-size: 34px; }
-  .privacy p { margin: 6px 0 0; color: var(--muted); }
-  @media (max-width: 560px) { .privacy { grid-template-columns: 1fr; } }
+  .note { max-width: 720px; margin: 0 auto; padding: 28px 32px; background: #fdf0b4; border-radius: 4px; box-shadow: 0 0 0 1px rgba(90, 70, 0, .1), 0 8px 24px rgba(28, 58, 74, .1); color: #5b5024; }
+  .note h2 { margin-bottom: 8px; font-size: 32px; color: #3f3817; } .note a { color: #3f3817; }
 
-  footer { margin: 96px 0 0; padding: 30px 0 90px; text-align: center; color: var(--muted); font-size: 14px; }
-  footer a { color: var(--muted); }
-  footer .pixel { color: var(--pink); display: block; margin-bottom: 6px; font-size: 16px; }
-  @media (prefers-reduced-motion: reduce) { .stars i, .heart { animation: none; } .card:hover, .tile:hover, .btn:hover { transform: none; } }
+  footer { position: relative; margin-top: 96px; padding: 136px 24px 88px; text-align: center; font-size: 15px; line-height: 24px; color: #17301d; background: linear-gradient(transparent 88px, #8cc598 88px); }
+  footer canvas { position: absolute; left: 0; top: 0; width: 100%; height: 92px; image-rendering: pixelated; }
+  footer a { color: inherit; } footer p + p { margin-top: 8px; }
+
+  @media (max-width: 960px) {
+    .windows { grid-template-columns: minmax(0, 584px); justify-content: center; } .film { display: none; }
+    .scenes { grid-template-columns: repeat(2, 1fr); }
+    .scene:nth-child(n) { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); } .scene:nth-child(2n) { border-right: 0; } .scene:nth-child(n+5) { border-bottom: 0; }
+    .folder { grid-template-columns: repeat(4, 1fr); } .two { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 1160px) { .cards { grid-template-columns: 382px minmax(0, 330px); justify-content: center; } .cards .stack { grid-column: 1 / -1; grid-template-columns: 382px auto; } .music { grid-row: span 2; } }
+  @media (max-width: 860px) { .cards, .cards .stack { grid-template-columns: minmax(0, 382px); } }
+  @media (max-width: 700px) {
+    .menubar { padding: 0 8px; } .menubar .link, .menubar time { display: none; }
+    .wrap { padding: 0 16px; } section { padding-top: 72px; }
+    .windows { padding-top: 76px; padding-bottom: 180px; } .welcome .in { padding: 24px; }
+    .desk { min-height: 0; }
+    .scenes { grid-template-columns: 1fr; } .scene:nth-child(n) { border-right: 0; border-bottom: 1px solid var(--line); } .scene:last-child { border-bottom: 0; }
+    .folder { padding: 12px; grid-template-columns: repeat(3, 1fr); } .tile { padding: 8px 0; }
+    .music { grid-row: auto; } .cards { padding: 12px 12px 24px; gap: 16px; } .cards .stack { gap: 16px; } .screen-shot .strip { padding: 0 12px; } .panel { padding: 16px 14px; } .meters i { width: 8px; } .acts div { width: 34px; height: 34px; }
+    .faces { gap: 4px; } .cards .faces button { width: 50px; height: 50px; }
+    .closet .in { overflow-x: auto; } .closet img { width: 736px; max-width: none; }
+    .cmd { flex-direction: column; align-items: stretch; } .note { padding: 24px; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .heart, .film .play::after { animation: none; } }
 </style>
 </head>
-<body>
-<div class="stars" aria-hidden="true"></div>
+<body id="top">
+<nav class="menubar" aria-label="Main">
+  <a class="name" href="#top"><img src="icon.png" alt="">Pocket Pet</a>
+  <a class="link" href="#features">What it does</a>
+  <a class="link" href="#pets">Pets</a>
+  <a class="link" href="#install">Install</a>
+  <a class="link" href="https://github.com/d1v4nchik/Pocket-Pet">GitHub</a>
+  <div class="end"><time id="clock"></time><a class="get" href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg">Download</a></div>
+</nav>
 
-<div class="wrap">
-  <nav>
-    <div class="bar">
-      <a class="brand" href="#top"><img src="icon.png" alt="">Pocket Pet</a>
-      <div class="links">
-        <a href="#features">What it does</a>
-        <a href="#pets">Pets</a>
-        <a href="#install">Install</a>
-        <a href="privacy.html">Privacy</a>
-        <a class="cta" href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg">Download</a>
+<header class="desk" id="desk">
+  <canvas id="wallpaper" aria-hidden="true"></canvas>
+  <div class="stage" id="stage"></div>
+  <div class="wrap windows">
+    <div class="win welcome">
+      <div class="perch" id="perch-welcome" style="right: 48px"></div>
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>Welcome</span></div>
+      <div class="in">
+        <h1>A little pet that lives on your Mac</h1>
+        <p>It walks along the bottom of your screen, types when you type, dances to your music and naps when you're away.</p>
+        <div class="buttons">
+          <a class="btn main" href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg">Download for Mac</a>
+          <a class="btn second" href="https://github.com/d1v4nchik/Pocket-Pet">View on GitHub</a>
+        </div>
+        <p class="small">Free and open source, for macOS 13 or newer</p>
       </div>
     </div>
-  </nav>
-
-  <header class="hero glass" id="top">
-    <h1><img src="img/title.png" alt="Pocket Pet"></h1>
-    <p class="lead"><b>A little pixel pet that lives on your Mac's desktop.</b> It plays, naps, dances to your music
-      and reminds you what's next on your calendar.</p>
-    <div class="buttons">
-      <a class="btn primary" href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg">Download for Mac</a>
-      <a class="btn ghost" href="https://github.com/d1v4nchik/Pocket-Pet">View on GitHub</a>
+    <div class="win film" aria-hidden="true">
+      <div class="perch" id="perch-film" style="left: 50%"></div>
+      <div class="bar"><i></i><i></i><i></i><span>Movie night</span></div>
+      <div class="screen"><canvas id="film"></canvas><div class="play"></div></div>
     </div>
-    <p class="small">Free and open source · macOS 13 or newer · Apple Silicon and Intel · <a href="#install">How to install</a></p>
-    <div class="stage" id="stage"><span class="hint pixel">click a pet ♥</span></div>
-  </header>
+  </div>
+  <div class="dock" id="dock"></div>
+</header>
 
+<main class="wrap">
   <section id="features">
-    <h2><span class="pixel">What it does</span>It shares your screen with you</h2>
-    <p class="sub">One small pixel animal that wanders along the bottom of your screen and reacts to what you're doing.</p>
-    <div class="grid">
-      <div class="card glass"><div class="art"><img src="img/typing.gif" alt="A ginger cat typing on a laptop"></div>
-        <h3>Types along with you</h3><p>When you type, it pulls out a tiny laptop and taps away too.</p></div>
-      <div class="card glass"><div class="art"><img src="img/movie.gif" alt="The dalmatian with popcorn"></div>
-        <h3>Movie night</h3><p>A video starts and out comes the popcorn. In fullscreen it sits in the black bar instead.</p></div>
-      <div class="card glass"><div class="art"><img src="img/music.gif" alt="A calico cat in headphones"></div>
-        <h3>Listens to your music</h3><p>Tiny headphones go on with Spotify, Apple Music or any player. Click it for music controls.</p></div>
-      <div class="card glass"><div class="art"><img src="img/nap.gif" alt="The fox asleep in its nightcap"></div>
-        <h3>Naps when you're away</h3><p>Step away and it curls up in a nightcap, then wakes up when you're back.</p></div>
-      <div class="card glass"><div class="art"><img src="img/water.gif" alt="The parrot with a glass of water"></div>
-        <h3>Looks after you</h3><p>Water reminders that keep pace with your day, your own habits, calendar nudges and homework that's due soon.</p></div>
-      <div class="card glass"><div class="art"><img src="img/umbrella.gif" alt="A Siamese cat floating down on an umbrella"></div>
-        <h3>Pick it up and throw it</h3><p>Cats float down on a little umbrella, the rat on its spinning tail, and the sheep hops down from cloud to cloud. The bat just flies back up.</p></div>
+    <h2>It keeps you company</h2>
+    <p class="sub">Your pet notices what you're doing and joins in.</p>
+    <div class="win">
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>What it does</span></div>
+      <div class="scenes">
+        <div class="scene" style="--a:#dcecf8;--b:#bcd8ec"><div class="art"><img src="img/typing.gif" alt="A ginger cat typing on a laptop"></div>
+          <h3>Types along with you</h3><p>When you type, it pulls out a tiny laptop and taps away too.</p></div>
+        <div class="scene" style="--a:#fbe0d3;--b:#efc2ac"><div class="art"><img src="img/movie.gif" alt="The dalmatian with popcorn"></div>
+          <h3>Watches videos</h3><p>A video starts and out comes the popcorn. In fullscreen it sits in the black bar.</p></div>
+        <div class="scene" style="--a:#fbe0e9;--b:#f0bfd0"><div class="art"><img src="img/music.gif" alt="A calico cat in headphones"></div>
+          <h3>Listens to your music</h3><p>Headphones go on with Spotify, Apple Music or any player. Click it for music controls.</p></div>
+        <div class="scene" style="--a:#e2e0f3;--b:#c5c1e4"><div class="art"><img src="img/nap.gif" alt="The fox asleep in its nightcap"></div>
+          <h3>Naps when you're away</h3><p>Step away and it curls up in a nightcap, then wakes up when you're back.</p></div>
+        <div class="scene" style="--a:#dcefdf;--b:#b7dbbd"><div class="art"><img src="img/water.gif" alt="The parrot with a glass of water"></div>
+          <h3>Looks after you</h3><p>It reminds you about water, your own habits, calendar events and homework that's due soon.</p></div>
+        <div class="scene" style="--a:#fdf0c9;--b:#f1d998"><div class="art"><img src="img/umbrella.gif" alt="A Siamese cat floating down on an umbrella"></div>
+          <h3>Floats back down</h3><p>Pick it up and let go. Cats have a little umbrella, the rat spins its tail and the sheep hops down on clouds.</p></div>
+      </div>
     </div>
   </section>
 
   <section id="pets">
-    <h2><span class="pixel">Meet the pets</span>Choose your buddy</h2>
-    <p class="sub">Click one and it follows your cursor along the bottom of this page. In the app you can bring up to five along at once, give them your own names, and watch them play together.</p>
-    <div class="pets" id="pet-tiles"></div>
-    <div class="wide glass">
-      <img src="img/closet.gif" alt="Pets trying on hats, glasses, scarves and bow ties">
-      <p class="small">Dress them up from the Closet: hats (including a Santa hat), glasses and neckwear.</p>
+    <h2>Choose your pet</h2>
+    <p class="sub">Click one and it follows your cursor along the bottom of this page. In the app, up to five can be out at once, and they play together.</p>
+    <div class="win">
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>Pets</span></div>
+      <div class="folder" id="pet-tiles"></div>
+      <div class="status" id="status" aria-live="polite">13 pets</div>
+    </div>
+    <div class="win closet">
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>Closet</span></div>
+      <div class="in"><img src="img/closet.gif" alt="Pets trying on hats, glasses, scarves and bow ties"></div>
+      <div class="status">Hats, glasses, scarves and bow ties for every pet</div>
     </div>
   </section>
 
-  <section>
-    <h2><span class="pixel">One little menu</span>Everything in one place</h2>
-    <p class="sub">Food, happiness and energy, today's calendar, music controls and a gentle water break, all from the paw in your menu bar.</p>
-    <div class="shot glass"><img src="menu.png" alt="The menu with every pet, today's calendar, the music card and a water break"></div>
+  <section id="menu">
+    <h2>Everything in one menu</h2>
+    <p class="sub">Food, happiness and energy, today's calendar, music controls and water breaks, all from the paw in your menu bar.</p>
+    <div class="screen-shot">
+      <div class="strip" aria-hidden="true">Finder<b><img src="icon.png" alt=""></b></div>
+      <div class="cards">
+        <div class="card panel">
+          <b>Happy</b>
+          <div class="meters" role="img" aria-label="Food, happiness and energy"><div><span class="px" style="background-position: -8px -54px"></span><i></i><i></i><i></i><i></i><i></i><i class="no"></i></div><div><span class="px" style="background-position: -360px -54px"></span><i></i><i></i><i></i><i></i><i></i><i></i></div><div><span class="px" style="background-position: -404px -54px"></span><i></i><i></i><i></i><i></i><i class="no"></i><i class="no"></i></div></div>
+          <div class="acts" role="img" aria-label="Snacks, toys, a nap, stay here and roam"><div><span class="px" style="background-position: -6px -50px"></span></div><div><span class="px" style="background-position: -50px -50px"></span></div><div><span class="px" style="background-position: -94px -50px"></span></div><div><span class="px" style="background-position: -138px -50px"></span></div><div><span class="px" style="background-position: -182px -50px"></span></div><div><span class="px" style="background-position: -226px -50px"></span></div><div><span class="px" style="background-position: -270px -50px"></span></div><div><span class="px" style="background-position: -314px -50px"></span></div></div>
+          <div class="tabs" aria-hidden="true"><b>Pets</b><span>Closet</span><span>Music</span><span>Settings</span></div>
+          <div class="choose">
+            <button type="button" id="faces-back" aria-label="Previous pets"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2L4 6l4 4"/></svg></button>
+            <div class="faces" id="faces"></div>
+            <button type="button" id="faces-next" aria-label="More pets"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg></button>
+          </div>
+          <div class="pages" aria-hidden="true"><div id="pages"><i></i><i></i><i></i></div><span>Done</span></div>
+        </div>
+        <div class="card agenda">
+          <b id="today">Today</b>
+          <div class="dim">Mom's birthday</div>
+          <dl><dt class="now">Now</dt><dd><b>Team standup</b><span>Room 3</span></dd><dt>10:45 AM</dt><dd>Coffee with Alex</dd><dt>11:30 AM</dt><dd>Design review<span>Online</span></dd><dt>12:30 PM</dt><dd>Yoga<span>Studio, 2nd floor</span></dd><dt>3:00 PM</dt><dd>Study session</dd><dt>6:00 PM</dt><dd>Dentist</dd></dl>
+        </div>
+        <div class="stack">
+          <div class="card music">
+            <div class="song"><i></i><div><b>Slow Morning</b><div class="dim">The Mittens</div></div></div>
+            <div class="line"></div>
+            <svg width="132" height="22" viewBox="0 0 132 22" fill="currentColor" role="img" aria-label="Back, pause and skip"><path d="M12 4v14L2 11zM23 4v14l-10-7zM109 4v14l10-7zM120 4v14l10-7z"/><rect x="59" y="2" width="5" height="18" rx="1"/><rect x="68" y="2" width="5" height="18" rx="1"/></svg>
+          </div>
+          <div class="card water"><span class="glass" id="glass"></span><span aria-live="polite"><b id="had">3</b> <span class="dim">of 8</span></span><span class="round" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></span><button type="button" class="round" id="drank" aria-label="I drank some"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5l2.800 2.800L10 3.200"/></svg></button></div>
+          <img class="sip" src="img/water.gif" alt="A parrot with a glass of water">
+        </div>
+      </div>
+    </div>
   </section>
 
   <section id="install">
-    <h2><span class="pixel">Get it</span>Install in a minute</h2>
+    <h2>Install it in a minute</h2>
+    <p class="sub">For Apple Silicon and Intel Macs. It updates itself from then on.</p>
     <div class="two">
-      <div class="glass">
-        <h3>With Terminal (recommended)</h3>
-        <p>No warnings and no admin password. Open Terminal and paste:</p>
-        <div class="cmd"><code id="cmd">curl -fsSL https://raw.githubusercontent.com/d1v4nchik/Pocket-Pet/main/install.sh | bash</code><button id="copy" type="button">Copy</button></div>
-        <p>It goes in the Applications folder in your home folder, and updates itself from then on.</p>
+      <div class="win term">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>Terminal</span></div>
+        <div class="pad">
+          <h3>With Terminal (recommended)</h3>
+          <p>Open Terminal, paste this and press Return.</p>
+          <div class="cmd"><code id="cmd">curl -fsSL https://raw.githubusercontent.com/d1v4nchik/Pocket-Pet/main/install.sh | bash</code><button id="copy" type="button">Copy</button></div>
+          <p>There are no warnings and it doesn't need an admin password.</p>
+        </div>
       </div>
-      <div class="glass">
-        <h3>With the DMG</h3>
-        <ol>
-          <li>Download <a href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg">Pocket Pet.dmg</a> and open it.</li>
-          <li>Drag Pocket Pet onto Applications.</li>
-          <li>The first time, open System Settings › Privacy &amp; Security and click <b>Open Anyway</b>.</li>
-        </ol>
+      <div class="win">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>Pocket Pet.dmg</span></div>
+        <div class="drag" id="drag" aria-hidden="true"></div>
+        <div class="pad">
+          <h3>With the DMG</h3>
+          <ol>
+            <li><a href="https://github.com/d1v4nchik/Pocket-Pet/releases/latest/download/Pocket.Pet.dmg">Download it</a> and drag Pocket Pet onto Applications.</li>
+            <li>The first time, open System Settings › Privacy &amp; Security and click <b>Open Anyway</b>.</li>
+          </ol>
+        </div>
       </div>
     </div>
   </section>
 
   <section>
-    <div class="privacy glass">
-      <div class="lock" aria-hidden="true">🔒</div>
-      <div>
-        <h3 style="margin:0">Private by design</h3>
-        <p>Connecting a calendar is optional. With "Sign in with Google", Pocket Pet only reads your calendars, and
-          everything stays on your Mac. Nothing is collected, and Pocket Pet knows <i>that</i> you're typing, never
-          <i>what</i>. See the <a href="privacy.html">privacy policy</a>.</p>
-      </div>
+    <div class="note">
+      <h2>Private by design</h2>
+      <p>Nothing is collected. Pocket Pet knows that you're typing, never what you type. If you connect a calendar, it only
+        reads it, and everything stays on your Mac. See the <a href="privacy.html">privacy policy</a>.</p>
     </div>
   </section>
+</main>
 
-  <footer>
-    <span class="pixel">Sweet dreams ♥</span>
-    <a href="https://github.com/d1v4nchik/Pocket-Pet">GitHub</a> ·
-    <a href="https://github.com/d1v4nchik/Pocket-Pet/releases">What's new</a> ·
-    <a href="https://github.com/d1v4nchik/Pocket-Pet/issues">Report a bug</a> ·
-    <a href="privacy.html">Privacy policy</a> · GPL-3.0<br>
-    Pocket Pet is an independent project and isn't affiliated with Apple, Google or Spotify.
-  </footer>
-</div>
+<footer>
+  <canvas id="hills" aria-hidden="true"></canvas>
+  <p><a href="https://github.com/d1v4nchik/Pocket-Pet">GitHub</a> · <a href="https://github.com/d1v4nchik/Pocket-Pet/releases">What's new</a> · <a href="https://github.com/d1v4nchik/Pocket-Pet/issues">Report a bug</a> · <a href="privacy.html">Privacy</a> · GPL-3.0</p>
+  <p>Pocket Pet is an independent project and isn't affiliated with Apple, Google or Spotify.</p>
+</footer>
 
 <script>
 (() => {
@@ -287,25 +320,89 @@
     { id: 'rat', name: 'Rat', likes: 'Cheese, its propeller tail, teasing cats', w: 37, h: 22, size: .7 },
     { id: 'sheep', name: 'Sheep', likes: 'Hopping down on clouds, giving the rat rides', w: 33, h: 31 },
   ];
+  const desk = document.getElementById('desk');
+  const GROUND = 76;                                 // the pets on the desktop walk along the top of the Dock
+
+  // ---- the wallpaper, the film and the footer hills: drawn once, one canvas pixel to four screen pixels ----
+  function painter(canvas, w, h) {
+    canvas.width = w; canvas.height = h;
+    const g = canvas.getContext('2d');
+    return (c, x, y, a = 1, b = 1) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(a), Math.round(b)); };
+  }
+  function cloud(R, x, y, k) {
+    R('#fff', x, y, 36 * k, 6 * k); R('#fff', x + 6 * k, y - 5 * k, 20 * k, 5 * k + 1); R('#fff', x + 11 * k, y - 8 * k, 9 * k, 4 * k);
+    R('#e6f3f8', x + 3 * k, y + 5 * k, 30 * k, 2);
+  }
+  function tree(R, x, y) {
+    R('#6b5240', x + 5, y + 20, 3, 12); R('#4f9a69', x, y + 8, 13, 13); R('#4f9a69', x + 2, y + 3, 9, 6); R('#69b27d', x + 2, y + 5, 5, 5);
+  }
+  function wallpaper() {
+    const el = document.getElementById('wallpaper'), w = Math.ceil(desk.clientWidth / 4), h = Math.ceil(desk.clientHeight / 4);
+    const R = painter(el, w, h), g = h - 23;            // g: where the grass starts, just above the pets' feet
+    ['#a9d8ee', '#b4def0', '#c0e5f2', '#cdebf3', '#dbf1f2'].forEach((c, i) => R(c, 0, i * (g - 28) / 5, w, h));
+    [[.1, .13, .8], [.8, .12, 1.1], [.5, .42, .8], [.95, .4, .7]].forEach(([x, y, k]) => cloud(R, x * w, y * h, k));
+    for (let x = 0; x < w; x++) {
+      R('#a8d3b4', x, g - 46 + 9 * Math.sin(x / 38) + 5 * Math.sin(x / 17 + 1), 1, h);
+      const y = Math.round(g - 27 + 8 * Math.sin(x / 52 + 2) + 3 * Math.sin(x / 14));
+      R('#8cc598', x, y, 1, h); R('#7ab888', x, y, 1, 2);
+    }
+    [[.03, 0], [.08, 4], [.9, 2], [.955, 5]].forEach(([x, y]) => tree(R, x * w, g - 34 + y));
+    R('#6fb07c', 0, g, w, h); R('#8ccb8f', 0, g, w, 2);
+    let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let i = 0; i < w / 7; i++) {
+      const x = rnd() * w, y = g + 5 + rnd() * 14;
+      R(['#fff', '#f6c9d8', '#f7e08a'][i % 3], x, y, 2, 2); R('#5f9f6c', x, y + 2, 1, 2);
+    }
+  }
+  function film() {
+    const R = painter(document.getElementById('film'), 100, 53);
+    R('#25345a', 0, 0, 100, 53);
+    [[8, 8], [22, 17], [37, 6], [58, 12], [90, 20], [70, 5], [46, 22]].forEach(([x, y]) => R('#f7e6b0', x, y));
+    [[3, 0, 5], [1, 1, 5], [1, 2, 4], [0, 3, 4], [0, 4, 4], [0, 5, 4], [1, 6, 4], [1, 7, 5], [3, 8, 5]].forEach(([a, b, c]) => R('#f7e6b0', 80 + a, 6 + b, c, 1));
+    for (let x = 0; x < 100; x++) { R('#33456f', x, 34 + 4 * Math.sin(x / 9), 1, 30); R('#1c2847', x, 42 + 3 * Math.sin(x / 13 + 2), 1, 30); }
+  }
+  function hills() {
+    const el = document.getElementById('hills'), w = Math.ceil(el.clientWidth / 4), R = painter(el, w, 23);
+    for (let x = 0; x < w; x++) { R('#c3dfc4', x, 7 + 5 * Math.sin(x / 40 + 1), 1, 30); R('#8cc598', x, 15 + 4 * Math.sin(x / 27), 1, 30); }
+  }
+
+  // ---- pixel icons, one character to a pixel ----
+  const INK = { k: '#23303a', w: '#ffffff', b: '#7db8e4', B: '#4a8fc7', g: '#7fd08f', y: '#f3c95f', Y: '#d9a63a', p: '#cf2f6c', r: '#ee8fae', s: '#c4d0d6' };
+  function icon(rows) {
+    const n = rows[0].length;
+    let out = '';
+    rows.forEach((row, y) => [...row].forEach((c, x) => { if (INK[c]) out += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${INK[c]}"/>`; }));
+    return `<svg viewBox="0 0 ${n} ${rows.length}" shape-rendering="crispEdges" aria-hidden="true">${out}</svg>`;
+  }
+  const ICONS = {
+    folder: ['............', '.kkkk.......', 'kBBBBk......', 'kBBBBBkkkkk.', 'kBBBBBBBBBBk', 'kbbbbbbbbbbk', 'kbbbbbbbbbbk', 'kbbbbbbbbbbk', 'kbbbbbbbbbbk', 'kbbbbbbbbbbk', '.kkkkkkkkkk.', '............'],
+    star: ['.....kk.....', '....kyyk....', '....kyyk....', 'kkkkyyyykkkk', 'kyyyyyyyyyyk', '.kyyyyyyyyk.', '..kyyyyyyk..', '..kyyyyyyk..', '.kyyyYYyyyk.', '.kyyYkkYyyk.', '.kYkk..kkYk.', '.kk......kk.'],
+    term: ['.kkkkkkkkkk.', 'kkkkkkkkkkkk', 'kkgkkkkkkkkk', 'kkkgkkkkkkkk', 'kkkkgkkkkkkk', 'kkkgkkkkkkkk', 'kkgkkkkkkkkk', 'kkkkkwwwwkkk', 'kkkkkkkkkkkk', 'kkkkkkkkkkkk', '.kkkkkkkkkk.', '............'],
+    lock: ['....kkkk....', '...kssssk...', '..kskkkksk..', '..ksk..ksk..', '.kkkkkkkkkk.', '.kyyyyyyyyk.', '.kyyykkyyyk.', '.kyyykkyyyk.', '.kyyyykyyyk.', '.kYYYYYYYYk.', '.kkkkkkkkkk.', '............'],
+    arrow: ['............', '......k.....', '......kk....', '.kkkkkkkk...', '.kkkkkkkkk..', '.kkkkkkkk...', '......kk....', '......k.....', '............'],
+    apps: ['............', '.kkkk.......', 'kBBBBk......', 'kBBBBBkkkkk.', 'kBBBBBBBBBBk', 'kbbbbwwbbbbk', 'kbbbbwwbbbbk', 'kbbbwbbwbbbk', 'kbbwwwwwwbbk', 'kbbwbbbbwbbk', '.kkkkkkkkkk.', '............'],
+  };
+  document.getElementById('dock').innerHTML = [['#features', 'star', 'What it does'], ['#pets', 'folder', 'Pets'], ['#install', 'term', 'Install'], ['privacy.html', 'lock', 'Privacy']]
+    .map(([to, i, label]) => `<a href="${to}">${icon(ICONS[i])}<span>${label}</span></a>`).join('');
+  document.getElementById('drag').innerHTML = `<img src="icon.png" alt="">${icon(ICONS.arrow).replace('<svg', '<svg class="to"')}${icon(ICONS.apps)}`;
+
+  const menuClock = document.getElementById('clock');
+  const tell = () => { menuClock.textContent = new Date().toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', ''); };
+  tell(); setInterval(tell, 15000);
+
+  let drawnFor = 0;
+  function scenery() { if (desk.clientWidth !== drawnFor) { drawnFor = desk.clientWidth; wallpaper(); hills(); } }
+  film(); scenery();
   const byId = Object.fromEntries(PETS.map(p => [p.id, p]));
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
                   set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
-  // twinkly stars
-  const stars = document.querySelector('.stars');
-  for (let i = 0; i < 40; i++) {
-    const s = document.createElement('i');
-    s.style.left = Math.random() * 100 + '%'; s.style.top = Math.random() * 100 + '%';
-    s.style.animationDelay = (Math.random() * 3).toFixed(2) + 's';
-    stars.appendChild(s);
-  }
-
   // A pet drawn from its sprite sheet (walk 0-11, sit 12-35, happy 36-37, all facing right).
   // Nothing here is random: pets walk to where they're told, sit, face whoever they're told to, and hop.
   class Pet {
     constructor(parent, def, scale, opts = {}) {
-      scale = Math.max(1, Math.round(scale * (def.size ?? 1)));    // Pip is a little thing next to the others
+      scale = Math.max(1, Math.round(scale * (def.size ?? 1)));    // the rat is a little thing next to the others
       this.def = def; this.s = scale; this.parent = parent; this.opts = opts;
       const el = this.el = document.createElement('div');
       el.className = 'pet';
@@ -327,14 +424,14 @@
     hop() { this.hopT = .42; this.happyT = .8; }
     heart(dx = 0) {
       const h = document.createElement('span');
-      h.className = 'heart'; h.textContent = '♥';
-      h.style.left = this.opts.centered ? `calc(50% + ${dx - 6}px)` : (this.center + dx - 6) + 'px';
+      h.className = 'heart';
+      h.style.left = this.opts.centered ? `calc(50% + ${dx - 10}px)` : (this.center + dx - 10) + 'px';
       h.style.bottom = (this.baseBottom() + this.def.h * this.s + 4) + 'px';
       this.parent.appendChild(h); setTimeout(() => h.remove(), 1000);
     }
-    baseBottom() { return (this.opts.bottom ?? 24) + this.alt; }
+    baseBottom() { return (this.opts.bottom ?? GROUND) + this.alt; }
     get moving() { return this.target !== null && Math.abs(this.target - this.x) > 1; }
-    frame(i) { this.el.style.backgroundPosition = `${-i * this.def.w * this.s}px 0`; }
+    frame(i) { if (i === this.shown) return; this.shown = i; this.el.style.backgroundPosition = `${-i * this.def.w * this.s}px 0`; }
     step(dt) {
       this.t += dt;
       this.alt += (this.altTarget - this.alt) * Math.min(1, dt * 3);
@@ -365,12 +462,21 @@
   const all = [];
   const after = (s, fn) => setTimeout(fn, s * 1000);
 
+  // two who found a better seat, up on the windows
+  [['fox', 'perch-welcome'], ['siamese', 'perch-film']].forEach(([id, at], i) => {
+    const p = new Pet(document.getElementById(at), byId[id], innerWidth < 700 ? 2 : 4, { bottom: 0, phase: 1 + i, onClick: q => { q.hop(); q.heart(); } });
+    if (i === 0) p.x = -p.w;
+    all.push(p);
+  });
+  const star = new Pet(document.querySelector('.film .screen'), byId.bat, 2, { bottom: 84, phase: .5 });
+  star.x = 150; all.push(star);
+
   // ---- the hero scene: a rehearsed little routine where every pet has its own moments ----
   // Each pet has a home spot. The script below plays the same way every time (it loops every LOOP seconds),
   // but beats are staggered so no two pets ever move in step.
   const stage = document.getElementById('stage');
-  const narrow = innerWidth < 600;
-  const scale = narrow ? 2 : 3;
+  const narrow = innerWidth < 700;
+  const scale = narrow ? 2 : innerWidth < 1200 ? 3 : 4;
   const HOMES = narrow
     ? { goose: .1, ginger: .36, calico: .6, shark: .86 }
     : { goose: .08, ginger: .23, rat: .3, calico: .37, dalmatian: .52, parrot: .66, shark: .8, turtle: .93 };
@@ -381,7 +487,7 @@
     p.busy = 0; cast[id] = p; all.push(p);
   });
   const bat = cast.bat = new Pet(stage, byId.bat, scale, { speed: SPEED.bat, onClick: q => { q.hop(); q.heart(); } });
-  bat.altTarget = 80; bat.busy = 0; all.push(bat);
+  bat.altTarget = 70; bat.busy = 0; all.push(bat);
   const W = () => stage.clientWidth;
   const at = f => f * W();
   const home = id => at(HOMES[id]) - cast[id].w / 2;
@@ -410,7 +516,7 @@
     [2.8, 'ginger', 'heart', 'calico'], [3.2, 'calico', 'hop'], [4.6, 'ginger', 'home'],
     // the tortoise takes a slow stroll and comes back
     [1.6, 'turtle', 'to', .9], [9.0, 'turtle', 'home'],
-    // the parrot shuffles over to Bubbles and says hello
+    // the parrot shuffles over to the shark and says hello
     [3.4, 'parrot', 'visit', 'shark'], [5.6, 'parrot', 'face', 'shark'], [5.8, 'parrot', 'hop'], [6.3, 'shark', 'face', 'parrot'],
     [6.5, 'shark', 'hop'], [6.8, 'parrot', 'heart', 'shark'], [8.4, 'parrot', 'home'],
     // the goose waddles up to ginger and honks; ginger jumps
@@ -424,7 +530,7 @@
     // calico and ginger play-fight
     [14.0, 'calico', 'visit', 'ginger'], [15.4, 'calico', 'face', 'ginger'], [15.5, 'ginger', 'face', 'calico'],
     [15.7, 'calico', 'hop'], [16.1, 'ginger', 'hop'], [16.5, 'calico', 'hop'], [17.0, 'ginger', 'heart', 'calico'], [18.4, 'calico', 'home'],
-    // Bubbles flops about a little
+    // the shark flops about a little
     [16.0, 'shark', 'to', .76], [18.2, 'shark', 'home'],
     // the goose honks and the parrot copies it
     [19.0, 'goose', 'hop'], [19.5, 'parrot', 'face', 'goose'], [19.8, 'parrot', 'hop'],
@@ -433,7 +539,7 @@
     [22.4, 'parrot', 'hop'], [22.8, 'dalmatian', 'heart', 'parrot'], [24.2, 'dalmatian', 'home'],
     // the bat comes back the other way, over the goose
     [21.0, 'bat', 'to', .08], [23.4, 'goose', 'face', 'bat'], [23.7, 'goose', 'hop'], [25.0, 'bat', 'to', -.25],
-    // calico spots Pip and pounces, Pip squeaks and scurries off, calico gives up
+    // calico spots the rat and pounces, the rat squeaks and scurries off, calico gives up
     [9.0, 'calico', 'face', 'rat'], [9.3, 'rat', 'face', 'calico'], [9.6, 'calico', 'hop'], [9.7, 'rat', 'hop'],
     [10.0, 'rat', 'speed', 3], [10.0, 'rat', 'to', .15], [10.1, 'calico', 'speed', 1.8], [10.1, 'calico', 'to', .3],
     [11.3, 'calico', 'speed', 1], [11.3, 'calico', 'home'], [11.8, 'rat', 'face', 'calico'],
@@ -441,7 +547,7 @@
     // ...and later sneaks back to boop it on the nose
     [25.6, 'rat', 'visit', 'calico'], [27.0, 'rat', 'face', 'calico'], [27.1, 'calico', 'face', 'rat'], [27.2, 'rat', 'heart', 'calico'],
     [27.4, 'calico', 'hop'], [28.6, 'rat', 'home'],
-    // Bubbles visits the tortoise
+    // the shark visits the tortoise
     [24.6, 'shark', 'visit', 'turtle'], [26.6, 'turtle', 'face', 'shark'], [26.8, 'shark', 'heart', 'turtle'], [27.2, 'turtle', 'hop'],
     [28.0, 'shark', 'home'],
   ].sort((a, b) => a[0] - b[0]);
@@ -478,14 +584,17 @@
 
   // ---- pet tiles: hover for a hop, click to take one along ----
   const tiles = document.getElementById('pet-tiles');
-  const tileBtns = {};
+  const tileBtns = {}, status = document.getElementById('status');
+  const say = d => { status.textContent = `${d.name}: ${d.likes[0].toLowerCase()}${d.likes.slice(1)}`; };
+  tiles.addEventListener('mouseleave', () => { if (buddy) say(buddy.def); else status.textContent = `${PETS.length} pets`; });
   PETS.forEach((def, i) => {
     const b = document.createElement('button');
-    b.className = 'tile glass'; b.type = 'button'; b.setAttribute('aria-pressed', 'false');
-    b.innerHTML = `<div class="box"></div><span class="name pixel">${def.name}</span><span class="likes">${def.likes}</span><span class="take pixel">take me along ♥</span>`;
-    const p = new Pet(b.querySelector('.box'), def, 3, { centered: true, bottom: 14, phase: i * .37 });
+    b.className = 'tile'; b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+    b.innerHTML = `<div class="box"></div><span class="name">${def.name}</span>`;
+    const p = new Pet(b.querySelector('.box'), def, 3, { centered: true, bottom: 0, phase: i * .37 });
     all.push(p);
-    b.addEventListener('mouseenter', () => p.hop());
+    b.addEventListener('mouseenter', () => { p.hop(); say(def); });
+    b.addEventListener('focus', () => say(def));
     b.addEventListener('click', () => { choose(def.id); p.hop(); p.heart(); });
     tileBtns[def.id] = b;
     tiles.appendChild(b);
@@ -493,32 +602,42 @@
 
   // ---- your buddy: walks along the bottom of the window to wherever your cursor is ----
   const comp = document.createElement('div');
-  comp.className = 'companion'; comp.style.left = 0; comp.style.right = 0; comp.style.height = '1px';
+  comp.className = 'companion';
   document.body.appendChild(comp);
   let buddy = null, pointerX = innerWidth * .15;
   addEventListener('mousemove', e => { pointerX = e.clientX; });
   addEventListener('touchstart', e => { pointerX = e.touches[0].clientX; }, { passive: true });
   function choose(id) {
     if (buddy) { buddy.el.remove(); all.splice(all.indexOf(buddy), 1); }
-    buddy = new Pet(comp, byId[id], 3, { bottom: 4, speed: 70, onClick: p => { p.hop(); p.heart(); } });
+    buddy = new Pet(comp, byId[id], 3, { bottom: 0, speed: 70, onClick: p => { p.hop(); p.heart(); } });
     buddy.x = -buddy.w; if (byId[id].flies) buddy.altTarget = 20;
     all.push(buddy);
     Object.entries(tileBtns).forEach(([k, b]) => b.setAttribute('aria-pressed', String(k === id)));
+    say(byId[id]);
     store.set('pocketpet.buddy', id);
   }
   const saved = store.get('pocketpet.buddy');
   if (saved && byId[saved]) choose(saved);
 
+  addEventListener('resize', () => {
+    scenery();
+    Object.keys(HOMES).forEach(id => { if (!cast[id].moving) cast[id].x = home(id); });
+  });
+
   let last = performance.now();
+  // pets that are scrolled out of view stand still, so the page stays light
+  const watch = new IntersectionObserver(es => es.forEach(e => { e.target.pet.seen = e.isIntersecting; }), { rootMargin: '80px' });
+  all.forEach(p => { if (p.parent !== stage) { p.el.pet = p; watch.observe(p.el); } });
   function tick(now) {
+    if (now - last < 30) { requestAnimationFrame(tick); return; }      // 30 steps a second is plenty for pixel art
     const dt = Math.min(.1, (now - last) / 1000); last = now;
     // sitting pets on the stage watch the cursor
-    scene(dt);
+    if (scrollY < desk.offsetHeight) scene(dt);
     if (buddy) {
       const want = Math.max(0, Math.min(innerWidth - buddy.w, pointerX - buddy.w / 2));
       if (Math.abs(want - buddy.x) > 24) buddy.walkTo(want);
     }
-    for (const p of all) p.step(dt);
+    for (const p of all) if (p.seen !== false) p.step(dt);
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
@@ -526,10 +645,38 @@
   // copy the install line
   const copy = document.getElementById('copy');
   copy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(document.getElementById('cmd').textContent); copy.textContent = 'Copied ♥'; }
+    try { await navigator.clipboard.writeText(document.getElementById('cmd').textContent); copy.textContent = 'Copied'; }
     catch { copy.textContent = 'Select it'; }
     setTimeout(() => copy.textContent = 'Copy', 1600);
   });
+
+  // the menu: arrows turn the page, a click picks a pet, and the tick counts a glass of water
+  const FACES = [2, 0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];     // where each face is in img/menu.png, same order as PETS
+  let facePage = 0, chosen = 2;
+  function drawFaces() {
+    const from = Math.min(facePage * 5, FACES.length - 5);      // the last page is full too: it repeats a few
+    document.getElementById('faces').innerHTML = FACES.slice(from, from + 5).map((i) =>
+      `<button type="button" data-pet="${i}" aria-pressed="${i === chosen}" aria-label="${PETS[i].name}"><span class="px" style="background-position: -${i * 44}px 0"></span></button>`).join('');
+    [...document.getElementById('pages').children].forEach((dot, i) => dot.classList.toggle('on', i === facePage));
+  }
+  const turn = (by) => { facePage = (facePage + by + 3) % 3; drawFaces(); };
+  document.getElementById('faces-back').onclick = () => turn(-1);
+  document.getElementById('faces-next').onclick = () => turn(1);
+  document.getElementById('faces').onclick = (e) => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    chosen = +button.dataset.pet;
+    drawFaces();
+    document.querySelector(`#faces [data-pet="${chosen}"]`).focus();
+  };
+  drawFaces();
+  let glasses = 3;
+  document.getElementById('drank').onclick = () => {
+    glasses = Math.min(8, glasses + 1);
+    document.getElementById('had').textContent = glasses;
+    document.getElementById('glass').style.backgroundSize = `100% ${glasses * 12.5}%`;
+  };
+  document.getElementById('today').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 })();
 </script>
 </body>

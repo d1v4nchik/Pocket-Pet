@@ -1,0 +1,39 @@
+@font-face { font-family: "Pixelify Sans"; font-weight: 600; font-display: swap; src: url(fonts/pixelify-sans-600.woff2) format("woff2"); }
+@font-face { font-family: Figtree; font-weight: 400; font-display: swap; src: url(fonts/figtree-400.woff2) format("woff2"); }
+@font-face { font-family: Figtree; font-weight: 600; font-display: swap; src: url(fonts/figtree-600.woff2) format("woff2"); }
+:root {
+  --ink: #23303a; --soft: #4c5b65; --muted: #63727c; --line: rgba(28, 58, 74, .12);
+  --paper: #f6f3ea; --white: #fff; --quiet: #edf2f4; --pink: #cf2f6c; --pink-d: #b32459; --select: #dcecf8; --blue: #2468ad;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 60px; }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 400 17px/28px Figtree, -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+h1, h2, h3, p { margin: 0; }
+h1, h2 { font-family: "Pixelify Sans", Figtree, sans-serif; font-weight: 600; text-wrap: balance; }
+h3 { font-size: 18px; line-height: 24px; font-weight: 600; }
+b, strong { font-weight: 600; }
+a { color: var(--blue); }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+/* the menu bar */
+.menubar { position: sticky; top: 0; z-index: 40; height: 36px; padding: 0 20px; display: flex; align-items: center; gap: 4px; background: #f5fafc; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 20px; }
+.menubar a { color: var(--ink); text-decoration: none; padding: 4px 10px; border-radius: 6px; transition: background-color .15s var(--ease); }
+.menubar a:hover { background: rgba(28, 58, 74, .1); }
+.menubar .name { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.menubar .name img { width: 20px; height: 20px; }
+.menubar .end { margin-left: auto; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.menubar a.get { background: var(--pink); color: #fff; font-weight: 600; }
+.menubar a.get:hover { background: var(--pink-d); }
+
+/* a window */
+.win { background: var(--white); border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgba(28, 58, 74, .14); }
+.bar { height: 36px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 20px; color: var(--muted); }
+.bar i { width: 12px; height: 12px; border-radius: 50%; background: #ff6b62; flex: none; }
+.bar i + i { background: #f7bd45; } .bar i + i + i { background: #57c353; }
+.bar span { margin-left: 8px; }
+
+.btn { display: inline-block; padding: 10px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; transition: background-color .15s var(--ease); }
+.btn.main { background: var(--pink); color: #fff; } .btn.main:hover { background: var(--pink-d); }
+.btn.second { background: var(--quiet); color: var(--ink); } .btn.second:hover { background: #e0e8ec; }
