@@ -326,6 +326,7 @@ final class Pet {
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
         if stillness == 2 && !inAir && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
         if mode == .watching && moving { return 30 }      // the quick dash to its seat: smooth, and only for a second
+        if mode == .social && running { return 30 }       // a chase: a few seconds of it, and it's fast
         if inAir || running { return family == .bat && inAir ? 30 : 20 }      // a bat's quick wing beats need more frames
         if moving { return 15 }                           // its pixels are 4 pt wide, so walking looks the same at 15
         switch mode {

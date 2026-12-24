@@ -9,6 +9,7 @@ import Cocoa
 enum Social {
     case greet, approach, boop, sniff, wag, groom, groomed, crouch, pounce, swat, hopBack, bow, chase, flee, tagged, pant,
          honk, proud, startled, scurry, wary, hiss, backOff, blink, snub, confused, mimic, listen, speak,
+         rub,       // a cat pressing its head along its friend as it walks up, before it sits down to wash it
          peek,      // the rat up on its hind legs, looking back at the cat it just got away from
          ride,      // the rat sitting up on the sheep's head, in its curly bangs
          carry      // the sheep holding very still (and very pleased) with the rat on its head
@@ -24,8 +25,51 @@ extension Pet {
             && visiting == nil && pal == nil
     }
 
-    /// From its middle to the tip of its nose, so two pets can meet nose to nose.
-    var noseReach: CGFloat { CGFloat(isBird ? (species == .goose ? 14 : 9) : species == .sheep ? 17 : species == .giraffe ? 16 : 12) * s }
+    /// From its middle to the tip of its nose, on its feet (as drawn), so two pets can meet nose to nose.
+    var noseReach: CGFloat {
+        let cells: Int
+        switch species {
+        case .parrot: cells = 8
+        case .bat: cells = 7
+        case .goose, .redPanda: cells = 16
+        case .dalmatian, .sheep, .giraffe: cells = 17
+        case .fox: cells = 15
+        case .rat: cells = 13
+        default: cells = 14
+        }
+        return CGFloat(cells) * s
+    }
+
+    /// From its middle to its rump (its tail is up, out of the way).
+    var rumpReach: CGFloat {
+        CGFloat(species == .rat ? 9 : species == .giraffe ? 10 : species == .sheep ? 14 : isBird ? 11 : 13) * s
+    }
+
+    /// The same for what it's doing right now: low and stretched forward reaches further, sitting up not as far.
+    private var poseReach: CGFloat {
+        let more: CGFloat
+        switch social {
+        case .crouch, .wary, .startled, .backOff: more = 2
+        case .swat: more = species == .giraffe || species == .sheep ? 0 : -4          // up on its hind legs
+        case .greet, .listen, .speak, .pant, .confused, .blink, .snub, .peek, .proud: more = -3
+        default: more = 0
+        }
+        return noseReach + more * s
+    }
+
+    /// Standing face to face, they shuffle apart until neither one's head is inside the other's.
+    private func keepApart(_ f: Pet, _ dt: Double) {
+        let close: Set<Social> = [.groom, .groomed, .rub, .sniff, .wag, .ride, .carry, .pounce, .hopBack]
+        guard !moving, !f.moving, hopY == 0, f.hopY == 0, !close.contains(social), !close.contains(f.social) else { return }
+        let short = poseReach + f.poseReach - world.scale - abs(f.x - x)
+        guard short > 2 else { return }
+        let step = min(short, 60 * world.scale / 4 * CGFloat(dt)), side: CGFloat = x <= f.x ? -1 : 1
+        if !inPlace { x = floorClamp(x + side * step / 2) }
+        if !f.inPlace { f.x = f.floorClamp(f.x - side * step / 2) }
+    }
+
+    /// In front of the other pet, where they overlap on purpose (a head rub, a wash).
+    private func comeForward() { if !world.hidden { panel.orderFrontRegardless() } }
 
     /// Half its body (without nose and tail): closer than two of these, two pets look stacked on top of each other.
     var bodyHalf: CGFloat {
@@ -263,7 +307,7 @@ extension Pet {
         let extra: CGFloat
         switch g {
         case .boop, .sniff: extra = -1
-        case .groom: extra = -5
+        case .groom: extra = 0
         case .fight: extra = 16
         case .chase, .snub: extra = 12
         case .wary, .hiss: extra = 2
@@ -284,12 +328,19 @@ extension Pet {
                 if !f.inPlace { f.hopV = 200 * s / 4 }
                 socialGoal = nil
             } else {
+                if plot == 0 && abs(f.x - x) > reach + 8 * s && abs(f.x - x) < reach + extra * s { return begun(f) }    // near enough to pounce
                 head(to: f, gap: reach + extra * s, plot == 0 ? 16 : plot == 2 ? 20 : 30)
             }
         } else {
+        // room enough to bow or crouch already: it stays there rather than backing off first
+        if [.fight, .chase, .snub].contains(g) && abs(f.x - x) > reach + 2 * s && abs(f.x - x) < reach + extra * s { return begun(f) }
         // grooming cats sit close enough for their heads to touch; everyone else meets nose to nose (or a hop away)
-        head(to: f, gap: g == .groom ? 11 * s : reach + extra * s, careful ? (family == .cat ? 18 : 26) : 36)
+        head(to: f, gap: g == .groom ? (family == .rodent ? 15 : 12) * s : reach + extra * s, careful ? (family == .cat ? 18 : 26) : 36)
         }
+        begun(f)
+    }
+
+    private func begun(_ f: Pet) {
         world.lastPlay = t
         nextSocial = t + rnd(40, 90)
         f.nextSocial = t + rnd(30, 60)
@@ -297,7 +348,8 @@ extension Pet {
 
     /// Joins (or switches to) a moment with a friend.
     func join(_ k: Social, _ friend: Pet) {
-        social = k; pal = friend; socialT = 0; socialGoal = nil; wiggling = false
+        social = k; pal = friend; socialGoal = nil; wiggling = false
+        socialT = game == nil ? -rnd(0.04, 0.22) : 0           // the friend's a beat behind, so they never move as one
         if mode != .social { setMode(.social) }
     }
 
@@ -354,7 +406,10 @@ extension Pet {
             && allowed(.listening) && !following { endSocial(); return }
         switch social {
         case .chase:
-            go(f.x, speed: socialSpeed, dt, run: true)
+            // up to its tail (or its nose, if it's turned round), never into it; both take a moment to get up to speed
+            let side: CGFloat = x <= f.x ? -1 : 1
+            let gap = noseReach + (f.moving || f.facing == Int(-side) ? f.rumpReach : f.noseReach)
+            if socialT > 0.15 && (f.x - x) * -side > gap { go(f.x + side * gap, speed: socialSpeed * pickUp, dt, run: true) }
         case .backOff:
             if !inPlace {
                 let away: CGFloat = x < f.x ? -1 : 1
@@ -363,11 +418,13 @@ extension Pet {
             }
             if abs(f.x - x) > 1 { facing = f.x > x ? 1 : -1 }
         default:
-            if let g = socialGoal {
+            if socialGoal != nil && leapV != 0 {
+                // mid-leap: it runs on once it lands
+            } else if let g = socialGoal {
                 // still far off: an ordinary walk; the last bit at the scene's own pace (slow and careful, or brisk)
                 let far = social == .approach && abs(g - x) > 40 * s
                 let speed = far ? max(socialSpeed, isBird ? 55 : family == .dog ? 50 : 42) : socialSpeed
-                if go(g, speed: speed, dt, run: socialRun) { socialGoal = nil; moving = false }
+                if go(g, speed: socialRun ? speed * pickUp : speed, dt, run: socialRun) { socialGoal = nil; moving = false }
             } else if social == .snub {
                 if abs(f.x - x) > 1 { facing = f.x > x ? -1 : 1 }          // turns its back
             } else if social == .ride || social == .carry {
@@ -376,8 +433,12 @@ extension Pet {
                 facing = f.x > x ? 1 : -1
             }
         }
+        if game != nil { keepApart(f, dt) }
         if let g = game { runGame(g, f, dt) } else if socialT > 40 { endSocial() }
     }
+
+    /// Setting off on a run: from a standstill to full speed in about a third of a second.
+    private var pickUp: CGFloat { CGFloat(clamp(0.35 + socialT * 2, 0.35, 1)) }
 
     /// Fires once, the frame the scene's clock passes `s` seconds.
     func cross(_ s: Double) -> Bool { stageT >= s && stageT - lastDT < s }
@@ -386,6 +447,11 @@ extension Pet {
         stageT += dt; gameT += dt; lastDT = dt
         if gameT > 40 { endSocial(); return }
         if stage == 0 {                                   // walking up to the friend
+            if g == .groom && social == .approach && socialGoal != nil && abs(f.x - x) < noseReach + f.noseReach - 3 * s {
+                social = .rub; socialSpeed = 24            // the last bit: its head and cheek pressed along the other one
+                comeForward()
+                f.join(.groomed, self)
+            }
             if socialGoal == nil { moving = false; faceEach(f); enter(g, f, 1) }
             else if stageT > 15 { endSocial() }           // couldn't get there: never mind
             return
@@ -411,8 +477,8 @@ extension Pet {
         case (.ride, 1) where plot == 1: break                   // no time for a boop: it's hiding from a cat
         case (.boop, 1), (.sniff, 1), (.wary, 2), (.hiss, 13), (.ride, 1):
             booping(f)
-        case (.groom, 1): join(.groom, f); f.join(.groomed, self); world.synth.play(f.purr)
-        case (.groom, 2): f.join(.groom, self); join(.groomed, f); world.synth.play(purr)
+        case (.groom, 1): join(.groom, f); if f.social != .groomed { f.join(.groomed, self) }; world.synth.play(f.purr)
+        case (.groom, 2): f.comeForward(); f.join(.groom, self); join(.groomed, f); world.synth.play(purr)
         case (.fight, _): break                            // the fight scene handles its own steps
         case (.chase, 1):
             join(.bow, f); f.join(.greet, self)
@@ -454,26 +520,42 @@ extension Pet {
         }
     }
 
-    /// Dogs: noses first, then a polite sniff round the back while the other one wags.
+    /// Dogs: noses first, then the other one turns round, tail going, for a polite sniff at its back end. Often they swap.
     func sniffScene(_ f: Pet) {
+        let (nose, tail) = legs % 2 == 0 ? (self, f) : (f, self)
         switch stage {
         case 1:
             if cross(0.6) { hearts(1) }
-            if stageT > 1.2 {
-                stage = 2; stageT = 0
-                f.join(.wag, self)
-                join(.approach, f)
-                let behind = f.x - CGFloat(f.facing) * 25 * s
-                socialGoal = floorClamp(behind); socialSpeed = 30; socialRun = false
-            }
+            if stageT > 1.2 { turnRound(tail, for: nose) }
         case 2:
-            if socialGoal == nil || stageT > 5 { socialGoal = nil; join(.sniff, f); stage = 3; stageT = 0 }
+            if cross(0.35) {                                          // steps up to it
+                nose.join(.approach, tail)
+                nose.socialGoal = nose.floorClamp(tail.x + (nose.x <= tail.x ? -1 : 1) * (nose.noseReach + tail.rumpReach - 2 * world.scale))
+                nose.socialSpeed = 30; nose.socialRun = false
+            }
+            if stageT > 0.4 && (nose.socialGoal == nil || stageT > 3) {
+                nose.socialGoal = nil; nose.join(.sniff, tail)
+                stage = 3; stageT = 0
+            }
         default:
-            if stageT > 1.8 {
+            if stageT > 1.7 {
+                if legs == 0 && chance(0.5) {                         // and the other way round
+                    legs = 1
+                    tail.facing = nose.x > tail.x ? 1 : -1
+                    turnRound(nose, for: tail)
+                    return
+                }
                 happiness = min(100, happiness + 4); f.happiness = min(100, f.happiness + 5)
+                tail.facing = nose.x > tail.x ? 1 : -1                // turned back to it
                 endSocial(.sit, .stand)
             }
         }
+    }
+
+    private func turnRound(_ q: Pet, for o: Pet) {
+        stage = 2; stageT = 0
+        q.join(.wag, o); o.join(.greet, q)
+        q.facing = o.x > q.x ? -1 : 1
     }
 
     /// Cats: one grooms the other, who leans into it purring; sometimes it returns the favour.
@@ -499,14 +581,15 @@ extension Pet {
         switch stage {
         case 1:                                                       // wind-up
             if stageT < lastDT + 0.001 {
-                a.join(.crouch, b); a.wiggling = true; b.join(.crouch, a)
+                a.join(.crouch, b); a.wiggling = true; b.join(legs == 0 ? .greet : .crouch, a)
                 stageLen = rnd(1.0, 1.6)
             }
+            if legs == 0 && cross(0.45) { b.join(.crouch, a) }                     // the other one catches on
             if stageT > stageLen {
                 stage = 2; stageT = 0
                 a.faceEach(b)
                 a.join(.pounce, b); b.join(.swat, a)
-                let travel = max(0, abs(b.x - a.x) - (a.noseReach + b.noseReach - 6 * s))
+                let travel = max(0, abs(b.x - a.x) - (a.noseReach + b.noseReach - 5 * s))
                 if !a.inPlace { a.hopV = 330 * s / 4; a.leapV = CGFloat(a.facing) * travel / 0.44 } else { a.hopV = 200 * s / 4 }
                 world.synth.play(a.family == .cat ? a.mrrp : a.species.vocal.sound)
                 if chance(0.5) { a.say([a.species == .redPanda ? "HUFF!" : a.family == .cat ? "MRRP!" : a.species.hoofed ? "HMPF!" : "RUFF!"], 1) }
@@ -515,7 +598,7 @@ extension Pet {
             if a.hopY == 0 && stageT > 0.2 {
                 stage = 3; stageT = 0; stageLen = rnd(1.6, 2.2)
                 a.leapV = 0; a.faceEach(b)
-                a.join(.swat, b); b.join(.swat, a); b.swatOffset = 0.07; a.swatOffset = 0
+                a.join(.swat, b); b.join(.swat, a); b.swatOffset = 0.36; a.swatOffset = 0     // turn about: one bats, the other ducks
             }
         case 3:                                                       // the scuffle
             if cross(0.5) || cross(1.3) { (chance(0.5) ? a : b).stars(1) }
@@ -524,9 +607,11 @@ extension Pet {
             if stageT > stageLen {
                 stage = 4; stageT = 0
                 b.join(.hopBack, a); a.join(.crouch, b)
-                b.hopV = 230 * s / 4
-                let back = b.floorClamp(b.x - CGFloat(b.facing) * 55 * s / 4)
-                if !b.inPlace && abs(back - (b.x - CGFloat(b.facing) * 55 * s / 4)) < 1 { b.leapV = -CGFloat(b.facing) * 125 * s / 4 }
+                b.hopV = 260 * b.s / 4
+                b.leapAway(from: a, 260)                              // well clear, with room for another pounce
+                if b.leapV == 0 && !a.inPlace {                       // a wall behind it: the other one springs back instead
+                    a.join(.hopBack, b); a.hopV = 260 * a.s / 4; a.leapAway(from: b, 260)
+                }
             }
         case 4:                                                       // apart again
             if stageT > 0.8 {
@@ -553,17 +638,27 @@ extension Pet {
             if stageT > 1.3 { startLeg(f) }
         case 2:                                                       // running
             let (runner, chaser) = legs % 2 == 0 ? (self, f) : (f, self)
-            if runner.socialGoal == nil { runner.runOff(from: chaser, runner.socialSpeed) }
-            if stageT > 3.5 { runner.socialSpeed = 120 }              // lets itself get caught
-            if (abs(runner.x - chaser.x) < 20 * s && stageT > 0.6) || stageT > 7 {     // nose reaches tail: tagged
+            if stageT > 3 { runner.socialSpeed = 120 }                // lets itself get caught
+            let cornered = runner.socialGoal == nil && runner.hopY == 0       // out of room: it turns to face the music
+            if cornered { runner.facing = chaser.x > runner.x ? 1 : -1 }
+            let touch = chaser.noseReach + (cornered ? runner.noseReach : runner.rumpReach) + 2 * world.scale
+            if (abs(runner.x - chaser.x) < touch && stageT > 0.6 && runner.hopY == 0) || stageT > 7 {     // nose reaches tail: tagged
                 stage = 3; stageT = 0
                 runner.spawnBang()
-                chaser.world.synth.play(chaser.species.vocal.sound)
-                runner.join(.tagged, chaser); chaser.join(.tagged, runner)
-                faceEach(f)
+                world.synth.play(chaser.species.vocal.sound)
+                runner.join(.hopBack, chaser); chaser.join(.greet, runner)
+                if !runner.inPlace {                                  // springs on out of reach and lands turned round
+                    runner.hopV = 230 * runner.s / 4
+                    if !cornered { runner.leapAway(from: chaser, 220) }
+                }
             }
-        case 3:                                                       // tagged: a beat, then swap
-            if stageT > 0.5 {
+        case 3:                                                       // tagged: face to face, a quick bow, then swap
+            let (runner, chaser) = legs % 2 == 0 ? (self, f) : (f, self)
+            if stageT > 0.2 && runner.hopY == 0 && runner.social == .hopBack {
+                runner.facing = chaser.x > runner.x ? 1 : -1
+                if legs + 1 < rounds { chaser.join(.bow, runner); runner.join(.greet, chaser) }
+            }
+            if stageT > (legs + 1 < rounds ? 1.15 : 0.7) {
                 legs += 1
                 if legs < rounds { startLeg(f) } else {
                     stage = 4; stageT = 0
@@ -585,6 +680,10 @@ extension Pet {
         let (runner, chaser) = legs % 2 == 0 ? (self, f) : (f, self)
         runner.join(.flee, chaser); chaser.join(.chase, runner)
         runner.runOff(from: chaser, 185)
+        if let g = runner.socialGoal, (g - runner.x) * (chaser.x - runner.x) > 0 {      // the only way out is past it: up and over
+            runner.hopV = 500 * runner.s / 4
+            runner.leapV = (g > runner.x ? 1 : -1) * (abs(chaser.x - runner.x) + chaser.noseReach + runner.noseReach) / 0.66
+        }
         chaser.socialSpeed = 225
     }
 
@@ -599,7 +698,7 @@ extension Pet {
                     stage = 10; stageT = 0
                     cat.join(.hiss, dog); dog.join(.startled, cat)
                     world.synth.play(cat.species.alarm); cat.say([cat.species == .redPanda ? "HUFF!" : "HSSS!"], 1.2)     // a red panda's huff
-                    if !dog.inPlace { dog.hopV = 170 * s / 4 }
+                    if !dog.inPlace { dog.hopV = 210 * s / 4; dog.leapAway(from: cat, 130) }          // springs back
                     dog.spawnBang()
                 } else { enter(.wary, f, 2) }
             }
@@ -837,7 +936,7 @@ extension Pet {
             }
             if cross(0.22) {
                 other.join(.startled, goose); other.spawnBang()
-                if !other.inPlace && other.family != .turtle { other.hopV = 250 * s / 4 }      // a turtle just pulls in
+                if !other.inPlace && other.family != .turtle { other.hopV = 250 * s / 4; other.leapAway(from: goose, 70) }      // a turtle just pulls in
                 world.synth.play(other.species.vocal.sound)
                 other.say([other.family == .cat ? other.eek : other.species == .sheep ? "BAA!" : other.species == .giraffe ? "HMPF!" : other.family == .dog ? "YIP!" : "SQUAWK!"], 1)
             }
@@ -917,7 +1016,7 @@ extension Pet {
     // MARK: Poses
 
     func socialPose(_ p: inout Pose) {
-        let k = socialT
+        let k = max(0, socialT), t = self.t + danceShift          // on its own clock: two tails never wag as one
         let flap = Int(t / 0.09) % 2 == 0
         let dog = family == .dog, bird = isBird
         if moving {                                       // walking or running: the walk cycle, with the right face
@@ -925,12 +1024,18 @@ extension Pet {
             case .flee, .scurry: p.eyes = .wide; p.tailUp = social == .flee; p.earsFlat = social == .scurry
                 if bird { p.arm = flap ? .raised : .rest }
             case .chase: p.eyes = .happy; p.tailUp = true
+            case .rub: p.eyes = .closed; p.tailUp = true; p.headDX = 1; p.headDY = 1; p.blush = true
             case .backOff: p.earsFlat = true; p.eyes = .sad; p.tailUp = false; if dog { p.mouth = .closed }
             case .honk: p.arm = flap ? .raised : .rest; p.mouth = Int(t / 0.1) % 2 == 0 ? .open : .closed; p.eyes = .angry
                 if species == .goose { p.headDX = 4; p.headDY = 5 }
             default: break
             }
             if dog && social != .backOff { p.mouth = .tongue }
+            if running && [.chase, .flee].contains(social) && (family == .cat || species == .dalmatian || species == .fox) {
+                // flat out: a gallop, stretched right out in the air, then legs gathered under it
+                let beat = (walkT / 0.34).truncatingRemainder(dividingBy: 1)
+                if beat < 0.5 { p.stance = .leap; p.hop = beat > 0.12 && beat < 0.4 ? 2 : 1 }
+            }
             return
         }
         switch social {
@@ -944,6 +1049,8 @@ extension Pet {
             if species == .giraffe { p.stance = .stand; p.headDX = 8; p.headDY = 9; p.mouth = .closed }      // all the way down on its long neck
             else if species == .goose { p.headDX = 4; p.headDY = 9 }            // bends its long neck down to the other's nose
             else if bird { p.headDX = 2; p.headDY = 2 } else { p.stance = .stand; p.headDX = 1; p.tailUp = true; if dog { p.mouth = .closed; p.tail = t * 12 } }
+        case .rub:
+            p.stance = .stand; p.eyes = .closed; p.tailUp = true; p.headDX = 1; p.headDY = 1; p.blush = true
         case .sniff:
             p.stance = .stand; p.headDX = 1; p.headDY = 2; p.eyes = .half; p.mouth = .closed; p.tail = t * 5
             if species == .giraffe { p.headDX = 8; p.headDY = 10 + Int(t / 0.3) % 2 }
@@ -973,9 +1080,10 @@ extension Pet {
             let hit = Int((t + swatOffset) / 0.28) % 2 == 0
             p.stance = .stand; p.tilt = -0.25; p.planted = true; p.slide = hit ? 3 : -1; p.eyes = hit ? .closed : .open
         case .swat:
-            let hit = Int((t + swatOffset) / 0.14) % 2 == 0
-            p.stance = .upright; p.arm = hit ? .raised : .forward
-            p.eyes = hit ? .wide : .closed; p.mouth = hit ? .open : .closed; p.headDX = hit ? 1 : 0
+            // a quick bat, then it draws back with its eyes shut while the other one has a go
+            let beat = (k + swatOffset).truncatingRemainder(dividingBy: 0.72), hit = beat < 0.2, duck = beat > 0.34 && beat < 0.58
+            p.stance = .upright; p.arm = hit ? .raised : .forward; p.lean = duck ? -1 : 0
+            p.eyes = duck ? .closed : .wide; p.mouth = hit ? .open : .closed; p.headDX = hit ? 1 : 0
             p.earsFlat = family == .cat; p.tailUp = true; p.tail = t * 8
         case .hopBack:
             p.stance = hopY > 0 ? .leap : .stand; p.eyes = .wide; p.tailUp = true
