@@ -93,28 +93,32 @@ func drawGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     return Anchors(headX: hx + 14, headTop: hy + 4, headW: 8, eyes: [(hx + 15, hy + 5)], profile: true, neck: collar, hatDX: 1)
 }
 
-/// Nodding off: legs folded, its neck still up and its head drooping. (These two are drawn facing right.)
+/// Nodding off: legs folded, its neck still up, one long curve from its back to its drooping head. (These two are drawn facing right.)
 private let giraffeDozing = [
-    "......................M..M....",
-    "......................YOOY....",
-    ".....................OYYYYY...",
-    "...................SYOYYYYYY..",
-    "...................SSOYYYYYYY.",
-    "...................SOSYYKYYKYW",
-    "...................OOSPPYKKYWW",
-    "...................MYOSYPYYWW.",
-    "...................YYMOO......",
-    "...................YYMM.......",
-    "............YYYYY.YYYMM.......",
-    "........YYYYYYYYYYMMYYY.......",
-    "......YYYYYYYYYYMMYMYYY.......",
-    ".....YYYYYMMMYYMMYYYMMYO......",
-    ".....YYYYYMMMYYYYYYYMMMO......",
-    ".....YYYYYYMYYYYYYYYMMYY......",
-    "....OYYMMYYYYYYYYYYMMMYY......",
-    "MM.SOSOOOOOYYYYYYYYMMOOOO.....",
-    "MMSS.OMYYYYOSSSSSSSSOYYYYYM...",
-    "......MMSSSOSSSSSSSSOSSSSMM...",
+    ".......................M..M....",
+    ".......................YOOY....",
+    "......................OYYYYY...",
+    "....................SYOYYYYYY..",
+    "....................SSOYYYYYYY.",
+    "....................SOSYYKYYKYW",
+    "....................OOSPPYKKYWW",
+    "....................YYOSYPYYWW.",
+    "....................YYYOO......",
+    "...................YMYYY.......",
+    "...................YMYYM.......",
+    "...................YYYMM.......",
+    "..................YYYYYY.......",
+    "..................YMYYYY.......",
+    ".................YMMYMMYY......",
+    "...........YYYYYYYYYMMMYY......",
+    ".......YYYYYYYYYYYYYYMYYY......",
+    "......YYYYMMMYYYYYYYYYYY.......",
+    ".....YYYYYMMMYYYMMYYYYYY.......",
+    ".....YYYYYYMYYYYMMYYYYYY.......",
+    "....OYYMMYYYYYYYYYYYYYYY.......",
+    "MM.SOYOOOOOYYYYYYYYYYYOOO......",
+    "MMSS.OMYYYYOSSSSSSSSSOYYYYYM...",
+    "......MMSSSOSSSSSSSSSOSSSSMM...",
 ]
 /// Fast asleep: curled up in a ball like a calf, its neck wrapped round and its chin on the ground by its hind legs.
 /// (Its body faces left here so its head faces right like every other pose; drawPet turns it back.)
@@ -147,8 +151,8 @@ private func drawSleepingGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Ancho
         for y in -1...1 { for x in 1...2 { art[eye.1 + y][eye.0 + x] = "K" } }
     }
     // breathing: its back sinks a row and comes up again; dozing, its head nods a row lower as well
-    if p.bob > 0 { art.remove(at: p.doze ? 14 : 2) }
-    if p.doze && p.headDY > 0 { art.remove(at: 9) }
+    if p.bob > 0 { art.remove(at: p.doze ? 18 : 2) }
+    if p.doze && p.headDY > 0 { art.remove(at: 10) }
     let x0 = cx - w / 2, y0 = c.h - 1 - art.count
     var map = giraffeMap; map["O"] = .outline
     c.sprite(x0, y0, art.map { String($0) }, map)
