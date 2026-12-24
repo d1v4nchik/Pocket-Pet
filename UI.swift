@@ -414,7 +414,7 @@ struct RootView: View {
         case .ball, .butterfly, .zoomies, .hunt: return "playing"
         case .held: return "being held"
         case .glide: return "floating down"
-        case .party: return "celebrating"
+        case .party: return world.sky.kind == .sunrise ? "watching the sunrise" : "celebrating"
         case .fly: return "flying"
         default:
             if pet.fullness < 25 { return "hungry" }

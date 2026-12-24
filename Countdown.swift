@@ -3,6 +3,7 @@
 // rest of the time it costs a glance at the clock.
 //
 // To see it any time: `PocketPet --countdown` puts midnight half a minute after the app opens.
+// What comes before and after it is in NewYearMoments.swift.
 
 import Cocoa
 
@@ -11,11 +12,16 @@ struct PartyClock {
     /// Seconds to go; below zero, seconds since. Infinite when it isn't New Year's.
     private(set) var left = Double.infinity
     private var midnight = Date.distantPast, nextLook = 0.0
-    private let rehearsal = CommandLine.arguments.contains("--countdown")
+    /// Trying it out: how far off midnight is when the app opens.
+    private static let rehearsal: Double? = {
+        let args = CommandLine.arguments
+        return args.contains("--countdown") ? 30 : args.contains("--stay-up") ? 7200 : args.contains("--sunrise") ? -8 * 3600 : nil
+    }()
+    static var rehearsing: Bool { rehearsal != nil }
 
     /// `t`: the pets' own clock.
     mutating func look(_ t: Double, on: Bool) {
-        if rehearsal { left = 30 - t; return }
+        if let start = Self.rehearsal { left = start - t; return }
         guard on else { left = .infinity; return }
         if t > nextLook {                // which midnight that is, looked up once a minute (you may have changed time zones)
             nextLook = t + 60
@@ -31,6 +37,10 @@ struct PartyClock {
     static let cheerLength = 14.0
     /// Hats on, and nobody nods off: ten minutes before to twenty minutes after.
     var hats: Bool { left <= 600 && left > -1200 }
+    /// From ten past nine until the hats go on: they try to stay up.
+    var lateNight: Bool { left > 600 && left < 10200 }
+    /// New Year's morning, from five until two in the afternoon (for late sleepers).
+    var morning: Bool { left < -5 * 3600 && left > -14 * 3600 }
     /// The number to call out now.
     var count: Int? { left > 0 && left <= 10 ? Int(left.rounded(.up)) : nil }
     var cheering: Bool { left <= 0 && left > -Self.cheerLength }
@@ -42,6 +52,10 @@ extension Pet {
     /// bad moment (in your hand, falling, mid-bite). True: it's busy with the party.
     func party(_ dt: Double) -> Bool {
         let clock = world.partyClock
+        if world.sky.on && !clock.on {
+            if mode == .party { skyThink(dt); return true }
+            return joinSky()
+        }
         if mode == .party {
             guard clock.on else {
                 setMode(.idle); act = isBird ? .stand : .sit; actT = 0; actDur = rnd(3, 6)
@@ -88,6 +102,7 @@ extension Pet {
     /// and they swap, each at its own pace.
     func partyPose(_ p: inout Pose, blink: Bool) {
         let clock = world.partyClock
+        if world.sky.on && !clock.on { skyPose(&p, blink: blink); return }
         p.stance = .sit; p.prop = .none; p.bob = 0; p.tailUp = false; p.arm = .rest
         p.mouth = .closed
         if let n = clock.count {

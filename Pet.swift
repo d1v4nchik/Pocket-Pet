@@ -29,7 +29,8 @@ enum IdleAct { case stand, look, preen, peck, sit, vocal, yawn, flap, hop, gaze,
                 nod,        // the tortoise: slow head bobs
                 chafe,      // the shark: wriggling its belly on the ground, scratching an itch
                 gape,       // the shark: opening and shutting its jaws to settle them
-                habit }     // its own little habit (Habits.swift)
+                habit,      // its own little habit (Habits.swift)
+                drowsy }    // New Year's Eve: fighting to stay awake (NewYearMoments.swift)
 enum FlyGoal { case wander, land }
 
 /// Things a pet has to be on the floor for.
@@ -199,6 +200,10 @@ final class Pet {
     var game: Game?, stage = 0, stageT = 0.0, stageLen = 0.0, gameT = 0.0, lastDT = 0.0, legs = 0, rounds = 1, plot = 0
     var seated = false, popT = 0.0
     var partyBursts = 0               // New Year's: how many handfuls of confetti it's thrown
+    // ... staying up (when it next nods off, whether it's walking to a friend for that, a yawn it's caught), and
+    // watching the sky (how fast it walks to its place, Pip behind Puff and on which side)
+    var nextDrowsy = 0.0, drowsyNext = false, yawnAt = 0.0
+    var skyPace: CGFloat = 0, hiding = false, hideSide: CGFloat = 1
     var nextReact = 0.0, nextBeg = 90.0, nextPeck = 0.0, peckStart = -10.0
     var nextKick = 0.0, kickUntil = 0.0, kicks = 0
     var refuseFacing = 1
@@ -762,6 +767,7 @@ final class Pet {
             inAir = true; vx = 0; vy = 60; flyGoal = .land; afterLand = nil
         }
         if mode == .eating { releaseFood() }
+        if mode == .party { leaveHiding() }
         if mode == .glide { umbrella = false; onLedge = false; ledgeY = 0 }
         mode = m
         modeT = 0
@@ -931,6 +937,7 @@ final class Pet {
                     return
                 }
                 visiting = nil
+                if drowsyNext { getDrowsy(); return }
                 setMode(.idle); act = .stand; actT = 0; actDur = rnd(1.5, 4)
             }
         case .typing:
@@ -1076,7 +1083,7 @@ final class Pet {
             return
         }
         if pal != nil { pal = nil; game = nil; socialGoal = nil }          // a game that got interrupted
-        visiting = nil; napWithFriend = false
+        visiting = nil; napWithFriend = false; drowsyNext = false
         if let c = fleeFrom, family == .rodent { bolt(from: c); return }
         if ambientInterrupt() { return }
         if act == .peek { peekThink(dt); return }
@@ -1110,6 +1117,9 @@ final class Pet {
         case .press:
             break
         case .habit: habitThink(dt)
+        case .drowsy:
+            drowsyThink(dt)
+            if mode != .idle { return }
         case .mousing:
             // the spring: up and forward onto whatever it heard
             if actT >= Pet.mouseLeapAt && actT - dt < Pet.mouseLeapAt && edge == 0 && stillness < 2 {
@@ -1133,12 +1143,16 @@ final class Pet {
         default:
             break
         }
+        if yawnAt > 0 && t > yawnAt {                  // caught a friend's yawn
+            yawnAt = 0
+            if act != .drowsy { act = .yawn; actT = 0; actDur = 1.4 }
+        }
         if actT > actDur { nextAct() }
     }
 
     func nextAct() {
         actT = 0
-        if startHabit() { return }
+        if staysUp() || startHabit() { return }
         let r = Double.random(in: 0..<1)
         if ceilingMode {
             // Fullscreen app: pad along the top edge upside down, now and then stopping to look around.
@@ -3111,6 +3125,7 @@ final class Pet {
             case .gape:                                       // jaws wide, shut, wide again: settling them back in place
                 p.chomp = true; p.mouth = actT.truncatingRemainder(dividingBy: 0.9) < 0.5 ? .open : .closed
                 p.tilt = p.mouth == .open ? 0.08 : 0
+            case .drowsy: drowsyPose(&p, blink: blink)
             case .yawn: p.mouth = actT > 0.2 && actT < 1.1 ? .open : .closed; p.eyes = .closed; p.headDY = -2
             case .gaze: p.eyes = blink ? .closed : .up; if species == .goose { p.headDY = -2 }
             case .hop: if hopY > 0 { p.arm = Int(mt / 0.08) % 2 == 0 ? .raised : .rest; p.stance = .held; p.phase = mt * 6 }
@@ -3181,6 +3196,7 @@ final class Pet {
             case .stretch:
                 p.stance = .stretch; p.eyes = .closed
                 p.mouth = actT > 0.6 && actT < 1.6 ? .open : .closed
+            case .drowsy: drowsyPose(&p, blink: blink)
             case .yawn: p.stance = .sit; p.mouth = actT > 0.2 && actT < 1.1 ? .open : .closed; p.eyes = .closed; p.tailUp = false
             case .gaze: p.stance = .sit; p.eyes = blink ? .closed : .up; p.tailUp = false
             case .vocal: p.stance = .sit; p.mouth = actT < 0.6 ? .open : .closed; p.tailUp = true

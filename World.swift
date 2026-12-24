@@ -337,7 +337,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var activeSinceDrink = 0.0  // real seconds you've been at the computer since your last glass
     private var lastWall = Date()
     private var nextWaterTry = 0.0, waterSnoozes = 0
-    private var sharing = false, hiddenForSharing = false
+    private(set) var sharing = false
+    private var hiddenForSharing = false
     let askCard = FloatingCard()
     private var nextTabPoll = 2.0, awayFromTabs = false
     let defaults = UserDefaults.standard
@@ -364,6 +365,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var cozyMovie: Bool { seasonalLooks && Season.winter.isOn }
     /// New Year's Eve (Countdown.swift).
     var partyClock = PartyClock()
+    let sky = SkyShow()                  // ... the fireworks after it, and the first sunrise (NewYearMoments.swift)
     /// Apps making sound right now (asked off the main thread), so a muted clip in a document isn't taken for a video.
     private var soundingNow: [String] = []
     /// Apps keeping the screen awake (a video player, or a browser playing a clip), with their assertion's name.
@@ -636,6 +638,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         t += dt
         sense()
         partyClock.look(t, on: seasonalLooks && Season.newYear.isOn)
+        sky.update(dt, self)
         updateStats(dt)
         if !hidden { for p in pets { p.update(dt) } }
         for it in items where !it.gone { it.update(dt, world: self) }
@@ -704,7 +707,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         // Only run as fast as the pet needs right now.
         guard !paused else { return }
         let busyItems = items.contains { !$0.resting }
-        let want = hidden ? 1 : max(pets.map(\.wantsFPS).max() ?? 8, busyItems ? 20 : 0)
+        let want = hidden ? 1 : max(pets.map(\.wantsFPS).max() ?? 8, busyItems ? 20 : 0, sky.fps)
         if want > fps { schedule(want); lowSince = t }
         else if want < fps { if t - lowSince > 1.5 { schedule(want) } }
         else { lowSince = t }
