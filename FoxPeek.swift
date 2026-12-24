@@ -32,9 +32,9 @@ private let foxPeek = [
     "OOOOWWOOOOK.KWWWWWK",
     "OOOOOOOOOOKKOOWWWWK",
     "OOOOOOOOOOKOOOOWWK.",
-    "OOOOOKGGGKOOOOOOK..",
-    "OOOOOKGGGKOOOOOK...",
-    "OOOOOKGGGGKOOOK....",
+    "OOKKOOKKOOKOOOOOOK.",
+    "OKGGKKGGKOKOOOOK...",
+    "OKGGGKGGGKKOOK....",
     "KKKKKKKKKKKKKK.....",
 ]
 /// Its two front paws holding on to the edge, drawn over the fox and staying put while it leans in and out.
