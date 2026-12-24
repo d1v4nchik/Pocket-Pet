@@ -767,7 +767,7 @@ struct RootView: View {
                             Button { startRenaming(world, p) } label: {
                                 Text(p.name).font(.system(size: 11, weight: p === pet ? .semibold : .regular))
                                     .foregroundStyle(p === pet ? .primary : .secondary)
-                                    .lineLimit(1).minimumScaleFactor(0.8)
+                                    .lineLimit(1).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
                                     .frame(width: size).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -787,7 +787,7 @@ struct RootView: View {
                             m.lineup = lineup(world); m.page = 0; m.choosing = true
                         }
                         Text(world.multiPets ? "Add" : "Change").font(.system(size: 11)).foregroundStyle(.secondary)
-                            .lineLimit(1).minimumScaleFactor(0.8).frame(width: size)
+                            .lineLimit(1).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true).frame(width: size)
                     }
                 }
             }
