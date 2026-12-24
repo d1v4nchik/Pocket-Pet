@@ -52,7 +52,7 @@ final class Look {
     // MARK: Today's
 
     /// Every look there is, by the season it's for.
-    static let all: [Season: Look] = [.winter: .winter, .newYear: .newYear, .lunarNewYear: .lunarNewYear]
+    static let all: [Season: Look] = [.winter: .winter, .newYear: .newYear, .lunarNewYear: .lunarNewYear, .valentines: .valentines]
     /// The Seasonal looks switch in Settings.
     static var wanted = true
     /// What the menu, the cards and the settings window wear today; nil is the normal look.
@@ -122,6 +122,28 @@ struct PixelArt {
         return (0..<w).map { x in
             let i = x / step, f = Double(x % step) / Double(step), s = f * f * (3 - 2 * f)
             return round(base + amp * (pts[i] * (1 - s) + pts[i + 1] * s))
+        }
+    }
+
+    /// A filled rectangle, colored by place inside it.
+    mutating func box(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ color: (Int, Int) -> UInt32) {
+        for j in 0..<h { for i in 0..<w { set(x + i, y + j, color(i, j)) } }
+    }
+
+    /// Ground with a light, slightly dotted edge. Each bump is a place, a width and a height, placed
+    /// for the menu's 159 pixels; a wider strip repeats them to the left.
+    mutating func hill(_ c: (color: UInt32, light: UInt32), base: Double, _ bumps: [(at: Double, wide: Double, high: Double)]) {
+        for x in 0..<w {
+            let place = Double(((x - w) % 159 + 159) % 159)
+            var rise = base
+            for b in bumps {
+                for shift in [-159.0, 0, 159] {
+                    let away = (place - b.at + shift) / b.wide
+                    rise += b.high * exp(-away * away)
+                }
+            }
+            let top = h - Self.round(rise)
+            for y in top..<h { set(x, y, y == top || (y == top + 1 && (x + y) % 2 == 0) ? c.light : c.color) }
         }
     }
 

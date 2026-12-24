@@ -59,7 +59,6 @@ extension PixelArt {
     static func gate(_ w: Int, _ p: FestivePaint) -> PixelArt {
         let h = 42, mid = w - 38, foot = h - 4
         var a = PixelArt(w, h)
-        // The bumps are placed for the menu's width; a wider strip repeats them to the left.
         a.hill(p.back, base: 11, [(50, 34, 5), (150, 30, 3)])
         a.hill(p.front, base: 5, [(20, 22, 3), (88, 24, 4), (150, 20, 3)])
         for side in [-1, 1] {
@@ -110,10 +109,6 @@ extension PixelArt {
         }
     }
 
-    private mutating func box(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ color: (Int, Int) -> UInt32) {
-        for j in 0..<h { for i in 0..<w { set(x + i, y + j, color(i, j)) } }
-    }
-
     private mutating func post(_ x: Int, from top: Int, to foot: Int, _ p: FestivePaint) {
         box(x - 1, top, 3, foot - top) { i, _ in i == 0 ? p.post.light : i == 2 ? p.post.dark : p.post.color }
     }
@@ -131,22 +126,6 @@ extension PixelArt {
         for side in tips {
             for (dx, dy) in [(1, 0), (1, -1), (2, -2), (2, -3)] { set(mid + side * (half + dx), y + rows - 1 + dy, p.roof.light) }
             set(mid + side * (half + 3), y + rows - 5, p.gold)
-        }
-    }
-
-    /// Ground with a light, slightly dotted edge. Each bump is a place, a width and a height.
-    private mutating func hill(_ c: (color: UInt32, light: UInt32), base: Double, _ bumps: [(at: Double, wide: Double, high: Double)]) {
-        for x in 0..<w {
-            let place = Double(((x - w) % 159 + 159) % 159)
-            var rise = base
-            for b in bumps {
-                for shift in [-159.0, 0, 159] {
-                    let away = (place - b.at + shift) / b.wide
-                    rise += b.high * exp(-away * away)
-                }
-            }
-            let top = h - Self.round(rise)
-            for y in top..<h { set(x, y, y == top || (y == top + 1 && (x + y) % 2 == 0) ? c.light : c.color) }
         }
     }
 }
