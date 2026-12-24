@@ -687,6 +687,40 @@ if let i = args.firstIndex(of: "--simfs"), i + 1 < args.count {   // simulates e
     }
     exit(0)
 }
+if args.contains("--neck-test") {
+    // the giraffe coming down in its real window, for a few seconds: is the window always where the app thinks it is, and
+    // do its feet get to the floor by themselves, never jumping there? (macOS moves or trims windows it doesn't like)
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        let w = World()
+        w.soundOn = false; w.synth.enabled = false
+        let pet = Pet(world: w, record: PetRecord(id: "x", species: .giraffe, name: "N", outfit: Outfit(), fullness: 80, happiness: 80, energy: 80, x: 0))
+        w.pet = pet
+        pet.spawnIn()
+        let a = pet.area(), screen = pet.panel.screen?.frame ?? .zero
+        print("screen \(screen) usable \(a) scale \(pet.s) side \(pet.side)")
+        var wrong = 0, jumps = 0, lastY = pet.y, lastMode = pet.mode, frames = 0
+        let dt = 1.0 / 30
+        while frames < 210 {
+            w.t += dt; frames += 1
+            pet.update(dt)
+            RunLoop.main.run(until: Date().addingTimeInterval(dt))
+            let f = pet.panel.frame, o = pet.windowOrigin()
+            let off = abs(f.minX - o.x) > 1 || abs(f.minY - o.y) > 1 || abs(f.width - pet.side) > 1 || abs(f.height - pet.sideH) > 1
+                || abs(pet.view.frame.height - pet.sideH) > 1
+            let jump = lastY - pet.y > 40 * pet.s / 4
+            if off { wrong += 1 }
+            if jump { jumps += 1 }
+            if off && wrong < 6 || jump || pet.mode != lastMode || frames % 10 == 1 {
+                print(String(format: "%.2f %@ feet %.0f above the floor, neck %.0f, window y %.0f (meant %.0f) h %.0f (meant %.0f) view h %.0f%@%@", Double(frames) * dt,
+                             "\(pet.mode)", pet.y - a.minY, pet.neck, f.minY, o.y, f.height, pet.sideH, pet.view.frame.height, off ? "  WRONG" : "", jump ? "  JUMP" : ""))
+            }
+            lastY = pet.y; lastMode = pet.mode
+        }
+        print("window wrong in \(wrong) of \(frames) frames, \(jumps) jumps")
+    }
+    exit(0)
+}
 if let i = args.firstIndex(of: "--bellprobe"), i + 1 < args.count {
     // runs the real banner watcher for 15 s and writes down what it saw
     var out = "trusted=\(AXIsProcessTrusted())\n"
