@@ -12,6 +12,7 @@ final class UIModel: ObservableObject {
     @Published var draft = ""
     @Published var names: [String: String] = [:]      // pets being renamed in the Pets tab, by id
     @Published var renaming: String?                   // which one has its name field open
+    @Published var choosing = false                    // the Pets tab shows every pet (its + was pressed), not just the ones out
     @Published var focus: String?
     @Published var mbLink = ""                         // a ManageBac calendar link being pasted in                      // several pets: which one the menu is looking after (nil: your main pet)
     @Published var calWay = 0          // which way to connect Google Calendar is open: 1 link, 2 Mac, 3 sign in
@@ -98,7 +99,7 @@ struct Tile: View {
         let dressed = on && snow != nil ? look : nil
         Button(action: action) {
             Group {
-                if let img { Pixel(img: img).padding(size * 0.16).offset(y: dressed?.tileDrop ?? 0) }
+                if let img { Pixel(img: img).padding(size * 0.16).offset(y: (dressed?.tileDrop ?? 0) * min(1, size / 48)) }
                 else { Image(systemName: symbol ?? "circle").font(.system(size: size * 0.4, weight: .regular)) }
             }
             .frame(width: size, height: size)
@@ -239,7 +240,7 @@ struct RootView: View {
                 tabs
                 Group {
                     switch m.tab {
-                    case 0: petsTab(world, main)
+                    case 0: petsTab(world, main, pet)
                     case 1: closetTab(world, pet)
                     case 2: musicTab(world)
                     default: settingsTab(world)
@@ -280,8 +281,7 @@ struct RootView: View {
                     // pick which pet to feed, play with and dress up
                     ForEach(world.pets, id: \.id) { p in
                         Tile(img: world.faceImage(p.species), help: "Look after \(p.name)", selected: p === pet, size: 26) {
-                            if m.editing { world.rename(pet, m.draft); m.editing = false }   // a name half-typed for the last pet still counts
-                            m.focus = p === world.pet ? nil : p.id
+                            lookAfter(world, p, insteadOf: pet)
                         }
                     }
                 }
@@ -608,23 +608,93 @@ struct RootView: View {
 
     // MARK: Tabs
 
-    func petsTab(_ world: World, _ pet: Pet) -> some View {
-        // rows of five, so every pet fits inside the menu however many there are
-        let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
-        let multi = world.multiPets
+    /// The menu turns to another of your pets.
+    func lookAfter(_ world: World, _ p: Pet, insteadOf last: Pet) {
+        if m.editing { world.rename(last, m.draft); m.editing = false }   // a name half-typed for the last pet still counts
+        m.focus = p === world.pet ? nil : p.id
+    }
+
+    /// Only the pets that are out, so the menu stays small however many there are to pick from; the + shows them all.
+    @ViewBuilder
+    func petsTab(_ world: World, _ main: Pet, _ pet: Pet) -> some View {
+        if m.choosing { allPets(world, main) } else { myPets(world, main, pet) }
+    }
+
+    /// Click a pet to look after it, its name to rename it, right-click for the rest. In a seasonal look the art (snow, say)
+    /// lies only on the pet you're looking after: they're all yours here, so it would mark nothing on every one.
+    func myPets(_ world: World, _ main: Pet, _ pet: Pet) -> some View {
+        let several = world.pets.count > 1
+        let size: CGFloat = world.pets.count > 4 ? 40 : 48         // five pets and the + still fit the menu's width
         return VStack(alignment: .leading, spacing: 8) {
+            GlassGroup {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(world.pets, id: \.id) { p in
+                        VStack(spacing: 4) {
+                            Tile(img: world.faceImage(p.species),
+                                 help: several && p === main ? "\(p.name) the \(p.species.title): your main pet" : "\(p.name) the \(p.species.title)",
+                                 selected: true, size: size, badge: several && p === main ? "star.fill" : nil,
+                                 strength: p === pet ? 1 : 0.5,
+                                 snow: p === pet ? Species.allCases.firstIndex(of: p.species) : nil) {
+                                lookAfter(world, p, insteadOf: pet)
+                            }
+                            Button { startRenaming(world, p) } label: {
+                                Text(p.name).font(.system(size: 11, weight: p === pet ? .semibold : .regular))
+                                    .foregroundStyle(p === pet ? .primary : .secondary)
+                                    .lineLimit(1).minimumScaleFactor(0.8)
+                                    .frame(width: size).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Rename \(p.name)")
+                        }
+                        .contextMenu {
+                            Button("Rename \(p.name)") { startRenaming(world, p) }
+                            if p !== main {
+                                Button("Make \(p.name) my main pet") { world.makeMain(p); m.refresh() }
+                                Button("Send \(p.name) home") { world.toggleCompanion(p.species); m.refresh() }
+                            }
+                        }
+                    }
+                    VStack(spacing: 4) {
+                        Tile(symbol: "plus", help: world.multiPets ? "Bring out more pets, or send some home" : "Pick another pet", size: size) {
+                            m.choosing = true
+                        }
+                        Text(world.multiPets ? "Add" : "Change").font(.system(size: 11)).foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.8).frame(width: size)
+                    }
+                }
+            }
+            if let p = world.pets.first(where: { $0.id == m.renaming }) {
+                TextField(p.species.title, text: Binding(get: { m.names[p.id] ?? p.name }, set: { m.names[p.id] = $0 }))
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
+                    .focused($naming)
+                    .id(p.id)
+                    .onAppear { DispatchQueue.main.async { naming = true } }
+                    .onSubmit { finishRenaming(world, p) }
+                    .onChange(of: naming) { focused in if !focused && m.renaming == p.id { finishRenaming(world, p) } }
+            }
+        }
+    }
+
+    /// Every pet there is, small, eight in a row; the ones that are out are marked (and wear the season's art).
+    func allPets(_ world: World, _ main: Pet) -> some View {
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: 8)
+        let multi = world.multiPets
+        return VStack(alignment: .leading, spacing: 9) {
             GlassGroup {
                 LazyVGrid(columns: cols, spacing: 8) {
                     ForEach(Species.lineup) { sp in
                         let friend = world.companions.first { $0.species == sp }
-                        let main = pet.species == sp
-                        // one pet: tap to switch. Several: tap to bring a pet along or send it home; the star marks your main pet
+                        let isMain = main.species == sp
+                        let tip: String = isMain ? "\(main.name) the \(sp.title)" : !multi ? sp.title
+                            : friend != nil ? "Send \(friend!.name) home" : "Bring a \(sp.title) along"
+                        // one pet: click to switch. Several: click to bring a pet along or send it home
                         Tile(img: world.faceImage(sp),
-                             help: main ? "\(pet.name) the \(sp.title): your main pet" : !multi ? sp.title
-                                   : friend.map { "Send \($0.name) home" } ?? "Bring a \(sp.title) along",
-                             selected: main || friend != nil, size: 48, badge: main && multi ? "star.fill" : nil,
-                             strength: main ? 1 : 0.5, snow: Species.allCases.firstIndex(of: sp)) {
-                            if multi && !main { world.toggleCompanion(sp) } else { world.changeSpecies(to: sp) }
+                             help: tip,
+                             selected: isMain || friend != nil, size: 32,
+                             strength: isMain ? 1 : 0.5, snow: Species.allCases.firstIndex(of: sp)) {
+                            if !multi { world.changeSpecies(to: sp); m.choosing = false }
+                            else if !isMain { world.toggleCompanion(sp) }
                             m.refresh()
                         }
                         .contextMenu {
@@ -633,64 +703,19 @@ struct RootView: View {
                     }
                 }
             }
-            if multi {
-                namesList(world)
-                if world.companions.isEmpty || world.companions.count >= World.maxCompanions {
-                    hint(world.companions.isEmpty ? "Tap pets to bring them along." : "That's the most pets at once (5). Tap one to send it home.")
-                }
+            HStack(spacing: 8) {
+                hint(!multi ? "Click a pet to switch to it"
+                     : world.companions.count >= World.maxCompanions ? "That's the most at once (5). Click one to send it home"
+                     : "Click a pet to bring it out or send it home")
+                Spacer(minLength: 0)
+                Button("Done") { m.choosing = false }.buttonStyle(Pill()).fixedSize()
             }
         }
     }
 
-    /// Several pets: each one by name, your main pet first with its star. Click a name to rename it.
-    func namesList(_ world: World) -> some View {
-        VStack(spacing: 4) {
-            ForEach(world.pets, id: \.id) { p in
-                let main = p === world.pet
-                HStack(spacing: 8) {
-                    Pixel(img: world.faceImage(p.species)).frame(width: 18, height: 18)
-                    if m.renaming == p.id {
-                        TextField(p.species.title, text: Binding(get: { m.names[p.id] ?? p.name }, set: { m.names[p.id] = $0 }))
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12))
-                            .focused($naming)
-                            .onAppear { DispatchQueue.main.async { naming = true } }
-                            .onSubmit { finishRenaming(world, p) }
-                            .onChange(of: naming) { focused in if !focused && m.renaming == p.id { finishRenaming(world, p) } }
-                    } else {
-                        Button {
-                            if let id = m.renaming, let q = world.pets.first(where: { $0.id == id }) { finishRenaming(world, q) }
-                            m.names[p.id] = p.name; m.renaming = p.id
-                        } label: {
-                            HStack(spacing: 5) {
-                                Text(p.name).font(.system(size: 12.5, weight: main ? .semibold : .regular)).lineLimit(1)
-                                Image(systemName: "pencil").font(.system(size: 10)).foregroundStyle(.secondary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Rename \(p.name)")
-                    }
-                    Spacer(minLength: 4)
-                    if main {
-                        HStack(spacing: 3) {
-                            Image(systemName: "star.fill").font(.system(size: 9, weight: .bold))
-                            Text("Main").font(.system(size: 11.5, weight: .semibold))
-                        }
-                        .foregroundStyle(accent)
-                        .padding(.horizontal, 6)
-                        .help("Your main pet: the menu, dress-up and reminders are about it")
-                    } else {
-                        Button("Make main") { world.makeMain(p); m.refresh() }
-                            .buttonStyle(Pill())
-                            .lineLimit(1)
-                            .fixedSize()
-                            .help("Make \(p.name) your main pet")
-                    }
-                }
-                .frame(height: 24)
-            }
-        }
+    func startRenaming(_ world: World, _ p: Pet) {
+        if let id = m.renaming, let q = world.pets.first(where: { $0.id == id }) { finishRenaming(world, q) }
+        m.names[p.id] = p.name; m.renaming = p.id
     }
 
     func finishRenaming(_ world: World, _ p: Pet) {

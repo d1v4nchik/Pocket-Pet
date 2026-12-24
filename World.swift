@@ -2253,7 +2253,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         // names typed but not confirmed with Return still count
         if ui.editing { rename(focusedPet, ui.draft) }
         for (id, n) in ui.names { if let p = pets.first(where: { $0.id == id }) { rename(p, n) } }
-        ui.editing = false; ui.names = [:]; ui.renaming = nil
+        ui.editing = false; ui.names = [:]; ui.renaming = nil; ui.choosing = false
         ui.tab = 0; ui.closetPart = 0              // the menu always opens on Pets again, whatever tab you left it on
     }
 
