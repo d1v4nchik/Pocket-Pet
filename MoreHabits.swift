@@ -73,7 +73,7 @@ extension Pet {
     }
 
     func otherHabitPose(_ p: inout Pose, blink: Bool) {
-        let k = actT
+        let k = actT * habitPace
         p.habit = k; p.habitNo = habitNo; p.bob = 0; p.mouth = .closed
         p.eyes = blink ? .closed : .open
         switch species {

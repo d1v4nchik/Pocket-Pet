@@ -629,7 +629,7 @@ extension Pet {
             if stageT > 1.3 { startLeg(f) }
         case 2:                                                       // running
             let (runner, chaser) = legs % 2 == 0 ? (self, f) : (f, self)
-            if stageT > 3 { runner.socialSpeed = 120 }                // lets itself get caught
+            if stageT > 3 { runner.socialSpeed = 105 }                // lets itself get caught
             let cornered = runner.socialGoal == nil && runner.hopY == 0       // out of room: it turns to face the music
             if cornered { runner.facing = chaser.x > runner.x ? 1 : -1 }
             let touch = chaser.noseReach + (cornered ? runner.noseReach : runner.rumpReach) + 2 * world.scale
@@ -670,12 +670,12 @@ extension Pet {
         stage = 2; stageT = 0
         let (runner, chaser) = legs % 2 == 0 ? (self, f) : (f, self)
         runner.join(.flee, chaser); chaser.join(.chase, runner)
-        runner.runOff(from: chaser, 185)
+        runner.runOff(from: chaser, 160)
         if let g = runner.socialGoal, (g - runner.x) * (chaser.x - runner.x) > 0 {      // the only way out is past it: up and over
             runner.hopV = 500 * runner.s / 4
             runner.leapV = (g > runner.x ? 1 : -1) * (abs(chaser.x - runner.x) + chaser.noseReach + runner.noseReach) / 0.66
         }
-        chaser.socialSpeed = 225
+        chaser.socialSpeed = 195
     }
 
     /// A cat and a dog: a careful sniff. Fine, a boop. Not fine: a hiss, the dog backs off, the cat calms down
@@ -1044,7 +1044,7 @@ extension Pet {
 
     private func socialLook(_ p: inout Pose) {
         let k = max(0, socialT), t = self.t + danceShift          // on its own clock: two tails never wag as one
-        let flap = Int(t / 0.09) % 2 == 0
+        let flap = Int(t / 0.125) % 2 == 0
         let dog = family == .dog, bird = isBird
         if moving {                                       // walking or running: the walk cycle, with the right face
             switch social {
@@ -1053,7 +1053,7 @@ extension Pet {
             case .chase: p.eyes = .happy; p.tailUp = true
             case .rub: p.eyes = .closed; p.tailUp = true; p.headDX = 1; p.headDY = 1; p.blush = true
             case .backOff: p.earsFlat = true; p.eyes = .sad; p.tailUp = false; if dog { p.mouth = .closed }
-            case .honk: p.arm = flap ? .raised : .rest; p.mouth = Int(t / 0.1) % 2 == 0 ? .open : .closed; p.eyes = .angry
+            case .honk: p.arm = flap ? .raised : .rest; p.mouth = Int(t / 0.16) % 2 == 0 ? .open : .closed; p.eyes = .angry
                 if species == .goose { p.headDX = 4; p.headDY = 5 }
             default: break
             }
@@ -1073,7 +1073,7 @@ extension Pet {
             p.stance = .stand; p.tailUp = true; if dog { p.mouth = .tongue; p.wag(t, species) }
         case .wiggle:                                      // low, eyes wide, bum going: about to spring
             p.stance = .crouch; p.eyes = .wide; p.tailUp = true; p.tail = t * 3; if dog { p.wag(t, species, 0.8) }; p.earsFlat = family == .cat
-            p.wiggle = Int(t / 0.08) % 2 == 0 ? 1 : -1
+            p.wiggle = Int(t / 0.13) % 2 == 0 ? 1 : -1
         case .stare:                                       // not blinking. Not blinking
             p.stance = .sit; p.eyes = .wide; p.tailUp = false; p.bob = 0
         case .chatter:                                     // a cat's teeth going at something it can't reach
@@ -1085,7 +1085,7 @@ extension Pet {
             p.stance = .stand; p.mouth = .open; p.eyes = k > 0.6 && k < 1.1 ? .closed : .happy; p.chomp = true; p.tailUp = true
             if dog { p.wag(t, species, 0.5); p.earsFlat = true }
         case .slurp:                                       // big licks
-            let lick = Int(k / 0.28) % 2 == 0
+            let lick = Int(k / 0.36) % 2 == 0
             p.stance = .stand; p.eyes = .happy; p.tailUp = true; p.tail = t * 3; if dog { p.wag(t, species) }; p.mouth = lick ? .tongue : .closed
             p.headDX = 1; p.headDY = lick ? 0 : 1
         case .longLick:                                    // the giraffe's long tongue, from all the way down there
@@ -1128,7 +1128,7 @@ extension Pet {
             p.stance = .stand; p.eyes = .happy; p.tailUp = true
             if dog { p.wag(t, species); p.mouth = .tongue }
         case .groom:
-            let lick = Int(k / 0.3) % 2 == 0
+            let lick = Int(k / 0.36) % 2 == 0
             p.stance = .sit; p.tailUp = false; p.eyes = .closed
             p.headDX = lick ? 1 : 0; p.headDY = lick ? 1 : 0; p.mouth = lick ? .tongue : .closed
             if family == .rodent { p.arm = .lick; p.headDX = 0; p.headDY = 0 }        // scrubbing its face with both paws
@@ -1139,7 +1139,7 @@ extension Pet {
             p.stance = .upright; p.arm = .raised; p.phase = t * 9; p.eyes = .wide; p.tailUp = true
         case .crouch:
             p.stance = .crouch; p.eyes = .wide; p.tailUp = true; p.tail = t * 3; if dog { p.wag(t, species, 0.8) }; p.earsFlat = family == .cat
-            if wiggling { p.wiggle = Int(t / 0.08) % 2 == 0 ? 1 : -1 }
+            if wiggling { p.wiggle = Int(t / 0.13) % 2 == 0 ? 1 : -1 }
             if dog { p.mouth = .tongue }
         case .pounce:
             p.stance = hopY > 0 ? .leap : .crouch; p.eyes = .wide; p.mouth = .open; p.earsFlat = family == .cat
@@ -1177,7 +1177,7 @@ extension Pet {
             p.stance = .sit; p.eyes = .happy; p.bob = 0; p.tailUp = true; p.tail = t * 3
             p.mouth = Int(t / 0.2) % 2 == 0 ? (dog ? .tongue : .open) : .closed
         case .honk:
-            p.mouth = Int(t / 0.1) % 2 == 0 ? .open : .closed; p.eyes = .angry; p.arm = flap ? .raised : .rest
+            p.mouth = Int(t / 0.16) % 2 == 0 ? .open : .closed; p.eyes = .angry; p.arm = flap ? .raised : .rest
             if species == .goose { p.headDX = 6; p.headDY = 8 } else { p.headDX = 2; p.headDY = 2 }
         case .proud:
             p.headDY = -3; p.eyes = k < 1.0 ? .closed : .open

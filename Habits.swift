@@ -27,6 +27,19 @@ extension Species {
 }
 
 extension Pet {
+    /// How fast the habit it's doing plays (1: as written). Slows all of it together, so hearts and words still come at
+    /// the right moment: quick little moves need time to be seen at ten frames a second.
+    var habitPace: Double {
+        switch (species, habitNo) {
+        case (.rat, 1): return 0.7                                              // hide and seek in the teacup
+        case (.calico, _), (.bat, 0), (.shark, 1), (.fox, _): return 0.75
+        case (.ginger, 2), (.tuxedo, _), (.turtle, 1), (.goose, 1), (.rat, 0), (.sheep, 1): return 0.8
+        case (.goose, _), (.siamese, _), (.dalmatian, _), (.parrot, _), (.ginger, 1), (.redPanda, 0): return 0.85
+        case (.turtle, _), (.shark, _), (.bat, _): return 0.9
+        default: return 1
+        }
+    }
+
     /// Starts its habit if it's time for one and there's nothing in the way.
     func startHabit() -> Bool {
         guard t > nextHabit, !inAir, hopY == 0, stillness < 2,
@@ -38,14 +51,14 @@ extension Pet {
         let all = [species.habitLength] + others.map { Optional($0) }
         guard let next = (1...all.count).map({ (habitNo + $0) % all.count }).first(where: { all[$0] != nil }), let len = all[next] else { return false }
         habitNo = next
-        act = .habit; actT = 0; actDur = len
+        act = .habit; actT = 0; actDur = len / habitPace
         // about every two to five minutes, and far less often when nobody's been around to see it
         nextHabit = t + rnd(120, 300) * (t - world.lastPlay > 180 ? 3 : 1)
         return true
     }
 
     func habitThink(_ dt: Double) {
-        func at(_ s: Double) -> Bool { actT >= s && actT - dt < s }
+        func at(_ s: Double) -> Bool { actT * habitPace >= s && (actT - dt) * habitPace < s }
         if habitNo > 0 { otherHabitThink(at: at); return }
         let f = Double(facing), hx = Double(head.x), hy = Double(head.y)
         func heart() { spawn(.softHeart, hx + f * 6, hy - 1, vx: f * 0.3, vy: -2.4, life: 1.8) }
@@ -62,7 +75,7 @@ extension Pet {
 
     func habitPose(_ p: inout Pose, blink: Bool) {
         if habitNo > 0 { otherHabitPose(&p, blink: blink); return }
-        let k = actT
+        let k = actT * habitPace
         p.habit = k; p.bob = 0; p.mouth = .closed
         switch species {
         case .goose:

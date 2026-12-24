@@ -33,13 +33,13 @@ enum Move {
 
 /// One step of a scene: what each of the two does, for how long (it also waits until both have got where they're going).
 struct Beat {
-    var a: Move, b: Move, len: Double
+    var a: Move, b: Move, len: Double                // (a little longer than listed, never under a second: time to read it)
     var says = "", answers = ""
     var love = false, bang = false, stars = false, crumbs = false
 
     init(_ a: Move, _ b: Move, _ len: Double, says: String = "", answers: String = "", love: Bool = false,
          bang: Bool = false, stars: Bool = false, crumbs: Bool = false) {
-        self.a = a; self.b = b; self.len = len; self.says = says; self.answers = answers
+        self.a = a; self.b = b; self.len = max(1, len * 1.15); self.says = says; self.answers = answers
         self.love = love; self.bang = bang; self.stars = stars; self.crumbs = crumbs
     }
 }
@@ -118,7 +118,7 @@ extension Pet {
             let g = floorClamp(x + side * d * s4)
             socialGoal = abs(g - x) < 6 ? nil : g; socialSpeed = v; socialRun = v >= 90
         case .run(let s):
-            join(s, o); dashOff(from: o, 185)
+            join(s, o); dashOff(from: o, 160)
         case .chase(let v): join(.chase, o); socialSpeed = v
         case .trail(_, let v): join(.trail, o); socialSpeed = v
         case .spring:

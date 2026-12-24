@@ -375,7 +375,7 @@ final class Pet {
         if !particles.isEmpty { return 12 }               // hearts and notes float slowly
         switch mode {
         case .idle where act == .press: return 15            // the paw on the glass is animated
-        case .listening where species != .bat && dancingShow(): return 14     // its own dance has jumps in it (about 7 s in every 40)
+        case .listening where species != .bat && dancingShow(): return 14     // its own dance has jumps in it (about 10 s in every 40)
         case .idle where act == .shakeOff: return 20         // a second of quick shaking
         case .idle where act == .peek: return peekSliding ? 20 : 8
         case .idle where act == .habit: return habitNo == 0 && (species == .siamese || species == .dalmatian || species == .bat) ? 6 : species == .sheep ? 20 : 10
@@ -955,7 +955,7 @@ final class Pet {
                 setMode(.idle)
                 return
             }
-            if modeT > 2.8 { setMode(.sleeping) }
+            if modeT > 3.8 { setMode(.sleeping) }
         case .sleeping:
             if t > nextZ { nextZ = t + rnd(1.0, 1.6); spawnZ() }
             if startledByMusic() { return }
@@ -973,7 +973,8 @@ final class Pet {
         case .waking:
             // coming back to press play wakes it gently a moment before the music starts: that's still a fright
             if modeT < 3, startledByMusic() { return }
-            if modeT > 2.6 {
+            // (a good stretch first, cut short if you're already typing or watching something)
+            if modeT > 3.8 || modeT > 2.6 && (world.typingNow || world.videoPlaying || world.musicPlaying) {
                 if world.typingNow { setMode(.typing); return }
                 if t - sleptAt > 60 && sleptAt > 0 { say([t - sleptAt > 1800 ? "GOOD MORNING!" : "HI!"], 1.8) }
                 sleptAt = 0
@@ -1001,7 +1002,7 @@ final class Pet {
             if t > agendaUntil || (world.typingNow && world.lastKeyT > t - modeT + 0.5) { setMode(.idle) }
         case .zoomies:
             if world.typingNow || world.videoPlaying { setMode(.idle); return }
-            if go(walkTarget, speed: 250, dt, run: true) {
+            if go(walkTarget, speed: 200, dt, run: true) {
                 zoomLeft -= 1
                 if zoomLeft <= 0 {
                     setMode(.idle); act = family == .cat ? .groom : .sit; actT = 0; actDur = 3
@@ -1113,7 +1114,7 @@ final class Pet {
         }
         switch act {
         case .look, .rear:
-            if Int(actT / 0.9) != Int((actT - dt) / 0.9) && chance(0.5) && edge == 0 { facing = -facing; turnAt = t }
+            if Int(actT / 1.4) != Int((actT - dt) / 1.4) && chance(0.6) && edge == 0 { facing = -facing; turnAt = t }
         case .press:
             break
         case .habit: habitThink(dt)
@@ -1145,7 +1146,7 @@ final class Pet {
         }
         if yawnAt > 0 && t > yawnAt {                  // caught a friend's yawn
             yawnAt = 0
-            if act != .drowsy { act = .yawn; actT = 0; actDur = 1.4 }
+            if act != .drowsy { act = .yawn; actT = 0; actDur = Pet.yawnLength }
         }
         if actT > actDur { nextAct() }
     }
@@ -1195,7 +1196,7 @@ final class Pet {
         case .bird:
             switch r {
             case ..<0.34: startWalk(); return
-            case ..<0.48: act = .look; actDur = rnd(2, 4)
+            case ..<0.48: act = .look; actDur = rnd(3, 5)
             case ..<0.58: act = .sit; actDur = rnd(5, 12)
             case ..<0.66: act = .preen; actDur = rnd(2, 3.5)
             case ..<0.74: act = .peck; actDur = rnd(1.5, 3)
@@ -1220,9 +1221,9 @@ final class Pet {
             case ..<0.26: startWalk(); return
             case ..<0.40: act = .sit; actDur = rnd(5, 14)
             case ..<0.50: act = .lie; actDur = rnd(8, 20)
-            case ..<0.60: act = .groom; actDur = rnd(3, 6)
-            case ..<0.65: act = .stretch; actDur = 2.2
-            case ..<0.71: act = .look; actDur = rnd(2, 4)
+            case ..<0.60: act = .groom; actDur = Bool.random() ? 4.2 : 8.4
+            case ..<0.65: act = .stretch; actDur = 3.2
+            case ..<0.71: act = .look; actDur = rnd(3, 5)
             case ..<0.74: act = .vocal; actDur = 1.0
                 say([(species == .redPanda ? ["EEP", "EEP EEP", "HUFF?"] : ["MEOW", "MRRP?", "MEW"]).randomElement()!], 1.0)
             case ..<0.80:
@@ -1271,8 +1272,8 @@ final class Pet {
             case ..<0.34: startWalk(); return
             case ..<0.48: act = .sit; actDur = rnd(4, 10)
             case ..<0.58: act = .lie; actDur = rnd(6, 16)
-            case ..<0.64: act = .stretch; actDur = 1.8
-            case ..<0.70: act = .look; actDur = rnd(2, 4)
+            case ..<0.64: act = .stretch; actDur = 2.8
+            case ..<0.70: act = .look; actDur = rnd(3, 5)
             case ..<0.74: act = .vocal; actDur = 0.9; say([species.vocal.word + "!"], 0.9)
             case ..<0.79: zoomLeft = Int.random(in: 3...4); setMode(.zoomies); return
             case ..<0.84: act = .hop; actDur = 0.8; hopV = 300 * s / 4
@@ -1284,7 +1285,7 @@ final class Pet {
         }
         trueToLife()
         pickGooseRest()
-        if energy < 30 && chance(0.3) { act = .yawn; actDur = 1.4 }
+        if energy < 30 && chance(0.3) { act = .yawn; actDur = Pet.yawnLength }
     }
 
     /// Swaps an everyday act the animal wouldn't really do for one it would.
@@ -1299,8 +1300,8 @@ final class Pet {
             }
         case .goose:
             switch act {
-            case .hop: now(.pump, 1.8, 2.4)
-            case .flap: if chance(0.5) { now(.shakeOff, 0.9, 1.2) }
+            case .hop: now(.pump, 2.7, 3.6)
+            case .flap: if chance(0.5) { now(.shakeOff, 1.3, 1.6) }
             case .peck: actDur = rnd(3, 7)            // geese graze for a good while
             default: break
             }
@@ -1309,7 +1310,7 @@ final class Pet {
         case .ginger, .siamese, .tuxedo, .calico:
             if act == .gaze || (act == .sit && chance(0.25)) { now(.knead, 5, 10) }
         case .dalmatian:
-            if act == .hop || (act == .stretch && chance(0.4)) { now(.shakeOff, 1, 1.3) }
+            if act == .hop || (act == .stretch && chance(0.4)) { now(.shakeOff, 1.4, 1.7) }
         case .fox:
             if (act == .hop || ((act == .look || act == .gaze) && chance(0.4))) && edge == 0 && !wallMode && stillness < 2 { now(.mousing, 4.6, 5.4) }
         case .sheep:
@@ -2507,7 +2508,7 @@ final class Pet {
     func makePose() -> Pose {
         var p = Pose()
         let blink = t < blinkUntil
-        let flapFast = Int(mt / 0.09) % 2 == 0
+        let flapFast = Int(mt / 0.125) % 2 == 0
         let wag = family == .dog && (mode == .petted || mode == .vocal || mode == .ball || mode == .eating || mode == .landing
                                      || (mode == .idle && happiness > 70 && (act == .stand || act == .sit)))
         p.outfit = outfit
@@ -2606,14 +2607,14 @@ final class Pet {
             else if agendaProp == .glass { p.eyes = .open; p.tail = mt * 3; p.tailUp = true }
         case .yawning:
             if isBird {
-                if modeT < 1.2 { p.mouth = .open; p.eyes = .closed; p.headDY = -2; p.arm = .raised }
-                else { p.stance = .sit; p.bob = 0; p.eyes = Int(modeT * 5) % 2 == 0 ? .closed : .half; birdSleepHead(&p, k: min(1, (modeT - 1.2) / 1.2)) }
+                if modeT < 1.6 { p.mouth = .open; p.eyes = .closed; p.headDY = -2; p.arm = .raised }
+                else { p.stance = .sit; p.bob = 0; p.eyes = Int(modeT * 2.5) % 2 == 0 ? .closed : .half; birdSleepHead(&p, k: min(1, (modeT - 1.6) / 1.8)) }
             } else {
-                if modeT < 1.2 { p.stance = .sit; p.mouth = .open; p.eyes = .closed; p.tailUp = false }
-                else if modeT < 2.0 { p.stance = .lie; p.eyes = Int(modeT * 5) % 2 == 0 ? .closed : .half }
+                if modeT < 1.8 { p.stance = .sit; p.mouth = .open; p.eyes = .closed; p.tailUp = false }
+                else if modeT < 3.0 { p.stance = .lie; p.eyes = Int(modeT * 2.5) % 2 == 0 ? .closed : .half }
                 else { p.stance = .curl; p.eyes = .closed }
             }
-            p.nightcap = world.isNight && modeT > 2.0
+            p.nightcap = world.isNight && modeT > 3.0
         case .sleeping, .catnap:
             p.eyes = .closed
             p.bob = mt.truncatingRemainder(dividingBy: 3.2) < 1.6 ? 0 : 1
@@ -2624,13 +2625,13 @@ final class Pet {
             if isBird {
                 if modeT < 0.35 { p.stance = .sit; birdSleepHead(&p, k: 1); p.bob = -1; p.eyes = modeT > 0.15 ? .wide : .closed; p.nightcap = world.isNight }
                 else if modeT < 1.0 { p.stance = .sit; p.eyes = .wide; p.bob = 0; p.arm = flapFast ? .raised : .rest }
-                else if modeT < 1.8 { p.headDY = -3; p.mouth = .open; p.eyes = .closed; p.arm = .raised; p.bob = 0 }
-                else { p.eyes = (modeT > 1.9 && modeT < 2.0) || (modeT > 2.15 && modeT < 2.25) ? .closed : .open }
+                else if modeT < 2.6 { p.headDY = -3; p.mouth = .open; p.eyes = .closed; p.arm = .raised; p.bob = 0 }
+                else { p.eyes = (modeT > 2.8 && modeT < 2.95) || (modeT > 3.2 && modeT < 3.35) ? .closed : .open }
             } else {
                 if modeT < 0.35 { p.stance = .curl; p.bob = -1; p.eyes = modeT > 0.15 ? .wide : .closed; p.nightcap = world.isNight }
                 else if modeT < 1.0 { p.stance = .sit; p.eyes = .wide; p.tailUp = true }
-                else if modeT < 1.8 { p.stance = .stretch; p.eyes = .closed; p.mouth = .open }
-                else { p.eyes = (modeT > 1.9 && modeT < 2.0) || (modeT > 2.15 && modeT < 2.25) ? .closed : .open }
+                else if modeT < 2.6 { p.stance = .stretch; p.eyes = .closed; p.mouth = .open }
+                else { p.eyes = (modeT > 2.8 && modeT < 2.95) || (modeT > 3.2 && modeT < 3.35) ? .closed : .open }
             }
         case .eating:
             if moving { p.eyes = .wide; break }
@@ -2680,7 +2681,7 @@ final class Pet {
                 if modeT < 1.3 { p.stance = .crouch; p.earsFlat = true; p.mouth = .open; p.eyes = .angry }
                 else { p.earsFlat = true; p.eyes = .angry; p.tailUp = false; p.mouth = .closed }
             } else {
-                p.eyes = .angry; p.mouth = Int(mt / 0.1) % 2 == 0 ? .open : .closed
+                p.eyes = .angry; p.mouth = Int(mt / 0.16) % 2 == 0 ? .open : .closed
                 if !inAir { p.headDX = species == .goose ? 6 : 2; p.headDY = species == .goose ? 8 : 2; p.arm = flapFast ? .raised : .rest }
             }
         case .petted:
@@ -2781,7 +2782,7 @@ final class Pet {
         case .hunt:
             switch huntPhase {
             case 0: p.stance = .crouch; p.eyes = .wide
-            case 1: p.stance = .crouch; p.eyes = .wide; p.wiggle = Int(mt / 0.08) % 2 == 0 ? 1 : -1
+            case 1: p.stance = .crouch; p.eyes = .wide; p.wiggle = Int(mt / 0.13) % 2 == 0 ? 1 : -1
             case 2: p.stance = hopY > 0 ? .leap : .crouch; p.eyes = .wide
             default: p.stance = .sit; p.tailUp = true
             }
@@ -2819,15 +2820,19 @@ final class Pet {
     }
 
     /// Birds tuck their head down to sleep (k = 0...1).
-    /// The beat the pets dance to (0.42 s), and where we are in the four-bar routine that goes round.
+    /// The beat the pets dance to, and where we are in the four-bar routine that goes round.
     private func beatClock() -> (beatT: Double, b: Double, bar: Int, inBar: Double) {
-        let bt = 0.42, beatT = mt / bt
-        return (beatT, beatT.truncatingRemainder(dividingBy: 1), Int(mt / (bt * 4)) % 4, mt.truncatingRemainder(dividingBy: bt * 4) / bt)
+        let bt = Pet.danceBeat, k = family == .bat || !dancingShow() ? mt : mt.truncatingRemainder(dividingBy: Pet.showEvery) - (Pet.showEvery - bt * 16)
+        let beatT = k / bt
+        return (beatT, beatT.truncatingRemainder(dividingBy: 1), Int(k / (bt * 4)) % 4, k.truncatingRemainder(dividingBy: bt * 4) / bt)
     }
+    /// The beat of its own dance: slower than the head bob's 0.42 s, so every move of it can be seen.
+    private static let danceBeat = 0.6
+    private static let showEvery = 0.42 * 96
 
-    /// Every sixth time round the four bars (about once every 40 seconds) the pet breaks into its own little dance,
+    /// Four bars about once every 40 seconds: the pet breaks into its own little dance,
     /// spin and all; the rest of the time it just bobs its head to the beat.
-    private func dancingShow() -> Bool { Int(mt / (0.42 * 16)) % 6 == 5 }
+    private func dancingShow() -> Bool { mt.truncatingRemainder(dividingBy: Pet.showEvery) >= Pet.showEvery - Pet.danceBeat * 16 }
 
     /// The everyday groove: sat (or stood, for the birds) bobbing its head on the beat, a sway (or a flutter of wings) now and then.
     private func headBob(_ p: inout Pose, blink: Bool) {
@@ -2884,12 +2889,12 @@ final class Pet {
         let sway = sin(pi * beatT)                               // -1...1, side to side once every two beats
         let nod = b < 0.35                                       // the first part of each beat
         let half = Int(b * 2)                                    // which half of the beat
-        let flutter = Int(mt / 0.09) % 2 == 0                     // wings beating fast, never one held up
+        let flutter = Int(mt / 0.14) % 2 == 0                     // wings beating fast, never one held up
         p.eyes = nod ? .happy : (blink ? .closed : .open)
         p.bob = 0
         // how far through something that takes from beat `a` to beat `z` of the bar, 0...1
         func through(_ a: Double, _ z: Double) -> Double { min(1, max(0, (inBar - a) / (z - a))) }
-        // a turn on the spot over two beats, easing in and out
+        // a turn on the spot over two beats (1.2 s), easing in and out
         func spin(height: Double) {
             let k = through(0, 2)
             p.twirl = 2 * pi * k * k * (3 - 2 * k); p.hop = Int((sin(k * pi) * height).rounded()); p.eyes = .happy
@@ -3060,7 +3065,7 @@ final class Pet {
                 if whirl {
                     p.stance = .stand
                     if inBar < 2 { spin(height: 0) } else { p.stance = .sit; p.eyes = .happy; p.blush = true }
-                } else if inBar < 1.6 { p.stance = .crouch; p.eyes = .wide; p.wiggle = Int(mt / 0.1) % 2 == 0 ? 1 : -1 }     // rump going
+                } else if inBar < 1.6 { p.stance = .crouch; p.eyes = .wide; p.wiggle = Int(mt / 0.14) % 2 == 0 ? 1 : -1 }     // rump going
                 else if inBar < 2.8 { p.stance = .leap; p.eyes = .wide; arc(through(1.6, 2.8), height: 7, tilt: 0.3) }
                 else { p.stance = .crouch; p.eyes = .happy }
             }
@@ -3103,32 +3108,32 @@ final class Pet {
             case .vocal where species == .goose && gooseRest == .sky: p.stance = .sit; p.bob = 0; p.rest = .sky      // honking at the sky
             case .pose: p.stance = .lie; p.flop = true; p.bob = 0; p.eyes = blink ? .closed : .open
             case .preen:
-                if species == .goose { p.headDX = -2; p.headDY = 11 + Int(mt / 0.18) % 2 } else { p.headDX = -3; p.headDY = 2 + Int(mt / 0.18) % 2 }
+                if species == .goose { p.headDX = -2; p.headDY = 11 + Int(mt / 0.3) % 2 } else { p.headDX = -3; p.headDY = 2 + Int(mt / 0.3) % 2 }
                 p.eyes = .closed
             case .peck:
-                let down = actT.truncatingRemainder(dividingBy: 0.7) < 0.2
+                let down = actT.truncatingRemainder(dividingBy: 1.1) < 0.35
                 if species == .goose { p.headDX = 4; p.headDY = down ? 24 : 12 } else { p.headDX = 3; p.headDY = down ? 9 : 4 }
             case .vocal:
                 p.mouth = Int(actT / 0.15) % 2 == 0 ? .open : .closed; p.headDX = 1; p.headDY = -1
                 p.arm = species == .shark || Int(actT / 0.1) % 2 == 0 ? .raised : .rest          // a flutter, not a wing held up
-            case .flap: p.arm = Int(actT / 0.12) % 2 == 0 ? .raised : .rest
+            case .flap: p.arm = Int(actT / 0.14) % 2 == 0 ? .raised : .rest
             case .pump:                                       // greeting: the head goes right down and up again, calling at the top
-                let k = actT.truncatingRemainder(dividingBy: 0.6) / 0.6
+                let k = actT.truncatingRemainder(dividingBy: 0.9) / 0.9
                 p.headDY = Int((3.5 - 4.5 * cos(2 * Double.pi * k)).rounded()); p.headDX = p.headDY > 3 ? 2 : 1
                 p.mouth = p.headDY < 1 ? .open : .closed
             case .shakeOff: shakePose(&p)
             case .scratch:                                    // head bent down to its foot, scratching in quick bursts
                 let busy = actT.truncatingRemainder(dividingBy: 1.4) < 1.0
-                p.foot = 2; p.eyes = .closed; p.headDX = 1; p.headDY = 1 + (busy && Int(actT / 0.1) % 2 == 0 ? 1 : 0)
+                p.foot = 2; p.eyes = .closed; p.headDX = 1; p.headDY = 1 + (busy && Int(actT / 0.13) % 2 == 0 ? 1 : 0)
             case .chafe:                                      // rubbing its belly on the ground, tipping one way and the other
                 p.tilt = 0.14 * sin(actT * 9); p.slide = Int((1.4 * sin(actT * 4.5)).rounded()); p.eyes = .closed; p.mouth = .closed; p.chomp = true
             case .gape:                                       // jaws wide, shut, wide again: settling them back in place
                 p.chomp = true; p.mouth = actT.truncatingRemainder(dividingBy: 0.9) < 0.5 ? .open : .closed
                 p.tilt = p.mouth == .open ? 0.08 : 0
             case .drowsy: drowsyPose(&p, blink: blink)
-            case .yawn: p.mouth = actT > 0.2 && actT < 1.1 ? .open : .closed; p.eyes = .closed; p.headDY = -2
+            case .yawn: p.mouth = actT > 0.4 && actT < 2 ? .open : .closed; p.eyes = .closed; p.headDY = -2
             case .gaze: p.eyes = blink ? .closed : .up; if species == .goose { p.headDY = -2 }
-            case .hop: if hopY > 0 { p.arm = Int(mt / 0.08) % 2 == 0 ? .raised : .rest; p.stance = .held; p.phase = mt * 6 }
+            case .hop: if hopY > 0 { p.arm = Int(mt / 0.125) % 2 == 0 ? .raised : .rest; p.stance = .held; p.phase = mt * 6 }
             default: break
             }
         default:
@@ -3147,12 +3152,12 @@ final class Pet {
                 let k = min(1, actT / 0.9, max(0, actDur - actT) / 0.9), c = actT.truncatingRemainder(dividingBy: 2.4)
                 p.stance = .stand; p.stretch = Int((11 * k * k * (3 - 2 * k)).rounded()); p.mouth = .closed
                 p.eyes = blink ? .closed : k > 0.5 ? .up : .open
-                if k >= 1 { if c < 0.7 { p.arm = .lick; p.mouth = .tongue } else { p.chew = [0, 1, 0, -1][Int(actT / 0.18) % 4]; p.eyes = blink ? .closed : .happy } }
+                if k >= 1 { if c < 0.7 { p.arm = .lick; p.mouth = .tongue } else { p.chew = [0, 1, 0, -1][Int(actT / 0.25) % 4]; p.eyes = blink ? .closed : .happy } }
             case .groom where species == .giraffe:            // its tongue is long enough to wash its own nose
                 let lick = Int(actT / 0.35) % 3 != 2
                 p.stance = .stand; p.eyes = .happy; p.arm = lick ? .lick : .rest; p.mouth = lick ? .tongue : .closed
             case .groom where family == .bat:                 // head turned to a wing held out, licking it clean
-                let right = Int(actT / 2.4) % 2 == 0, lick = Int(actT / 0.25) % 2 == 0
+                let right = Int(actT / 2.4) % 2 == 0, lick = Int(actT / 0.35) % 2 == 0
                 p.wings = right ? 1 : 2; p.fan = 0.25; p.headDX = right ? 2 : -2; p.headDY = lick ? 1 : 0
                 p.eyes = .closed; p.mouth = lick ? .tongue : .closed
             case .groom:
@@ -3160,15 +3165,15 @@ final class Pet {
                 if family == .rodent {
                     // a rat washes in order: quick little strokes round its nose, then big slow ones over its whole face
                     // and ears, then a breath
-                    let k = actT.truncatingRemainder(dividingBy: 3)
-                    if k < 1.1 { p.arm = Int(k / 0.13) % 2 == 0 ? .lick : .toMouth; p.mouth = .closed }
-                    else if k < 2.6 { let up = Int((k - 1.1) / 0.25) % 2 == 0; p.arm = up ? .lick : .toMouth; p.mouth = up ? .tongue : .closed }
+                    let k = actT.truncatingRemainder(dividingBy: 3.6)
+                    if k < 1.2 { p.arm = Int(k / 0.2) % 2 == 0 ? .lick : .toMouth; p.mouth = .closed }
+                    else if k < 3.1 { let up = Int((k - 1.2) / 0.38) % 2 == 0; p.arm = up ? .lick : .toMouth; p.mouth = up ? .tongue : .closed }
                     else { p.arm = .toMouth; p.eyes = .open }
                 } else {
                     // a cat licks its paw a few times, then rubs its face against it a few times, over and over
-                    let k = actT.truncatingRemainder(dividingBy: 2.6)
-                    if k < 1.4 { p.arm = .lick; p.mouth = Int(k / 0.18) % 2 == 0 ? .tongue : .closed; p.headDY = p.mouth == .tongue ? 1 : 0 }
-                    else { let wipe = Int((k - 1.4) / 0.3) % 2 == 0; p.arm = .toMouth; p.headDX = wipe ? 1 : -1; p.headDY = wipe ? 2 : 0 }
+                    let k = actT.truncatingRemainder(dividingBy: 4.2)
+                    if k < 2.1 { p.arm = .lick; p.mouth = Int(k / 0.35) % 2 == 0 ? .tongue : .closed; p.headDY = p.mouth == .tongue ? 1 : 0 }
+                    else { let wipe = Int((k - 2.1) / 0.42) % 2 == 0; p.arm = .toMouth; p.headDX = wipe ? 1 : -1; p.headDY = wipe ? 2 : 0 }
                 }
             case .knead:
                 p.stance = .sit; p.tailUp = true; p.tail = t * 1.2; p.blush = true
@@ -3180,11 +3185,11 @@ final class Pet {
                 let k = actT.truncatingRemainder(dividingBy: 3.2)
                 p.stance = .eat; p.eyes = .half; p.mouth = .closed
                 p.tilt = k < 2.3 ? -0.28 : 0; p.planted = true
-                p.chew = [0, 1, 0, -1][Int(actT / 0.16) % 4]
+                p.chew = [0, 1, 0, -1][Int(actT / 0.25) % 4]
             case .cud:                                        // round and round, a stop to swallow, then on with the next
                 let k = actT.truncatingRemainder(dividingBy: 9)
                 p.stance = .lie; p.mouth = .closed; p.eyes = blink ? .closed : .half
-                if k < 7.6 { p.chew = [-1, 0, 1, 0][Int(actT / 0.18) % 4] } else { p.eyes = .closed }
+                if k < 7.6 { p.chew = [-1, 0, 1, 0][Int(actT / 0.25) % 4] } else { p.eyes = .closed }
             case .wing:                                       // one wing right out, held, folded away; then the other
                 let k = actT.truncatingRemainder(dividingBy: 2) / 2, right = Int(actT / 2) % 2 == 0
                 p.fan = min(1, 2.5 * sin(k * Double.pi)); p.wings = p.fan > 0.15 ? (right ? 1 : 2) : 0; p.eyes = .closed
@@ -3195,9 +3200,9 @@ final class Pet {
                 p.stance = p.rise == 2 ? .stretch : .stand; p.eyes = blink ? .closed : .happy
             case .stretch:
                 p.stance = .stretch; p.eyes = .closed
-                p.mouth = actT > 0.6 && actT < 1.6 ? .open : .closed
+                p.mouth = actT > 0.8 && actT < 2.2 ? .open : .closed
             case .drowsy: drowsyPose(&p, blink: blink)
-            case .yawn: p.stance = .sit; p.mouth = actT > 0.2 && actT < 1.1 ? .open : .closed; p.eyes = .closed; p.tailUp = false
+            case .yawn: p.stance = .sit; p.mouth = actT > 0.4 && actT < 2 ? .open : .closed; p.eyes = .closed; p.tailUp = false
             case .gaze: p.stance = .sit; p.eyes = blink ? .closed : .up; p.tailUp = false
             case .vocal: p.stance = .sit; p.mouth = actT < 0.6 ? .open : .closed; p.tailUp = true
             case .hop:
@@ -3225,11 +3230,11 @@ final class Pet {
 
     /// A whole-body shake: starts at the head, runs down to the tail and dies away.
     func shakePose(_ p: inout Pose) {
-        let k = actDur > 0 ? actT / actDur : 1, side = Int(actT / 0.07) % 2 == 0 ? 1 : -1
+        let k = actDur > 0 ? actT / actDur : 1, side = Int(actT / 0.1) % 2 == 0 ? 1 : -1
         guard k > 0.08, k < 0.92 else { return }
         p.eyes = .closed; p.mouth = .closed; p.bob = 0
         p.headDX = k < 0.65 ? side : 0
-        if k > 0.2 { p.slide = -side; if family == .dog || family == .cat { p.wag = 0.8; p.wagT = actT * 27 } }
+        if k > 0.2 { p.slide = -side; if family == .dog || family == .cat { p.wag = 0.8; p.wagT = actT * 19 } }
         if isBird && k > 0.3 { p.arm = side > 0 ? .raised : .rest }
     }
 
@@ -3246,6 +3251,8 @@ final class Pet {
         }
     }
     static let mouseLeapAt = 2.2
+    /// A yawn: mammals take about three and a half seconds over one, birds half that.
+    static let yawnLength = 2.6
 
     func renderCanvas() {
         var pose = makePose()
@@ -3253,7 +3260,7 @@ final class Pet {
         let low: Set<Stance> = [.sit, .lie, .curl, .upright], high: Set<Stance> = [.stand, .walk, .eat]
         if pose.stance != lastStance {
             if (low.contains(pose.stance) && high.contains(lastStance)) || (high.contains(pose.stance) && low.contains(lastStance)) {
-                transitionUntil = t + 0.14
+                transitionUntil = t + 0.2
             }
             lastStance = pose.stance
         }
