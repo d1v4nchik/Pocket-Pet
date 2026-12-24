@@ -13,6 +13,7 @@ final class UIModel: ObservableObject {
     @Published var names: [String: String] = [:]      // pets being renamed in the Pets tab, by id
     @Published var renaming: String?                   // which one has its name field open
     @Published var choosing = false                    // the Pets tab shows every pet (its + was pressed), not just the ones out
+    @Published var pointed: String?                    // the pet under the cursor in the Pets tab, which shows its x
     @Published var focus: String?
     @Published var mbLink = ""                         // a ManageBac calendar link being pasted in                      // several pets: which one the menu is looking after (nil: your main pet)
     @Published var calWay = 0          // which way to connect Google Calendar is open: 1 link, 2 Mac, 3 sign in
@@ -637,6 +638,9 @@ struct RootView: View {
                                  snow: p === pet ? Species.allCases.firstIndex(of: p.species) : nil) {
                                 lookAfter(world, p, insteadOf: pet)
                             }
+                            .overlay(alignment: .topLeading) {
+                                if several && m.pointed == p.id { homeButton(world, p) }
+                            }
                             Button { startRenaming(world, p) } label: {
                                 Text(p.name).font(.system(size: 11, weight: p === pet ? .semibold : .regular))
                                     .foregroundStyle(p === pet ? .primary : .secondary)
@@ -646,12 +650,13 @@ struct RootView: View {
                             .buttonStyle(.plain)
                             .help("Rename \(p.name)")
                         }
+                        .onHover { over in
+                            if over { m.pointed = p.id } else if m.pointed == p.id { m.pointed = nil }
+                        }
                         .contextMenu {
                             Button("Rename \(p.name)") { startRenaming(world, p) }
-                            if p !== main {
-                                Button("Make \(p.name) my main pet") { world.makeMain(p); m.refresh() }
-                                Button("Send \(p.name) home") { world.toggleCompanion(p.species); m.refresh() }
-                            }
+                            if p !== main { Button("Make \(p.name) my main pet") { world.makeMain(p); m.refresh() } }
+                            if several { Button("Send \(p.name) home") { sendHome(world, p) } }
                         }
                     }
                     VStack(spacing: 4) {
@@ -676,6 +681,33 @@ struct RootView: View {
         }
     }
 
+    /// The small x on the pet under the cursor: one click and it goes home.
+    func homeButton(_ world: World, _ p: Pet) -> some View {
+        Button { sendHome(world, p) } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 7, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 15, height: 15)
+                .background(Circle().fill(Color.black.opacity(0.7)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Send \(p.name) home")
+        .accessibilityLabel("Send \(p.name) home")
+    }
+
+    /// Any pet can go home while another one stays out. If it's the main pet, the next one takes over first.
+    func sendHome(_ world: World, _ p: Pet) {
+        guard world.pets.count > 1 else { return }
+        if m.editing && p === world.focusedPet { world.rename(p, m.draft); m.editing = false }      // half-typed names still count
+        if m.renaming == p.id { finishRenaming(world, p) }
+        if p === world.pet, let next = world.companions.first { world.makeMain(next) }
+        if m.focus == p.id || m.focus == world.pet.id { m.focus = nil }
+        m.pointed = nil
+        world.toggleCompanion(p.species)
+        m.refresh()
+    }
+
     /// Every pet there is, small, eight in a row; the ones that are out are marked (and wear the season's art).
     func allPets(_ world: World, _ main: Pet) -> some View {
         let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: 8)
@@ -686,7 +718,7 @@ struct RootView: View {
                     ForEach(Species.lineup) { sp in
                         let friend = world.companions.first { $0.species == sp }
                         let isMain = main.species == sp
-                        let tip: String = isMain ? "\(main.name) the \(sp.title)" : !multi ? sp.title
+                        let tip: String = isMain ? (world.pets.count > 1 ? "Send \(main.name) home" : "\(main.name) the \(sp.title)") : !multi ? sp.title
                             : friend != nil ? "Send \(friend!.name) home" : "Bring a \(sp.title) along"
                         // one pet: click to switch. Several: click to bring a pet along or send it home
                         Tile(img: world.faceImage(sp),
@@ -694,7 +726,8 @@ struct RootView: View {
                              selected: isMain || friend != nil, size: 32,
                              strength: isMain ? 1 : 0.5, snow: Species.allCases.firstIndex(of: sp)) {
                             if !multi { world.changeSpecies(to: sp); m.choosing = false }
-                            else if !isMain { world.toggleCompanion(sp) }
+                            else if let out = world.pets.first(where: { $0.species == sp }) { sendHome(world, out) }
+                            else { world.toggleCompanion(sp) }
                             m.refresh()
                         }
                         .contextMenu {

@@ -320,6 +320,7 @@ func renderSheet(_ path: String, only: String? = nil) {
     if tab >= 10 && tab < 20 { w.ui.calWay = tab - 10 }
     if tab == 30 { w.ui.tab = 1; w.ui.closetPart = 3 }                                     // 30: the closet's movie night
     if tab == 40 { w.ui.tab = 0; w.ui.choosing = true }                                    // 40: every pet, after the Pets tab's +
+    if tab == 41 { w.ui.tab = 0; w.ui.pointed = w.pet.id }                                 // 41: the cursor on your main pet, with its x
     if tab == 2 || tab == 20 { w.ui.tab = 2; w.player.preview(connected: tab == 20) }
     let savedOpen = UserDefaults.standard.object(forKey: "openGroups")
     defer { UserDefaults.standard.set(savedOpen, forKey: "openGroups") }      // your real menu keeps its sections
