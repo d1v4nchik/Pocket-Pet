@@ -179,6 +179,7 @@ final class Pet {
     // Several pets: walking over to a friend (to say hi, or to nap next to it), and when to think about it next
     var shuffleTo: CGFloat?, nextRoomCheck = 0.0      // stepping aside for another pet while it types, listens...
     var chasing = false                               // running after the butterfly or ball, until it's caught up
+    var nextShift = 0.0                               // under the butterfly: when it may next shift over from another pet
     var watchingSince = 0.0
     weak var visiting: Pet?
     var napWithFriend = false, nextSocial = 0.0
@@ -1755,13 +1756,22 @@ final class Pet {
             // it runs after it until it's caught up, then stands and watches till the butterfly's well away again:
             // keeping up with every flutter made it flip round and start and stop many times a second
             let spot = floorTarget(rowSpot(around: b.x, y: b.y), b.y)
-            if !inPlace && abs(trackDelta(spot)) > 12 * s { chasing = true }
-            if chasing { if go(spot, speed: 120, dt, run: true) { chasing = false } }
+            let off = abs(trackDelta(spot))
+            if !inPlace && !chasing { chasing = off > 12 * s || (off > 3 * s && t > nextShift && tooClose()) }
+            if chasing { if go(spot, speed: 120, dt, run: true) { chasing = false; nextShift = t + 0.5 } }
             else { face(toward: CGPoint(x: b.x, y: b.y), dead: inPlace ? 6 : 6 * s) }
             let reach: CGFloat = (inPlace ? 80 : 60) * s / 4
             if edge == 0 && abs(b.x - x) < reach && b.y - y < 110 * s / 4 && hopY == 0 && chance(dt * (inPlace ? 1.6 : 2.5)) {
                 hopV = (inPlace ? 300 : 360) * s / 4
             }
+        }
+    }
+
+    /// Overlapping a pet that's resting, or one that's after the butterfly too.
+    private func tooClose() -> Bool {
+        world.pets.contains { o in
+            o !== self && !o.inAir && o.edge == edge && (o.mode == .butterfly || o.isAsleep || o.inPlace)
+                && hypot(o.x - x, o.y - y) < bodyHalf + o.bodyHalf
         }
     }
 
