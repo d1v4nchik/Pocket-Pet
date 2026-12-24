@@ -224,6 +224,11 @@ final class Pet {
     // the rat riding on the sheep's head: whose head, how far up it is (0 on the floor, 1 on top), where it hopped from
     weak var riding: Pet?
     var rideHop = 0.0, rideStart: CGFloat = 0
+    // the scene this pair has to itself (Scenes.swift): its steps, and this pet's part in them: its back turned, hopping up
+    // and down, getting on (1) or off (-1) its friend and where it sits on it; the bat: how high it hovers, how far round
+    var beats: [Beat] = []
+    var turnedAway = false, bouncing: CGFloat = 0, climbing = 0, perchedOn = Perch.head, rideFrom: CGFloat = 0
+    var hover: CGFloat = 0, loopA = 0.0
     // the giraffe's stretchy neck (Giraffe.swift): how many rows longer than usual it is and how fast that's changing,
     // how far its head is to one side of its body, where its head is held or left hanging, whether its feet are on the
     // floor (and since when), and the extra rows its window has for all that
@@ -297,7 +302,7 @@ final class Pet {
     /// Walking the screen edges instead of the floor: zero gravity, or a fullscreen app (then only the top edge).
     /// While it plays with a friend down on the bottom edge (gravity off), it's on the floor like any other pet.
     var wallMode: Bool {
-        !isBird && (!world.gravity || world.fullscreenUp || family == .bat) && !(mode == .social && edgeWalker && edge == 0)
+        !isBird && (!world.gravity || world.fullscreenUp || family == .bat) && !(mode == .social && (edgeWalker || family == .bat) && edge == 0)
     }
     /// Gravity off, a ground pet walks round the screen edges: it still comes down to the bottom one to meet friends.
     var edgeWalker: Bool { !isBird && family != .bat && !world.gravity && !world.fullscreenUp }
@@ -731,6 +736,10 @@ final class Pet {
         guard m != mode else { return }
         shuffleTo = nil; chasing = false
         let floorPlay = mode == .social && edgeWalker
+        if mode == .social && family == .bat {                 // done visiting: off again, from wherever it's hovering
+            y += max(hopY, 6 * s); hopY = 0; hopV = 0; hover = 0; riding = nil; rideHop = 0
+            inAir = true; vx = 0; vy = 60; flyGoal = .land; afterLand = nil
+        }
         if mode == .eating { releaseFood() }
         if mode == .glide { umbrella = false; onLedge = false; ledgeY = 0 }
         mode = m
@@ -1055,7 +1064,7 @@ final class Pet {
             world.synth.play(species.cheer)
             return
         }
-        if friendThink() { return }
+        if batVisits() || friendThink() { return }
         if modeT > 2 && !following && makeRoom() { return }
         if flyMode && modeT > (t - world.lastPlay > 180 ? 20 : 1.5) * (family == .bat ? 4 : 1) {    // calm birds perch a while
             if family == .bat { batFlight() } else { takeOff() }
@@ -1341,6 +1350,7 @@ final class Pet {
     }
 
     func flyThink(_ dt: Double) {
+        if batArrives(dt) { return }
         if flyGoal == .wander && (!flyMode || shake >= 6 || (family == .bat && t > flyUntil)) { flyGoal = .land; afterLand = nil }
         if flyGoal == .wander {
             if frozen { flyTarget = CGPoint(x: x, y: y); nextFlyPick = t + 1; flyTo(flyTarget!, speed: 95, dt); return }   // hover by the open menu
@@ -1807,14 +1817,20 @@ final class Pet {
         let fdt = CGFloat(dt)
         if let h = riding {
             if mode == .social, pal === h, h.pal === self, h.mode == .social, h.edge == 0, !h.inAir { ride(on: h); return }
-            riding = nil; rideHop = 0; hopV = 0                  // the ride's over (picked up, food...): it drops down
+            riding = nil; rideHop = 0; hopV = 0; climbing = 0    // the ride's over (picked up, food...): it drops down
             if mode != .held {                                   // beside the sheep, not into it
                 let side: CGFloat = x >= h.x ? 1 : -1
-                x = floorClamp(h.x + side * (h.bodyHalf + bodyHalf + 6 * s))
-                if abs(x - h.x) < h.bodyHalf { x = floorClamp(h.x - side * (h.bodyHalf + bodyHalf + 6 * s)) }
+                var land = floorClamp(h.x + side * (h.bodyHalf + bodyHalf + 6 * s))
+                if abs(land - h.x) < h.bodyHalf { land = floorClamp(h.x - side * (h.bodyHalf + bodyHalf + 6 * s)) }
+                if hopY > 4 * s && family != .bat {          // jumps off
+                    hopV = 120 * s / 4
+                    let pull = 1500 * s / 4
+                    leapV = (land - x) / ((hopV + (hopV * hopV + 2 * pull * hopY).squareRoot()) / pull)
+                } else { x = land }
             }
             if mode == .social, pal === h { endSocial() }        // and the scene ends with it
         }
+        if family == .bat && mode == .social { hoverStep(dt); return }
         if hopV != 0 || hopY > 0 {
             hopV -= 1500 * fdt * s / 4
             hopY += hopV * fdt

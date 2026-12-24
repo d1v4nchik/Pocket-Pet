@@ -1748,8 +1748,9 @@ private func drawStandingRedPanda(_ c: inout Canvas, _ sp: Species, _ p: Pose, c
     let hx = cx - 4 + p.headDX, ht = g - 22 + p.headDY
     if p.arm == .raised {
         let up = Int(sin(p.phase * 0.5) > 0 ? 0 : 1)
-        c.thick(cx - 3, g - 12, cx - 8, g - 17 - up, 2, .mark); c.set(cx - 8, g - 17 - up, .markShade)
-        c.thick(cx + 3, g - 12, cx + 8, g - 17 - up, 2, .mark); c.set(cx + 8, g - 17 - up, .markShade)
+        // always the pair of them, elbows bent and paws curled in by its cheeks: never a straight arm
+        c.thick(cx - 4, g - 11, cx - 8, g - 11, 2, .mark); c.thick(cx - 8, g - 11, cx - 8, g - 14 - up, 2, .mark); c.set(cx - 7, g - 15 - up, .markShade)
+        c.thick(cx + 4, g - 11, cx + 8, g - 11, 2, .mark); c.thick(cx + 8, g - 11, cx + 8, g - 14 - up, 2, .mark); c.set(cx + 7, g - 15 - up, .markShade)
     } else {
         c.thick(cx - 3, g - 12, cx - 2, g - 8, 2, .markShade)
         c.thick(cx + 2, g - 12, cx + 3, g - 8, 2, .markShade)

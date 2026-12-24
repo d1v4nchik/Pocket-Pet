@@ -12,11 +12,16 @@ enum Social {
          rub,       // a cat pressing its head along its friend as it walks up, before it sits down to wash it
          peek,      // the rat up on its hind legs, looking back at the cat it just got away from
          ride,      // the rat sitting up on the sheep's head, in its curly bangs
-         carry      // the sheep holding very still (and very pleased) with the rat on its head
+         carry,     // the sheep holding very still (and very pleased) with the rat on its head
+         // looks for the scenes each pair has to itself (Scenes.swift)
+         act,       // one of its own idle actions (`act`), done with a friend about
+         trail,     // following along
+         stare, wiggle, chatter, reel, agape, slurp, longLick, dab, invite, nibble, munch, headDown, stamp, stalkEye, lean
 }
 
 /// The little scene the pet that walked over runs for both of them.
-enum Game { case boop, sniff, groom, fight, chase, wary, hiss, snub, honk, mimic, mouse, ride }
+enum Game { case boop, sniff, groom, fight, chase, wary, hiss, snub, honk, mimic, mouse, ride,
+            own }      // the pair's own scene, see Scenes.swift
 
 extension Pet {
     /// Ready to join in: awake, on the floor, not busy, not holding still.
@@ -59,8 +64,9 @@ extension Pet {
 
     /// Standing face to face, they shuffle apart until neither one's head is inside the other's.
     private func keepApart(_ f: Pet, _ dt: Double) {
-        let close: Set<Social> = [.groom, .groomed, .rub, .sniff, .wag, .ride, .carry, .pounce, .hopBack]
-        guard !moving, !f.moving, hopY == 0, f.hopY == 0, !close.contains(social), !close.contains(f.social) else { return }
+        let close: Set<Social> = [.groom, .groomed, .rub, .sniff, .wag, .ride, .carry, .pounce, .hopBack,
+                                  .slurp, .longLick, .headDown, .lean, .trail]
+        guard riding == nil, f.riding == nil, !moving, !f.moving, hopY == 0, f.hopY == 0, !close.contains(social), !close.contains(f.social) else { return }
         let short = poseReach + f.poseReach - world.scale - abs(f.x - x)
         guard short > 2 else { return }
         let step = min(short, 60 * world.scale / 4 * CGFloat(dt)), side: CGFloat = x <= f.x ? -1 : 1
@@ -256,37 +262,7 @@ extension Pet {
     /// Got to the friend it walked over to: pick what to do together, the way these two species would.
     func meet(_ f: Pet) {
         guard f.freeToPlay, abs(f.y - y) < 40 else { quickHi(f); return }
-        let a = family, b = f.family
-        let playful = happiness > 45 && energy > 35 && f.energy > 35 && !f.inPlace
-        let g: Game
-        if species == .goose || f.species == .goose {
-            g = species == .goose && f.species == .goose ? .honk : (chance(0.7) ? .honk : .boop)
-        } else if species == .parrot || f.species == .parrot {
-            g = chance(0.8) ? .mimic : .boop
-        } else if a == .cat && b == .cat {
-            g = playful && chance(0.4) ? .fight : chance(0.45) ? .groom : .boop
-        } else if a == .dog && b == .dog {
-            g = playful && chance(0.5) ? .chase : playful && chance(0.35) ? .fight : chance(0.5) ? .sniff : .boop
-        } else if (a == .cat && b == .dog) || (a == .dog && b == .cat) {
-            g = a == .dog && playful && chance(0.3) ? .snub : chance(0.4) ? .hiss : .wary
-        } else if Set([species, f.species]) == [.sheep, .rat] {
-            // the rat and the sheep just say hi: the rat only rides up on the sheep's head when you drop it there,
-            // or when it runs to hide from a cat
-            g = chance(0.5) ? .sniff : .boop
-        } else if Set([a, b]) == [.cat, .rodent] {
-            // cat and rat: the cat stalks and pounces, the rat sneaks up and boops the cat, or they're friends
-            let wild = playful && !inPlace && !f.inPlace
-            start(.mouse, with: f, plot: wild && chance(0.75) ? (a == .cat ? 0 : 2) : 1)
-            return
-        } else if a == .rodent && b == .rodent {
-            g = playful && chance(0.45) ? .chase : chance(0.5) ? .groom : .boop
-        } else if a == .rodent || b == .rodent {
-            let dogPal = a == .dog || b == .dog
-            g = dogPal && playful && chance(0.4) ? .chase : (a == .dog || a == .rodent) && chance(0.6) ? .sniff : .boop
-        } else {
-            g = .boop
-        }
-        start(g, with: f)
+        playOwn(with: f)
     }
 
     /// The friend's busy: just a word and a heart from a little way off.
@@ -315,6 +291,7 @@ extension Pet {
         case .mimic: extra = 6
         case .mouse: extra = plot == 0 ? 26 : -1
         case .ride: extra = -1
+        case .own: extra = 8
         }
         let careful = g == .wary || g == .hiss
         if g == .mouse {
@@ -385,6 +362,7 @@ extension Pet {
 
     func finishSocial(_ a: IdleAct?) {
         pal = nil; game = nil; socialGoal = nil; wiggling = false; running = false; leapV = 0
+        turnedAway = false; bouncing = 0; climbing = 0; beats = []
         guard mode == .social else { return }
         setMode(.idle)
         var next = a ?? (isBird ? .stand : .sit)
@@ -424,9 +402,20 @@ extension Pet {
                 // still far off: an ordinary walk; the last bit at the scene's own pace (slow and careful, or brisk)
                 let far = social == .approach && abs(g - x) > 40 * s
                 let speed = far ? max(socialSpeed, isBird ? 55 : family == .dog ? 50 : 42) : socialSpeed
-                if go(g, speed: socialRun ? speed * pickUp : speed, dt, run: socialRun) { socialGoal = nil; moving = false }
+                if go(g, speed: socialRun ? speed * pickUp : speed, dt, run: socialRun) {
+                    socialGoal = nil; moving = false
+                    if game == .own || f.game == .own { socialT = 0; actT = 0 }     // there: now it can start
+                }
             } else if social == .snub {
                 if abs(f.x - x) > 1 { facing = f.x > x ? -1 : 1 }          // turns its back
+            } else if riding != nil && social != .ride {
+                facing = f.facing                                          // sat on its friend: looks the way it's going
+            } else if f.riding === self && f.social != .ride {
+                // keeps looking the way it was, with its friend up on top
+            } else if turnedAway {
+                if abs(f.x - x) > 1 { facing = f.x > x ? -1 : 1 }
+            } else if social == .trail {
+                // looks where it's going (see `carryOn`)
             } else if social == .ride || social == .carry {
                 // the rat's facing is set by the ride scene; the sheep looks where it likes
             } else if social != .wag && social != .pounce && social != .hopBack && abs(f.x - x) > 2 {
@@ -468,6 +457,7 @@ extension Pet {
         case .mimic: mimicScene(f)
         case .mouse: mouseScene(f)
         case .ride: rideScene(f)
+        case .own: ownScene(f, dt)
         }
     }
 
@@ -878,12 +868,13 @@ extension Pet {
     /// Riding on another pet's head: follows it about (the hop up and down is an arc between the floor and its head).
     func ride(on h: Pet) {
         // right down in the wool, never perched on its hat (that gets knocked askew instead)
-        let topX = h.x + CGFloat(h.head.x - cx) * h.s
-        let topY = (CGFloat(chh - 1 - h.head.y) - 2) * h.s          // nestled into the bangs a little
+        let back = perchedOn == .back && social != .ride
+        let topX = back ? h.backX : h.x + CGFloat(h.head.x - cx) * h.s
+        let topY = back ? h.backTop - s : (CGFloat(chh - 1 - h.head.y) - 2) * h.s          // nestled into the bangs a little
         let k = CGFloat(rideHop)
         x = rideStart + (topX - rideStart) * k
         y = h.y
-        hopY = topY * k + sin(.pi * k) * 10 * s
+        hopY = topY * k + rideFrom * (1 - k) + sin(.pi * k) * 10 * s
         hopV = 0; leapV = 0; edge = 0
     }
 
@@ -1016,6 +1007,11 @@ extension Pet {
     // MARK: Poses
 
     func socialPose(_ p: inout Pose) {
+        socialLook(&p)
+        if family == .bat && hopY > 1 && riding == nil && p.stance != .leap { p.stance = .fly }      // still on the wing
+    }
+
+    private func socialLook(_ p: inout Pose) {
         let k = max(0, socialT), t = self.t + danceShift          // on its own clock: two tails never wag as one
         let flap = Int(t / 0.09) % 2 == 0
         let dog = family == .dog, bird = isBird
@@ -1039,6 +1035,49 @@ extension Pet {
             return
         }
         switch social {
+        case .act:
+            idlePose(&p)
+        case .trail:
+            if bird { break }
+            p.stance = .stand; p.tailUp = true; if dog { p.mouth = .tongue; p.tail = t * 9 }
+        case .wiggle:                                      // low, eyes wide, bum going: about to spring
+            p.stance = .crouch; p.eyes = .wide; p.tailUp = true; p.tail = t * 10; p.earsFlat = family == .cat
+            p.wiggle = Int(t / 0.08) % 2 == 0 ? 1 : -1
+        case .stare:                                       // not blinking. Not blinking
+            p.stance = .sit; p.eyes = .wide; p.tailUp = false; p.bob = 0
+        case .chatter:                                     // a cat's teeth going at something it can't reach
+            p.stance = .sit; p.eyes = .up; p.tailUp = false; p.tail = t * 6; p.mouth = Int(k / 0.09) % 2 == 0 ? .open : .closed
+        case .reel:                                        // dizzy: its head goes on round by itself
+            p.stance = .sit; p.eyes = .half; p.tailUp = false
+            p.headDX = Int((1.5 * cos(k * 6)).rounded()); p.headDY = Int((sin(k * 6)).rounded())
+        case .agape:                                       // jaws wide open, held there
+            p.stance = .stand; p.mouth = .open; p.eyes = k > 0.6 && k < 1.1 ? .closed : .happy; p.chomp = true; p.tailUp = true
+            if dog { p.tail = t * 6; p.earsFlat = true }
+        case .slurp:                                       // big licks
+            let lick = Int(k / 0.28) % 2 == 0
+            p.stance = .stand; p.eyes = .happy; p.tailUp = true; p.tail = t * (dog ? 14 : 3); p.mouth = lick ? .tongue : .closed
+            p.headDX = 1; p.headDY = lick ? 0 : 1
+        case .longLick:                                    // the giraffe's long tongue, from all the way down there
+            let lick = Int(k / 0.4) % 2 == 0
+            p.stance = .stand; p.headDX = 8; p.headDY = lick ? 8 : 9; p.eyes = .happy; p.mouth = lick ? .tongue : .closed; p.arm = lick ? .lick : .rest
+        case .dab:                                         // a careful little pat, paw low
+            p.stance = .sit; p.eyes = .wide; p.tailUp = true; p.tail = t * 4; p.arm = k > 0.3 && Int(k / 0.3) % 2 == 1 ? .forward : .rest
+        case .invite:                                      // a red panda asking to wrestle: up on its hind legs, arms by its ears
+            p.stance = .upright; p.arm = .raised; p.phase = t * 5; p.eyes = .happy; p.tailUp = false
+            p.headDX = Int(k / 0.25) % 2 == 0 ? 0 : 1
+        case .nibble:                                      // sat up with a leaf in its paws
+            p.stance = .sit; p.arm = .toMouth; p.eyes = Int(k / 1.3) % 3 == 2 ? .open : .happy; p.mouth = Int(k / 0.16) % 2 == 0 ? .open : .closed; p.tailUp = false
+        case .munch:                                       // a try at grazing
+            p.headDY = 1; p.mouth = Int(k / 0.2) % 2 == 0 ? .open : .closed; p.eyes = k > 1.2 ? .wide : .happy; p.chomp = true
+        case .headDown:                                    // forehead first
+            p.stance = .stand; p.tilt = -0.22; p.planted = true; p.eyes = .happy; p.mouth = .closed; p.blush = true
+        case .stamp:                                       // stands its ground and stamps
+            p.stance = .stand; p.eyes = .wide; p.mouth = k < 0.4 ? .open : .closed; p.earsFlat = true; p.hop = k.truncatingRemainder(dividingBy: 0.5) < 0.1 ? 1 : 0
+        case .stalkEye:                                    // a sheepdog giving a sheep the eye: low, still, tail down
+            p.stance = .crouch; p.eyes = .wide; p.tailUp = false; p.tail = 0; p.mouth = .closed
+        case .lean:                                        // necks side by side, a slow push each way
+            let push = sin((t + swatOffset) * 1.8)
+            p.stance = .stand; p.headDX = 2 + Int((1.5 * push).rounded()); p.eyes = .happy; p.mouth = .closed; p.blush = true
         case .greet, .approach:
             if bird { break }
             p.stance = dog ? .stand : .sit; p.tailUp = true
@@ -1080,9 +1119,9 @@ extension Pet {
             let hit = Int((t + swatOffset) / 0.28) % 2 == 0
             p.stance = .stand; p.tilt = -0.25; p.planted = true; p.slide = hit ? 3 : -1; p.eyes = hit ? .closed : .open
         case .swat:
-            // a quick bat, then it draws back with its eyes shut while the other one has a go
+            // a quick bat with a bent paw, kept at its chin (never an arm straight up), then it draws back with its eyes shut while the other one has a go
             let beat = (k + swatOffset).truncatingRemainder(dividingBy: 0.72), hit = beat < 0.2, duck = beat > 0.34 && beat < 0.58
-            p.stance = .upright; p.arm = hit ? .raised : .forward; p.lean = duck ? -1 : 0
+            p.stance = .upright; p.arm = species == .redPanda ? (hit ? .raised : .forward) : hit ? .toMouth : .forward; p.lean = duck ? -1 : 0
             p.eyes = duck ? .closed : .wide; p.mouth = hit ? .open : .closed; p.headDX = hit ? 1 : 0
             p.earsFlat = family == .cat; p.tailUp = true; p.tail = t * 8
         case .hopBack:
@@ -1133,7 +1172,6 @@ extension Pet {
         case .hiss:
             p.stance = .stand; p.earsFlat = true; p.eyes = .angry; p.tailUp = true
             p.mouth = k < 1.1 ? .open : .closed
-            if k > 0.35 && k < 0.6 { p.arm = .raised }
         case .backOff:
             p.stance = .stand; p.earsFlat = true; p.eyes = .sad; p.tailUp = false; p.mouth = .closed
         case .blink:                                       // a cat's slow blink: "we're fine"
@@ -1155,7 +1193,7 @@ extension Pet {
             if bird { p.headDY = -1 } else { p.stance = .sit; p.tailUp = true; if dog { p.mouth = .closed } }
         case .speak:
             p.mouth = k < 0.5 ? .open : .closed; p.eyes = k < 0.5 ? .open : .happy
-            if bird { p.arm = .raised } else { p.stance = .sit; p.tailUp = true }
+            if bird { p.arm = k < 0.5 && flap ? .raised : .rest } else { p.stance = .sit; p.tailUp = true }     // a flutter, not a wing held up
         case .peek:
             p.stance = family == .rodent ? .upright : .sit; p.tailUp = true
             p.eyes = Int(k / 1.1) % 3 == 2 ? .closed : .wide
