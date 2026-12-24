@@ -61,6 +61,7 @@ struct Pose {
     var tuck = 0.0           // the turtle: how far it has pulled into its shell (0 out, 1 in)
     var onBook = false       // study mode: dozing with its head on the book (otherwise the book is in front of it)
     var frontSit = false     // the fox: sitting facing you (its picture pose)
+    var peek: Int? = nil     // the fox: peeking round the side of the screen, how far out it is (FoxPeek.swift)
     var flop = false         // the goose: flopped out flat on its belly, chin on the ground (its picture pose)
     var twirl = 0.0          // dancing: how far round it has spun on the spot (radians, 0 facing the usual way)
     var pitch = 0.0          // the shark swimming: how far its nose points up (+) or down (-) the screen, radians
@@ -931,6 +932,9 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         ht = r0 - 6 + p.headDY
         if crouch { hx += 2; ht += 2 }
         if p.stance == .eat { hx = x1 - 2 + p.headDX; ht = g - 7 + p.headDY }
+
+    case .sit where p.peek != nil && q.coat == .fox:
+        return drawPeekingFox(&c, p, cx: cx, out: p.peek ?? 0)
 
     case .sit where p.frontSit && q.coat == .fox:
         return drawFrontSitFox(&c, p, cx: cx)
@@ -4057,7 +4061,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     }
     if let b = lastBook { lineBook(&c, b, inFront: !p.onBook) }
     if sp == .turtle && !a.profile { p.phones = false }          // sitting up, it wears its own big headphones
-    if sp == .fox && p.frontSit && p.stance == .sit { p.outfit.glasses = .none }   // drawn to fit its tipped head already
+    if sp == .fox && (p.frontSit || p.peek != nil) && p.stance == .sit { p.outfit.glasses = .none }   // drawn to fit its tipped head already
     let quad = ![.goose, .parrot, .shark, .bat, .rat, .turtle, .giraffe].contains(sp) && !sp.isBird
     if sp == .fox && p.stance == .curl { p.outfit.neck = .none }        // curled up with its chin on its paws: no neck to see
     if quad && p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // curled up asleep: taken off
@@ -4072,6 +4076,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         p.outfit.neck = .none
     }
     drawExtras(&c, p, a)
+    if p.peek != nil { finishPeekingFox(&c, cx: cx) }
     return a
 }
 

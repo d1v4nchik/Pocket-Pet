@@ -229,7 +229,8 @@ func renderSheet(_ path: String, only: String? = nil) {
         add("WALK", sp) { $0.stance = .walk; $0.phase = 1.2 }
         add("SIT", sp) { $0.stance = .sit; $0.tailUp = false }
         if sp == .goose { add("FLOP", sp) { $0.stance = .lie; $0.flop = true }; add("FLOP BLINK", sp) { $0.stance = .lie; $0.flop = true; $0.eyes = .closed } }
-        if sp == .fox { add("FRONT SIT", sp) { $0.stance = .sit; $0.frontSit = true }; add("FRONT BLINK", sp) { $0.stance = .sit; $0.frontSit = true; $0.eyes = .closed } }
+        if sp == .fox { add("FRONT SIT", sp) { $0.stance = .sit; $0.frontSit = true }; add("FRONT BLINK", sp) { $0.stance = .sit; $0.frontSit = true; $0.eyes = .closed }
+            for o in [0, -11, -30] { add("PEEK \(-o)", sp) { $0.stance = .sit; $0.peek = o } } }
         add("TYPE", sp) { $0.stance = .sit; $0.prop = .laptop; $0.arm = .tap; $0.tailUp = false; if sp == .goose { $0.headDX = 2; $0.headDY = 7 } else { $0.headDY = 1 }; if sp == .turtle { $0.stance = .upright; $0.headDY = 0 } }
         add("TYPE 2", sp) { $0.stance = .sit; $0.prop = .laptop; $0.arm = .forward; $0.tailUp = false; if sp == .goose { $0.headDX = 2; $0.headDY = 7 }; if sp == .turtle { $0.stance = .upright; $0.arm = .tap; $0.phase = 0.15 } }
         add("POPCORN", sp) { $0.stance = .sit; $0.prop = .popcorn; $0.arm = sp.isBird ? .forward : .scoop; $0.eyes = .up; $0.tailUp = false }

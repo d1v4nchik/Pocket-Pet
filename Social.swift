@@ -27,7 +27,7 @@ extension Pet {
     /// Ready to join in: awake, on the floor, not busy, not holding still.
     var freeToPlay: Bool {
         [.idle, .walk].contains(mode) && !inAir && edge == 0 && onFloor && stillness < 2 && !following && t > scaredUntil
-            && visiting == nil && pal == nil
+            && visiting == nil && pal == nil && !(mode == .idle && act == .peek)
     }
 
     /// From its middle to the tip of its nose, on its feet (as drawn), so two pets can meet nose to nose.

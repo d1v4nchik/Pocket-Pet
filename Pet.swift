@@ -15,6 +15,7 @@ enum IdleAct { case stand, look, preen, peck, sit, vocal, yawn, flap, hop, gaze,
                 hide,       // a turtle pulling into its shell for a moment
                 press,      // facing you, a paw pressed against the screen (click it for a high five)
                 pose,       // the fox: sitting facing you, tail curled up beside it, like its picture
+                peek,       // the fox: leaning out from behind the side of the screen (FoxPeek.swift)
                 knead,      // a cat treading with its front paws, one then the other
                 mousing,    // the fox: listens for something in the grass, then pounces up and down onto it
                 shakeOff,   // a whole-body shake, like coming out of the water
@@ -220,6 +221,7 @@ final class Pet {
     var flyUntil = 0.0                // a bat's free flight: when it heads home to hang again
     var seatLeft: Bool?               // watching a video: sitting at its bottom-left corner (or bottom-right)
     var seatOff: CGFloat = 0, seatX: CGFloat?, nextSeatCheck = 0.0      // its seat: how far from that corner, and where that is now
+    var nextPeek = 0.0, peekT = 0.0, peekHold = 4.0, peekStep = 0, peekFrom = 1     // the fox's peek round the side of the screen
     var highFiveAt = -10.0            // paw on the glass: when you last high-fived it
     var tuck = 0.0, lastTuckT = 0.0   // the turtle: how far into its shell (0 out, 1 all the way in)
     // the rat: a quick dash (or bolting from a cat), and when it next looks round for cats
@@ -367,6 +369,7 @@ final class Pet {
         case .idle where act == .press: return 15            // the paw on the glass is animated
         case .listening where species != .bat && dancingShow(): return 14     // its own dance has jumps in it (about 7 s in every 40)
         case .idle where act == .shakeOff: return 20         // a second of quick shaking
+        case .idle where act == .peek: return peekSliding ? 20 : 8
         case .idle where act == .habit: return species == .siamese || species == .dalmatian || species == .bat ? 6 : species == .sheep ? 20 : 10
         case .idle where act == .cud || act == .nod || act == .wing: return 6
         case .idle where idleWag > 0: return 16              // a wag needs the frames, or it only jitters
@@ -1073,6 +1076,7 @@ final class Pet {
         visiting = nil; napWithFriend = false
         if let c = fleeFrom, family == .rodent { bolt(from: c); return }
         if ambientInterrupt() { return }
+        if act == .peek { peekThink(dt); return }
         if species == .giraffe && boopThink(dt) { return }
         // your cursor resting on it: it comes right up to the glass and presses a paw against it
         if mouseInside && t - cursorMovedAt > 1.0 && act != .press && (edge == 0 || family == .bat) && !isBird && family != .turtle && family != .rodent && !species.hoofed && chance(dt * 1.5) {   // (no hoof up on the glass)
@@ -1151,6 +1155,7 @@ final class Pet {
             actDur = calm ? rnd(8, 20) : rnd(2, 6)
             return
         }
+        if startPeek() { return }
         // now and then, while you're at the computer: up to the glass to say hi
         if edge == 0 && !isBird && family != .bat && family != .turtle && family != .rodent && !species.hoofed && world.idleSecs < 10 && chance(0.03) {
             act = .press; actDur = rnd(3, 4.5)
@@ -1871,9 +1876,9 @@ final class Pet {
         if mode == .held || mode == .glide || mode == .drift || inAir { return }
         if wallMode { placeOnPerimeter(); return }
         edge = 0
-        let r = world.xRange(margin)
-        x = clamp(x, r.lowerBound, r.upperBound)
-        let fl = world.floorY(x, y)
+        let r = world.xRange(margin), inside = clamp(x, r.lowerBound, r.upperBound)
+        if !(mode == .idle && act == .peek) { x = inside }          // (off the side of the screen, about to peek back round it)
+        let fl = world.floorY(inside, y)
         if y > fl + 2 { startFalling() } else { y = fl }
     }
 
@@ -3109,6 +3114,7 @@ final class Pet {
             switch act {
             case .sit: p.stance = .sit; p.tailUp = false
             case .pose: p.stance = .sit; p.frontSit = true; p.eyes = blink ? .closed : .open
+            case .peek: peekPose(&p, blink: blink)
             case .lie:
                 p.stance = .lie
                 p.eyes = actT.truncatingRemainder(dividingBy: 4) < 1.2 ? .closed : (blink ? .closed : .half)   // the slow blink
