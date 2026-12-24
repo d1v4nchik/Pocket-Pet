@@ -441,9 +441,81 @@ extension Pet {
     func neckSettle(_ dt: Double) {
         guard mode != .held && mode != .glide else { return }
         hang = nil; aloft = 0
-        neck *= pow(0.01, dt); neckLean *= pow(0.001, dt)
+        if booping { return }                                       // (stretched on purpose)
+        neck -= clamp(neck * (1 - pow(0.01, dt)), -200 * dt, 200 * dt); neckLean *= pow(0.001, dt)
         if edge != 0 || (abs(neck) < 0.5 && abs(neckLean) < 0.5) { neck = 0; neckLean = 0; setTall(0) }
     }
+
+    // MARK: Booping your cursor
+
+    var booping: Bool { act == .boop && mode == .idle }
+
+    /// Now and then, when your cursor comes to rest near it, it strolls over, stretches its neck out to it, bumps it with
+    /// its nose and draws its neck back. The cursor itself never moves, and clicks go through it all the while.
+    /// True while it's busy with that.
+    func boopThink(_ dt: Double) -> Bool {
+        let m = lastMouse                                           // where the cursor was a moment ago: nothing new to ask macOS
+        if act == .boop { boop(m, dt); return true }
+        let still = t - cursorMovedAt
+        guard t > nextBoop, still > 0.8, still < 25, stillness < 2, edge == 0, !wallMode, !following, !mouseInside, !world.menuOpen,
+              canReach(m), chance(dt * 1.2) else { return false }
+        for side in m.x >= x ? [1, -1] : [-1, 1] {                  // whichever side it's on already, or the other if there's no room
+            let spot = m.x - CGFloat(side) * 15 * s, far = abs(spot - x) / s
+            if far <= 5 {
+                facing = side; turnAt = t
+                act = .boop; actT = 0
+                boopStep = 0; boopT = t; boopAim = m; boopTries = 0
+                return true
+            }
+            guard !inPlace, far < 100, boopTries < 3, abs(floorClamp(spot) - spot) < 1, abs(roomy(spot) - spot) < 1 else { continue }
+            boopTries += 1
+            walkTarget = spot; running = false
+            setMode(.walk)
+            return true
+        }
+        nextBoop = t + rnd(10, 20); boopTries = 0                   // it can't get there: another time
+        return false
+    }
+
+    /// High enough for its nose, and not up at the very top of the screen.
+    private func canReach(_ m: CGPoint) -> Bool { m.y > y + 13 * s && m.y < min(y + 130 * s, area().maxY - 10 * s) }
+
+    private func boop(_ m: CGPoint, _ dt: Double) {
+        let side = Double(facing)
+        // its nose is 9 cells ahead of its middle and 19 up; it stops a little short of the cursor, then bumps it
+        let gap = boopStep == 1 ? (t - boopT < 0.14 ? 0.5 : 3.5) : 5.0
+        let follow = CGFloat(1 - pow(0.002, dt))
+        boopAim.x += (m.x - boopAim.x) * follow; boopAim.y += (m.y - boopAim.y) * follow
+        let lean = Double((boopAim.x - x) / s) - side * (9 + gap), up = Double((boopAim.y - y) / s) - 19.5
+        if boopStep < 2 && (!canReach(m) || lean * side < -5 || lean * side > 12 || t - boopT > 6) { boopBack() }       // you moved it away
+        switch boopStep {
+        case 0:
+            let k = min(1, (t - boopT) / (0.6 + abs(up) / 90)), e = k * k * (3 - 2 * k)
+            neck = up * e; neckLean = lean * e
+            if up > 8 { neckWindow(CGPoint(x: x, y: y + (grip + CGFloat(up)) * s), y) }     // room for all of it at once
+            if k >= 1 && t - cursorMovedAt > 0.2 { boopStep = 1; boopT = t }
+        case 1:
+            let quick = 1 - pow(0.0000001, dt), before = t - dt - boopT
+            neck += (up - neck) * quick; neckLean += (lean - neckLean) * quick
+            if before < 0.12 && t - boopT >= 0.12 {
+                say(["BOOP!"], 1.2)
+                hearts(1)
+                world.synth.play(species.cheer)
+                happiness = min(100, happiness + 1)
+            }
+            if t - boopT > 1.1 { boopBack() }
+        default:
+            let k = min(1, (t - boopT) / (0.6 + abs(boopNeck) / 90)), e = 1 - k * k * (3 - 2 * k)
+            neck = boopNeck * e; neckLean = boopLean * e
+            if k >= 1 {
+                neck = 0; neckLean = 0; setTall(0)
+                nextBoop = t + rnd(40, 90)
+                act = .stand; actT = 0; actDur = rnd(1.5, 3)
+            }
+        }
+    }
+
+    private func boopBack() { boopStep = 2; boopT = t; boopNeck = neck; boopLean = neckLean }
 
     /// Gives its window enough extra rows on top for the neck (in steps, so it's rarely resized).
     func makeTall(_ rows: Int) {

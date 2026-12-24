@@ -787,6 +787,45 @@ if let i = args.firstIndex(of: "--simfs"), i + 1 < args.count {   // simulates e
     }
     exit(0)
 }
+if args.contains("--boop-test") {
+    // the giraffe and a pretend cursor, unseen: does its nose get to the cursor, does it stop short of covering it, do
+    // clicks still go through, and does its neck go back afterwards? (your real cursor is left alone)
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        let w = World()
+        w.hidden = true
+        w.soundOn = false; w.synth.enabled = false
+        w.idleSecs = 1
+        for (name, dx, up) in [("beside its head", 60.0, 90.0), ("high up on the left", -300.0, 420.0), ("over on the right", 330.0, 200.0), ("low down", -90.0, 60.0), ("moved away", 80.0, 300.0)] {
+            let pet = Pet(world: w, record: PetRecord(id: "x", species: .giraffe, name: "N", outfit: Outfit(), fullness: 80, happiness: 80, energy: 80, x: 0))
+            w.pet = pet
+            let a = pet.area(), dt = 1.0 / 30
+            pet.x = a.midX; pet.y = a.minY; pet.setMode(.idle); pet.act = .stand; pet.actDur = 99; pet.nextBoop = 0
+            var m = CGPoint(x: a.midX + dx, y: a.minY + up), nearest = 999.0, most = 0.0, blocked = 0, boops = 0, frames = 0, wrong = 0, last = 0
+            Pet.testMouse = m
+            while frames < 900 {
+                w.t += dt; frames += 1
+                pet.update(dt)
+                if name == "moved away" && pet.booping && pet.boopStep == 0 && pet.neck > 20 { m.x += 400; Pet.testMouse = m }
+                if pet.booping {
+                    let nose = CGPoint(x: pet.x + (CGFloat(pet.facing) * 9 + CGFloat(pet.neckLean)) * pet.s, y: pet.y + (19.5 + CGFloat(pet.neck)) * pet.s)
+                    if pet.boopStep == 1 { nearest = min(nearest, Double(hypot(nose.x - m.x, nose.y - m.y))) }
+                    most = max(most, pet.neck)
+                    if !pet.panel.ignoresMouseEvents { blocked += 1 }
+                    if pet.boopStep == 1 && last == 0 { boops += 1 }
+                    if abs(pet.panel.frame.minY - pet.windowOrigin().y) > 1 || abs(pet.panel.frame.height - pet.sideH) > 1 { wrong += 1 }
+                }
+                last = pet.booping ? pet.boopStep : 0
+                if boops > 0 && !pet.booping && pet.neck == 0 { break }
+            }
+            print(String(format: "%@: %d boops, nose %.0f points from the cursor, neck %.0f cells longer, clicks blocked in %d frames, window wrong in %d, after %.1f s, now %@ neck %.0f tall %d",
+                         name, boops, nearest, most, blocked, wrong, Double(frames) * dt, "\(pet.mode)", pet.neck, pet.tall))
+            pet.close()
+        }
+        Pet.testMouse = nil
+    }
+    exit(0)
+}
 if args.contains("--neck-test") {
     // the giraffe coming down in its real window, for a few seconds: is the window always where the app thinks it is, and
     // do its feet get to the floor by themselves, never jumping there? (macOS moves or trims windows it doesn't like)

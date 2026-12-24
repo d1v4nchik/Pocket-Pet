@@ -22,6 +22,7 @@ enum IdleAct { case stand, look, preen, peck, sit, vocal, yawn, flap, hop, gaze,
                 graze,      // the sheep: head down, nibbling
                 cud,        // the sheep and the giraffe: lying down chewing the cud
                 browse,     // the giraffe: neck stretched right up, nibbling leaves
+                boop,       // the giraffe: reaching over to bump your cursor with its nose
                 scratch,    // the parrot: a foot up to scratch its head
                 wing,       // the bat: stretching out one wing, then the other
                 nod,        // the tortoise: slow head bobs
@@ -239,6 +240,8 @@ final class Pet {
     var aloft = 0.0                 // how far its feet are above the floor while its window stands on the floor under it (cells)
     var roof = CGFloat.infinity     // the most its window may be, stood on the floor, to stay on the screen (points)
     var resized = false, arriving = false
+    // booping your cursor: 0 reaching for it, 1 the boop, 2 drawing its neck back; since when, where it's aiming, how far it had to stretch
+    var boopStep = 0, boopT = 0.0, boopAim = CGPoint.zero, boopNeck = 0.0, boopLean = 0.0, nextBoop = 10.0, boopTries = 0
     var dozing = false              // asleep, but only just: its head is still up
     var hang: CGPoint?, hangV = CGVector.zero, feetDown = false, feetAt = -10.0
     // study mode: 0 reading, 1 thinking very hard, 2 dozing over the book, 3 jolted awake
@@ -1070,6 +1073,7 @@ final class Pet {
         visiting = nil; napWithFriend = false
         if let c = fleeFrom, family == .rodent { bolt(from: c); return }
         if ambientInterrupt() { return }
+        if species == .giraffe && boopThink(dt) { return }
         // your cursor resting on it: it comes right up to the glass and presses a paw against it
         if mouseInside && t - cursorMovedAt > 1.0 && act != .press && (edge == 0 || family == .bat) && !isBird && family != .turtle && family != .rodent && !species.hoofed && chance(dt * 1.5) {   // (no hoof up on the glass)
             act = .press; actT = 0; actDur = rnd(3, 4.5)
@@ -2441,8 +2445,10 @@ final class Pet {
     }
 
     /// Lets clicks through everywhere except the pet itself; detects petting (stroking with the cursor).
+    static var testMouse: CGPoint?                  // stands in for the cursor in --boop-test
+
     func updateMouse(_ dt: Double) {
-        let m = NSEvent.mouseLocation
+        let m = Pet.testMouse ?? NSEvent.mouseLocation
         if hypot(m.x - lastMouse.x, m.y - lastMouse.y) > 1.5 { cursorMovedAt = t }
         defer { lastMouse = m }
         updateHover()
@@ -2465,7 +2471,8 @@ final class Pet {
     func updateHover() {
         guard panel != nil, let r = hitRectScreen() else { return }
         // a little extra margin once inside, so the edge never flickers
-        let inside = r.insetBy(dx: mouseInside ? -8 : -2, dy: mouseInside ? -8 : -2).contains(NSEvent.mouseLocation)
+        let inside = r.insetBy(dx: mouseInside ? -8 : -2, dy: mouseInside ? -8 : -2).contains(Pet.testMouse ?? NSEvent.mouseLocation)
+            && !booping                     // its nose is right by your cursor: your clicks still go where you're pointing
         mouseInside = inside
         let ignore = !(inside || dragging || downAt != nil || now() - (lastClick?.at ?? -10) < 0.7)
         if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
@@ -3106,6 +3113,9 @@ final class Pet {
                 p.stance = .lie
                 p.eyes = actT.truncatingRemainder(dividingBy: 4) < 1.2 ? .closed : (blink ? .closed : .half)   // the slow blink
                 if family == .dog { p.mouth = .closed }
+            case .boop:                                       // its neck does the reaching (boopThink); shut eyes as it bumps
+                p.stance = .stand; p.mouth = .closed
+                p.eyes = boopStep == 0 ? (blink ? .closed : .open) : boopStep == 1 && t - boopT < 0.3 ? .closed : .happy
             case .browse:                                     // up among the leaves: neck out, tongue curling round one, chewing
                 let k = min(1, actT / 0.9, max(0, actDur - actT) / 0.9), c = actT.truncatingRemainder(dividingBy: 2.4)
                 p.stance = .stand; p.stretch = Int((11 * k * k * (3 - 2 * k)).rounded()); p.mouth = .closed
