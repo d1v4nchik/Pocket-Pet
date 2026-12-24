@@ -31,18 +31,22 @@ final class Look {
 
     // MARK: Room for the art, in points
     let menuTop, menuFoot, paneTop, paneFoot, cardRoom: CGFloat
+    /// How far the picked pet moves down on its tile, to stay clear of the art on top.
+    let tileDrop: CGFloat
 
     init(accent: Color, ink: Color, softInk: Color, tile: Color, empty: Color, tag: Color, onAccent: Color,
          sky: @escaping (Bool) -> [(UInt32, CGFloat)], font: String, fontScale: CGFloat = 1,
          top: @escaping (Int, Bool) -> PixelArt, foot: @escaping (Int, Bool) -> PixelArt,
          cardTop: @escaping (Int, Int, Bool, Bool) -> PixelArt, cardFoot: @escaping (Int, Bool) -> PixelArt,
          tileTop: @escaping (Int, Int, Int, Bool) -> PixelArt,
-         menuTop: CGFloat, menuFoot: CGFloat, paneTop: CGFloat, paneFoot: CGFloat, cardRoom: CGFloat) {
+         menuTop: CGFloat, menuFoot: CGFloat, paneTop: CGFloat, paneFoot: CGFloat, cardRoom: CGFloat,
+         tileDrop: CGFloat = 3) {
         self.accent = accent; self.ink = ink; self.softInk = softInk
         self.tile = tile; self.empty = empty; self.tag = tag; self.onAccent = onAccent
         self.sky = sky; self.font = font; self.fontScale = fontScale
         self.top = top; self.foot = foot; self.cardTop = cardTop; self.cardFoot = cardFoot; self.tileTop = tileTop
         self.menuTop = menuTop; self.menuFoot = menuFoot; self.paneTop = paneTop; self.paneFoot = paneFoot; self.cardRoom = cardRoom
+        self.tileDrop = tileDrop
     }
 
     // MARK: Today's

@@ -98,7 +98,7 @@ struct Tile: View {
         let dressed = on && snow != nil ? look : nil
         Button(action: action) {
             Group {
-                if let img { Pixel(img: img).padding(size * 0.16).offset(y: dressed != nil ? 3 : 0) }
+                if let img { Pixel(img: img).padding(size * 0.16).offset(y: dressed?.tileDrop ?? 0) }
                 else { Image(systemName: symbol ?? "circle").font(.system(size: size * 0.4, weight: .regular)) }
             }
             .frame(width: size, height: size)
