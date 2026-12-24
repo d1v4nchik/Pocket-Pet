@@ -12,7 +12,7 @@ extension Look {
         top: { .awning($0, stripe: 12, drop: 6, corner: 0, .of($1)) }, foot: { .beach($0, .of($1)) },
         cardTop: { w, r, _, dark in .awning(w, stripe: 11, drop: 2, corner: r, .of(dark)) },
         cardFoot: { w, _ in PixelArt(w, 5) },
-        tileTop: { w, r, _, dark in .awning(w, stripe: 6, drop: 3, corner: r, .of(dark)) },
+        tileTop: { w, r, _, dark in .awning(w, stripe: 6, drop: 2, corner: r, .of(dark)) },
         menuTop: 24, menuFoot: 58, paneTop: 30, paneFoot: 78, cardRoom: 4)
 }
 

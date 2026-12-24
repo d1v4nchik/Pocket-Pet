@@ -93,7 +93,7 @@ struct FaceOnTile: View {
 
 /// Runs a change to the menu with a short, soft movement (none if the Mac is set to reduce motion).
 @MainActor func smoothly(_ change: () -> Void) {
-    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { change() } else { withAnimation(.easeInOut(duration: 0.22), change) }
+    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { change() } else { withAnimation(.easeInOut(duration: 0.28), change) }
 }
 
 /// A small glass button showing a pixel picture or a symbol, with a tooltip.
@@ -720,7 +720,7 @@ struct RootView: View {
             Spacer()
             if m.tab == 3, let world = m.world { moreMenu(world) }
         }
-        .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeInOut(duration: 0.22), value: m.tab)   // the line slides over
+        .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeInOut(duration: 0.28), value: m.tab)   // the line slides over
     }
 
     /// Hide and Quit, behind the three dots beside the tabs.
