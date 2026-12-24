@@ -102,6 +102,86 @@ if args.contains("--play-count-test") {
     }
     exit(0)
 }
+if args.contains("--crowd-test") {
+    // a crowd of pets with a butterfly, a ball, music, typing, a video and a nap: how long any two rest on top of each
+    // other, and how often one flips round or starts and stops in a flicker (your settings are put back after)
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        let d = UserDefaults.standard
+        let keys = ["multiPets", "companions", "pet", "gravity", "restingPets", "playTogether", "studying"]
+        let saved = keys.map { ($0, d.object(forKey: $0)) }
+        defer { for (k, v) in saved { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } } }
+        let w = World()
+        w.hidden = true
+        w.load()
+        w.setGravity(true)
+        w.setMultiPets(true)
+        w.playTogether = true; w.stillness = 0
+        if w.studying { w.toggleStudy() }
+        for c in w.companions { w.toggleCompanion(c.species) }
+        w.changeSpecies(to: .sheep)
+        for sp in [Species.giraffe, .rat, .fox, .ginger, .goose] { w.toggleCompanion(sp) }
+        print("pets: \(w.pets.map { $0.species.rawValue })")
+        let dt = 1.0 / 30
+        func play(_ name: String, _ secs: Double, _ each: () -> Void) {
+            var stacked = 0.0, settled = 0.0, flips = 0, flickers = 0
+            var last: [ObjectIdentifier: (facing: Int, turned: Double, moving: Bool, changed: Double)] = [:]
+            for k in 0..<Int(secs / dt) {
+                w.t += dt; w.idleSecs = 5
+                each()
+                for q in w.pets { q.fullness = 90; q.energy = 90; q.happiness = 80; q.update(dt) }
+                for it in w.items where !it.gone { it.update(dt, world: w) }
+                w.items.removeAll { $0.gone }
+                for q in w.pets where q.mode != .social {
+                    let id = ObjectIdentifier(q)
+                    var l = last[id] ?? (facing: q.facing, turned: -9.0, moving: q.moving, changed: -9.0)
+                    if q.facing != l.facing { if w.t - l.turned < 0.3 { flips += 1 }; l.facing = q.facing; l.turned = w.t }
+                    if q.moving != l.moving { if w.t - l.changed < 0.2 { flickers += 1 }; l.moving = q.moving; l.changed = w.t }
+                    last[id] = l
+                }
+                let ps = w.pets
+                var any = false
+                for i in 0..<ps.count { for j in (i + 1)..<ps.count {
+                    let a = ps[i], b = ps[j]
+                    if a.mode != .social && b.mode != .social && !a.moving && !b.moving && !a.inAir && !b.inAir && a.edge == b.edge
+                        && hypot(a.x - b.x, a.y - b.y) < (a.bodyHalf + b.bodyHalf) * 0.8 { any = true }
+                } }
+                if any { stacked += dt; if Double(k) * dt > secs - 5 { settled += dt } }
+            }
+            let f = { (v: Double) in String(format: "%.1f", v) }
+            print("\(name): \(Int(secs)) s, stacked \(f(stacked)) s (\(f(settled)) s of the last 5), quick flips \(flips), start-stop flickers \(flickers), now \(w.pets.map { "\($0.mode)" }.joined(separator: " "))")
+        }
+        func heap() {                                    // everyone on one spot, as after a chase
+            for q in w.pets { q.food = nil; q.pal = nil; q.game = nil; q.setMode(.idle); q.x = 800; q.nextSocial = w.t + 999 }
+        }
+        func quiet() { for q in w.pets { q.nextSocial = w.t + 999 } }
+        play("coming down", 25) { quiet() }
+        for on in [true, false] {
+            w.setGravity(on)
+            print("gravity \(on ? "on" : "off")")
+            play("  settling in", 15) { quiet() }
+            w.releaseButterfly()
+            play("  butterfly", 21) { quiet() }
+            play("  after the butterfly", 20) { quiet() }
+            w.throwBall()
+            play("  ball", 30) { quiet() }
+            for it in w.items { it.close() }
+            play("  after the ball", 20) { quiet() }
+            if on {
+                heap(); play("  all on one spot, idle", 20) { quiet() }
+                heap(); w.musicPlaying = true; w.musicStartedAt = w.t
+                play("  all on one spot, music", 20) { quiet() }
+                w.musicPlaying = false; play("  music off", 5) { quiet() }
+                heap(); for q in w.pets { w.toggleNap(for: q); if w.modesTogether { break } }
+                play("  all on one spot, nap", 12) { quiet() }
+                for q in w.pets where q.isAsleep { q.forcedNap = false; q.setMode(.idle) }
+            }
+            play("  left alone, playing", 180) {}
+        }
+        w.setGravity(true)
+    }
+    exit(0)
+}
 if args.contains("--mode-test") {
     // pressing nap, study or gravity while a pet is still coming down, or while it's napping: does it end up doing what
     // you asked once it's down, without starting its fall over? (your settings are put back after)
