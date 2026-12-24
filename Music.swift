@@ -187,6 +187,19 @@ final class MusicPlayer {
             w.position = Double(json["progress_ms"] as? Int ?? 0) / 1000
             w.shuffle = json["shuffle_state"] as? Bool ?? false
             w.repeating = (json["repeat_state"] as? String ?? "off") != "off"
+            // your account's answer can lag a second or two behind Spotify itself: right after a skip it still
+            // names the last song. What Spotify just announced wins, so the card never jumps back to it
+            if let b = self.broadcast[.spotify], Date().timeIntervalSince(b.at) < 5 {
+                if b.song.id != song.id {
+                    var bs = b.song
+                    bs.art = bs.art ?? self.artCache[bs.id] ?? (self.song?.id == bs.id ? self.song?.art : nil)
+                    w.song = bs
+                } else if let art = song.art {
+                    self.artCache[song.id] = art             // remembered for when Spotify announces it again
+                }
+                w.playing = b.playing
+                w.position = b.position + (b.playing ? Date().timeIntervalSince(b.at) : 0)
+            }
             self.apply(w)
         }
     }
