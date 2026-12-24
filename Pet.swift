@@ -323,6 +323,9 @@ final class Pet {
         case .study: return studyState == 1 ? 12 : (studyState == 2 ? 4 : (t < pageUntil + 0.2 ? 16 : 6))
         default: break
         }
+        if mode == .watching && !inAir && world.cozyMovie {
+            return !particles.isEmpty ? 12 : sipping > 0 && sipping < 1 ? 8 : 3         // cocoa: only steam between sips
+        }
         if mode == .watching && !inAir {
             // popcorn: munching and the scoop to the mouth get even frames (the mouth moves 6 times a second), the
             // still stretches in between barely any
@@ -1512,6 +1515,12 @@ final class Pet {
         }
     }
 
+    /// Cocoa: how far into a sip it is (0 = mug in its lap, 1 = at its mouth). One every 15 seconds, each pet at its own time.
+    var sipping: Double {
+        let c = (popT + Double(petIndex) * 4.7).truncatingRemainder(dividingBy: 15)
+        return max(0, min(1, (c - 11.4) / 0.5, (14.3 - c) / 0.5))
+    }
+
     func watchThink(_ dt: Double) {
         if world.typingNow { begin(.typing); return }
         if !world.videoPlaying && t - world.lastVideoSeen > 1.5 {      // paused: done watching within a couple of seconds
@@ -1543,7 +1552,7 @@ final class Pet {
         let before = popT.truncatingRemainder(dividingBy: 3.4)
         popT += dt
         let cyc = popT.truncatingRemainder(dividingBy: 3.4)
-        if before < 2.05 && cyc >= 2.05 && chance(0.35) {
+        if before < 2.05 && cyc >= 2.05 && !world.cozyMovie && chance(0.35) {
             spawn(.kernel, localX(cx + (isBird ? 12 : 10)), Double(chh - 12), vx: Double(facing) * rnd(2, 6), vy: -rnd(8, 12), life: 1.6, g: 30)
         }
         if t > nextReact {
@@ -2414,6 +2423,13 @@ final class Pet {
             }
         case .watching:
             if moving { break }
+            if world.cozyMovie {
+                p.stance = .sit; p.prop = .cocoa; p.bob = 0; p.tailUp = false
+                p.sip = stillness == 2 ? 0 : Int((sipping * 4).rounded())
+                p.steam = stillness == 2 ? 0 : Int(popT * 1.5)
+                p.eyes = p.sip > 2 ? .happy : blink ? .closed : .up
+                break
+            }
             p.stance = .sit; p.prop = .popcorn; p.bob = 0; p.tailUp = false
             p.arm = isBird ? .forward : .rest
             if family == .dog { p.mouth = .closed }

@@ -29,6 +29,8 @@ enum Col: UInt8, CaseIterable {
          bamboo, bambooLight, bambooDark,
          bookCover, spin1, spin2, spin3,         // study mode: the book's cover; the thinking spinner (no outline)
          smear, smearFaint,                      // motion blur while spinning: the coat colour, see-through (no outline)
+         blanket, blanketDark, blanketLight, hem, hemShade, mug, mugDark,      // movie nights in winter
+         steam,                                  // off the cocoa: no outline
          heartSoft,                              // the goose's little drawn heart: soft pink, no outline
          santaDark, santaLight, santaCuff        // Puff's little Santa hat: its shading and the cuff's shadow
 }
@@ -63,6 +65,8 @@ private let baseHex: [Col: UInt32] = [
     .pin: 0xe5534b, .pinDark: 0xb03a3a, .sun: 0xffd04a, .sunDark: 0xf0a030,
     .hatShine: 0x6c6378, .whisker: 0x2b2738, .glass: 0xeef7ff, .glassEdge: 0x9cc6ea, .water: 0x3d9bf0,
     .waterLight: 0x8fd0ff, .bamboo: 0x9cc95a, .bambooLight: 0xcde68f, .bambooDark: 0x6b9a3c,
+    .blanket: 0xcf4048, .blanketDark: 0xa52d3a, .blanketLight: 0xe26a68, .hem: 0xfff4e4, .hemShade: 0xe3cdb8,
+    .mug: 0x4f9a6e, .mugDark: 0x37744f, .steam: 0xffffff,
     .heartSoft: 0xf28bb0, .santaDark: 0xb83a3e, .santaLight: 0xf27a6e, .santaCuff: 0xc9cbd8,
     .bookCover: 0x3b3a6e, .spin1: 0x6e52d0, .spin2: 0xa48fe8, .spin3: 0xd2c8f4,     // pastel lavender spinner
 ]
@@ -288,7 +292,7 @@ struct Canvas {
     mutating func outline(_ c: Col = .outline) {
         var out = px
         let thin: Set<UInt8> = [Col.whisker.rawValue, Col.spin1.rawValue, Col.spin2.rawValue, Col.spin3.rawValue,
-                                Col.smear.rawValue, Col.smearFaint.rawValue, Col.heartSoft.rawValue]
+                                Col.smear.rawValue, Col.smearFaint.rawValue, Col.heartSoft.rawValue, Col.steam.rawValue]
         func solid(_ x: Int, _ y: Int) -> Bool { let v = get(x, y); return v != 0 && !thin.contains(v) }
         let blur: Set<UInt8> = [Col.smear.rawValue, Col.smearFaint.rawValue]     // motion blur gives way to the outline
         for y in 0..<h {

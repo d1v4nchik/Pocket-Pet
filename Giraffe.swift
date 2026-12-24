@@ -233,7 +233,7 @@ private func drawFoldedLegs(_ c: inout Canvas, _ bx: Int, _ g: Int) {
 
 private func drawGiraffeProps(_ c: inout Canvas, _ p: Pose, _ ox: Int, _ g: Int, _ hx: Int, _ hy: Int) {
     switch p.prop {
-    case .none: break
+    case .none, .cocoa: break
     case .laptop:
         drawLaptop(&c, lx: ox + 20, g: g)
         // a front leg stretched out along the ground, its hoof tapping the keys

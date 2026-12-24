@@ -57,6 +57,12 @@ func renderSheet(_ path: String, only: String? = nil) {
             for (fn, f) in frames { add(kn + fn, .sheep) { $0.stance = .sit; $0.prop = .popcorn; $0.tailUp = false; f(&$0); kit(&$0) } }
         }
     }
+    if only == "cozy" {                // movie nights in winter: every pet with its blanket and cocoa, and mid-sip in a hat
+        for sp in Species.allCases {
+            add(sanitize(sp.title), sp) { $0.stance = .sit; $0.prop = .cocoa; $0.eyes = .up }
+            add("SIP", sp) { $0.stance = .sit; $0.prop = .cocoa; $0.sip = 4; $0.eyes = .happy; $0.outfit.hat = .santa }
+        }
+    }
     if only == "turn" {                // one page turn, frame by frame
         for (i, k) in [0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0].enumerated() {
             add("FRAME \(i + 1)", .ginger) { $0.prop = .book; $0.turn = k; $0.stance = .lie; $0.headDY = 1; $0.tailUp = false; if k > 0.15 && k < 0.8 { $0.headDX = -1 } }
@@ -200,7 +206,7 @@ func renderSheet(_ path: String, only: String? = nil) {
             add("HAPPY", sp) { $0.eyes = .happy; $0.mouth = sp.family == .dog ? .tongue : .open; $0.blush = true; if !sp.isBird { $0.stance = .sit } }
         }
     }
-    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" && only != "ratlook" && only != "sheepkit" && only != "puffpop" && only != "pandalook" {
+    for sp in Species.allCases where (only == nil || sp.rawValue == only) && only != "study" && only != "turn" && only != "glass" && only != "tuck" && only != "paw" && only != "dress" && only != "necks" && only != "hats" && only != "caps" && only != "ratlook" && only != "sheepkit" && only != "puffpop" && only != "cozy" && only != "pandalook" {
         add(sanitize(sp.title), sp) { _ in }
         add("WALK", sp) { $0.stance = .walk; $0.phase = 1.2 }
         add("SIT", sp) { $0.stance = .sit; $0.tailUp = false }

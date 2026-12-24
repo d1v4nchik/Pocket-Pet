@@ -15,7 +15,8 @@ enum Eyes { case open, closed, happy, wide, angry, dizzy, sad, up, half }
 enum Mouth { case closed, open, tongue }
 /// Wing (birds) or front paw (four-legged pets).
 enum Arm { case rest, raised, forward, tap, down, scoop, toMouth, lick, hold }
-enum Prop { case none, laptop, popcorn, calendar, glass, book }
+enum Prop { case none, laptop, popcorn, calendar, glass, book,
+                 cocoa }                             // a mug of cocoa under a blanket (Cozy.swift)
 
 enum Hat: String, Codable, CaseIterable {
     case none, bow, flower, crown, topHat, party, witch, cowboy, santa
@@ -65,6 +66,8 @@ struct Pose {
     var lean = 0, hop = 0, slide = 0     // dancing: sway (cells the top leans over), bounce up, step sideways
     var running = false      // walking fast: the rat bounds instead of trotting
     var turn = -1.0          // study mode: a page turning over, 0 (lifting on the right) to 1 (landed on the left); -1 none
+    var sip = 0              // cocoa: how far the mug is lifted to its mouth (rows)
+    var steam = 0            // ... and which way its steam curls
     var hatTip = false       // Puff with Pip up on its head: its hat knocked askew
     var tilt = 0.0           // the whole body tipped: nose up (+) or down (-), cells of rise per cell along (a pounce, a kick of the heels)
     var planted = false      // tipped with its feet still flat on the ground (the sheep's head down in the grass)
@@ -3594,7 +3597,7 @@ private func roundLens(_ c: inout Canvas, _ x0: Int, _ px: Int, _ ey: Int) {
     c.rect(px, ey - 1, 2, 2, .eye); c.set(px, ey - 1, .white)
 }
 
-private func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
+func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     defer { if p.thinking { drawThinking(&c, p, a) } }
     let o = p.outfit
     let hx = a.headX, top = a.headTop
@@ -3833,6 +3836,7 @@ func drawAccessory(_ c: inout Canvas, _ o: Outfit) {
 /// Draws any pet with its extras.
 @discardableResult
 func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
+    if p.prop == .cocoa { return drawCozy(&c, sp, p, cx: cx) }
     var p = p
     // the tortoise: nothing on while it's tucked in its shell (or on its way in), or asleep in its own nightcap;
     // that goes for the headphones too, or they'd float on the shell where its head was
