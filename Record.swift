@@ -3,21 +3,21 @@
 
 import SwiftUI
 
-/// The record and its arm. The card's own size: 42 points across, the arm reaching a little past it.
+/// The record and its arm. The card's own size: 36 points across, the arm reaching a little past it.
 struct RecordPlayer: View {
     let url: String?
     let key: String?
     let playing: Bool
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Art(url: url, size: 42, key: key, record: true, turning: playing)
-            Shine().fill(Color.white.opacity(0.2)).padding(1.5).frame(width: 42, height: 42).allowsHitTesting(false)
+            Art(url: url, size: 36, key: key, record: true, turning: playing)
+            Shine().fill(Color.white.opacity(0.2)).padding(1.5).frame(width: 36, height: 36).allowsHitTesting(false)
             Image(nsImage: playing ? Self.armOn : Self.armOff)
                 .interpolation(.none)
-                .offset(x: 22, y: -2)
+                .offset(x: 21, y: -2)
                 .allowsHitTesting(false)
         }
-        .frame(width: 49, height: 42, alignment: .topLeading)
+        .frame(width: 42, height: 36, alignment: .topLeading)
         .accessibilityHidden(true)
     }
 
@@ -30,7 +30,9 @@ struct RecordPlayer: View {
     private static func arm(_ rows: [String]) -> NSImage {
         var art = PixelArt(14, rows.count)
         art.stamp(rows, 0, 0, ["k": 0x2b2738, "w": 0xeceef5, "g": 0x9aa1b3, "p": 0xff7fb2])
-        return art.image
+        let image = art.image
+        image.size = NSSize(width: CGFloat(art.w) * 1.5, height: CGFloat(art.h) * 1.5)      // three screen pixels each, so they stay sharp
+        return image
     }
 }
 

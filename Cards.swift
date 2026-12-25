@@ -234,24 +234,23 @@ struct MusicCardView: View {
 
     var body: some View {
         let sp = player
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
                 RecordPlayer(url: sp.song?.art, key: sp.song?.id, playing: sp.playing)
                     .padding(.leading, -3).padding(.vertical, -3)       // a little bigger than the row, without making it taller
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(sp.song?.name ?? "Playing in \(sp.appName)").font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                    Text(sp.song?.artist ?? "").font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(sp.song?.name ?? "Playing in \(sp.appName)").font(.system(size: 10.5, weight: .semibold)).lineLimit(1)
+                    Text(sp.song?.artist ?? "").font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .layoutPriority(1)
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Button {
                     searching.toggle()
                     if searching { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { typing = true } }
                     else { query = ""; sp.clearResults() }
                     model.tick &+= 1
                 } label: {
-                    Image(systemName: searching ? "xmark" : "magnifyingglass").font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary).frame(width: 24, height: 24).contentShape(Rectangle())
+                    Image(systemName: searching ? "xmark" : "magnifyingglass").font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.secondary).frame(width: 20, height: 20).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(searching ? "Close search" : "Search and play")
@@ -273,19 +272,19 @@ struct MusicCardView: View {
                         Capsule().fill(Look.today?.accent ?? Color.accentColor).frame(width: dur > 0 ? g.size.width * min(1, at / dur) : 0)
                     }
                 }
-                .frame(height: 3)
+                .frame(height: 2.5)
                 .padding(.vertical, 3).contentShape(Rectangle())        // easier to point at, for the times
                 .help(dur > 0 ? "\(clock(at)) of \(clock(dur))" : "")
                 .padding(.vertical, -3)
             }
             HStack(spacing: 0) {
-                if sp.full { button("shuffle", 10.5, on: sp.shuffle) { sp.setShuffle(!sp.shuffle) } }
+                if sp.full { button("shuffle", 9, on: sp.shuffle) { sp.setShuffle(!sp.shuffle) } }
                 Spacer()
-                button("backward.fill", 12) { sp.previous() }
-                button(sp.playing ? "pause.fill" : "play.fill", 16) { sp.playPause() }
-                button("forward.fill", 12) { sp.next() }
+                button("backward.fill", 10.5) { sp.previous() }
+                button(sp.playing ? "pause.fill" : "play.fill", 14) { sp.playPause() }
+                button("forward.fill", 10.5) { sp.next() }
                 Spacer()
-                if sp.full { button("repeat", 10.5, on: sp.repeating) { sp.setRepeat(!sp.repeating) } }
+                if sp.full { button("repeat", 9, on: sp.repeating) { sp.setRepeat(!sp.repeating) } }
             }
             // search and play, right here (when you open it)
             if searching || plainGlass {
@@ -343,8 +342,8 @@ struct MusicCardView: View {
             }
             }
         }
-        .padding(.horizontal, 11).padding(.top, 10).padding(.bottom, 6)
-        .frame(width: 212)
+        .padding(.horizontal, 9).padding(.top, 9).padding(.bottom, 5)
+        .frame(width: 182)
         .card()
     }
 
@@ -354,7 +353,7 @@ struct MusicCardView: View {
         Button { action(); model.tick &+= 1 } label: {
             Image(systemName: symbol).font(.system(size: size))
                 .foregroundStyle(on == false ? .secondary : .primary)
-                .frame(width: 32, height: 24).contentShape(Rectangle())
+                .frame(width: 28, height: 21).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
