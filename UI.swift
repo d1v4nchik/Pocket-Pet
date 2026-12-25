@@ -1874,6 +1874,7 @@ struct Art: View {
     let url: String?
     let size: CGFloat
     var key: String? = nil                        // the song: a new one restarts the wait for its cover
+    var record = false, turning = false          // pressed into a record (Record.swift), going round
     @State private var shown: (url: String, image: NSImage)?     // the cover on screen
     @State private var target: String?           // the cover that should be on screen
     @State private var holding = false           // a new song's cover is on its way: the last one stays a moment
@@ -1883,20 +1884,20 @@ struct Art: View {
     @State private var waitToken = 0
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: record ? size / 2 : size * 0.18, style: .continuous)
         let current = shown.flatMap { $0.url == url ? $0 : nil }
         // the last cover stays while the new one is on its way, and for the one frame before the change is handled
         let onScreen = current ?? (holding || target != url ? shown : nil)
         let loading = onScreen == nil && (url.map { $0 != failed } ?? !waitOver)
         ZStack {
-            shape.fill(Color.primary.opacity(0.08))
+            shape.fill(record ? Color(red: 0.106, green: 0.094, blue: 0.133) : Color.primary.opacity(0.08))
             if loading {
                 // still on its way: the note breathes and a soft shine sweeps across, like other players do
                 TimelineView(.animation) { t in
                     let s = t.date.timeIntervalSinceReferenceDate
                     let sweep = s.truncatingRemainder(dividingBy: 1.4) / 1.4
                     ZStack {
-                        Image(systemName: "music.note").foregroundStyle(.secondary)
+                        Image(systemName: "music.note").foregroundStyle(note)
                             .opacity(0.45 + 0.35 * (0.5 + 0.5 * sin(s * 3)))
                             .scaleEffect(0.94 + 0.06 * (0.5 + 0.5 * sin(s * 3)))
                         LinearGradient(colors: [.white.opacity(0), .white.opacity(0.16), .white.opacity(0)],
@@ -1908,11 +1909,11 @@ struct Art: View {
                 }
                 .transition(.opacity)
             } else if onScreen == nil {
-                Image(systemName: "music.note").foregroundStyle(.secondary).transition(.opacity)
+                Image(systemName: "music.note").foregroundStyle(note).transition(.opacity)
             }
             // each cover is its own view, so a new one fades in over the last as that fades out
             if let s = onScreen {
-                Image(nsImage: s.image).resizable().aspectRatio(contentMode: .fill)
+                picture(s.image)
                     .frame(width: size, height: size)
                     .id(s.url)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.08)), removal: .opacity))
@@ -1927,6 +1928,15 @@ struct Art: View {
         }
         .onChange(of: url) { new in change(to: new) }   // the new address: this closure still sees the old `url`
         .onChange(of: key) { _ in startWait() }
+    }
+
+    /// The note's color: the record is dark in light mode too.
+    private var note: AnyShapeStyle { record ? AnyShapeStyle(Color.white.opacity(0.6)) : AnyShapeStyle(.secondary) }
+
+    @ViewBuilder private func picture(_ image: NSImage) -> some View {
+        if !record { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }
+        else if plainGlass { Image(nsImage: Disc.pressed(image, size)) }     // pictures for the README: only plain images are drawn offscreen
+        else { Disc(cover: image, size: size, turning: turning) }
     }
 
     private func change(to new: String?) {

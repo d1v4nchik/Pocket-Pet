@@ -235,12 +235,14 @@ struct MusicCardView: View {
     var body: some View {
         let sp = player
         VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 9) {
-                Art(url: sp.song?.art, size: 36, key: sp.song?.id)
+            HStack(spacing: 7) {
+                RecordPlayer(url: sp.song?.art, key: sp.song?.id, playing: sp.playing)
+                    .padding(.leading, -3).padding(.vertical, -3)       // a little bigger than the row, without making it taller
                 VStack(alignment: .leading, spacing: 1) {
                     Text(sp.song?.name ?? "Playing in \(sp.appName)").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     Text(sp.song?.artist ?? "").font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
+                .layoutPriority(1)
                 Spacer(minLength: 0)
                 Button {
                     searching.toggle()
