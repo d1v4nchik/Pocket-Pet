@@ -2419,6 +2419,31 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     func cupImage(_ own: Cozy, top: Bool = false) -> NSImage {
         cached("cup-\(own.cup.rawValue)-\(own.topping.rawValue)-\(top)") { cupPicture(own, top: top).image(basePalette, scale: 8) }
     }
+    /// ... and its everyday things: headphones, snack and nightcap, in color for the same reason.
+    func phonesImage(_ s: Phones) -> NSImage { cached("phones-\(s.rawValue)") { phonesPicture(s).image(basePalette, scale: 8) } }
+    func snackImage(_ s: Snack, _ own: Cozy) -> NSImage { s == .cocoa ? cupImage(own) : cached("snack-\(s.rawValue)") { snackPicture(s, own).image(basePalette, scale: 8) } }
+    func capImage(_ s: Nightcap) -> NSImage { cached("nightcap-\(s.rawValue)") { capPicture(s).image(basePalette, scale: 8) } }
+    /// The pet using one of them: listening (0), watching a video (1) or asleep (2).
+    func gearImage(_ sp: Species, _ o: Outfit, _ part: Int, cozy: Bool) -> NSImage {
+        if part == 1 && cozy { return cozyImage(sp, o) }
+        let own = o.gear ?? Gear()
+        let key = "gear-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)-\(part)-" + [own.phones.rawValue, own.snack?.rawValue ?? "", own.cap.rawValue][part]
+        return cached(key) {
+            var p = Pose()
+            p.outfit = o; p.tailUp = false; p.stance = .sit
+            switch part {
+            case 0: p.phones = true; p.eyes = .happy; if sp.isBird { p.stance = .stand }
+            case 1: p.prop = .popcorn; p.eyes = .up; if sp.isBird { p.arm = .forward }
+            default:
+                p.eyes = .closed; p.nightcap = true; p.asleep = true
+                if !sp.isBird { p.stance = .curl } else if sp == .goose { p.headDX = -6; p.headDY = 8 }
+            }
+            var c = Canvas(canvasW, canvasH)
+            drawPet(&c, sp, p, cx: canvasW / 2)
+            c.outline()
+            return c.trimmed(1).image(makePalette(sp.colors), scale: 6)
+        }
+    }
     /// The plain cup on the closet's button.
     var cupIcon: NSImage { cached("cup-icon") { cupPicture(Cozy()).image(menuPalette(basePalette), scale: 8) } }
     /// The pet under its blanket with its cup.

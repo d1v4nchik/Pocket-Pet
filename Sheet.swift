@@ -322,6 +322,7 @@ func renderSheet(_ path: String, only: String? = nil) {
     w.ui.tab = tab >= 10 ? 3 : tab          // 11-13: Settings with a calendar way open
     if tab >= 10 && tab < 20 { w.ui.calWay = tab - 10 }
     if tab == 30 { w.ui.tab = 1; w.ui.closetPart = 3 }                                     // 30: the closet's movie night
+    if tab >= 31 && tab <= 33 { w.ui.tab = 1; w.ui.closetPart = 4; w.ui.gearPart = tab - 31 }        // 31-33: its headphones, snack and nightcap
     if tab == 40 { w.ui.tab = 0; w.ui.choosing = true }                                    // 40: every pet, after the Pets tab's +
     if tab == 41 { w.ui.tab = 0; w.ui.pointed = w.pet.id }                                 // 41: the cursor on your main pet, with its x
     if tab == 42 || tab == 43 {                                                            // 42: three more pets out (not saved); 43: after the +

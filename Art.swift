@@ -42,7 +42,8 @@ enum Col: UInt8, CaseIterable {
          santaDark, santaLight, santaCuff,       // Puff's little Santa hat: its shading and the cuff's shadow
          witchDark, witchLight,                  // ... and its big floppy witch hat
          pomDark, pomPith,                       // the pomegranate's deep red and its pale walls
-         grass, grassLight, grassDark, grassLine // the grass Puff grazes on: a dark green line of its own, no outline
+         grass, grassLight, grassDark, grassLine, // the grass Puff grazes on: a dark green line of its own, no outline
+         capTrim, capShade, catBand, fluff, fluffLight, fluffDark, mint, mintDeep      // a nightcap's trim and stripes; the closet's other headphones, snacks and nightcaps (Gear.swift)
 }
 
 private let baseHex: [Col: UInt32] = [
@@ -62,7 +63,7 @@ private let baseHex: [Col: UInt32] = [
     .partyBlue: 0x7ccbff, .bowPink: 0xff9cc6, .bowDark: 0xe0609e, .petal: 0xffd9ea,
     .witch: 0x7b52c7, .witchBand: 0xffaa47, .cowboy: 0xb9824e, .cowboyDark: 0x8a5c35,
     .lens: 0x2c2632, .lensPink: 0xff6aa8, .frame: 0x3b3346, .scarf: 0xe8565a, .scarfStripe: 0xfff4e0,
-    .collar: 0xe8565a, .bandana: 0x6a95ef, .cap: 0x6a84e0,
+    .collar: 0xe8565a, .bandana: 0x6a95ef, .cap: 0x6a84e0, .capTrim: 0xffffff, .capShade: 0x9fb0ff, .catBand: 0x6d5a94, .fluff: 0xffb3cf, .fluffLight: 0xffe3ee, .fluffDark: 0xe07ba3, .mint: 0xa8e6cf, .mintDeep: 0x5fbf9f,
     .fish: 0x8fb9d9, .fishDark: 0x5f88b0, .fishLight: 0xd3e8f5, .crust: 0xc98a45, .crustDark: 0x9c6532,
     .bread: 0xf5d7a1, .cheese: 0xffd25e, .cheeseDark: 0xe0a93a, .cheeseLight: 0xffe9a6,
     .berry: 0xf2545b, .berryDark: 0xc23a45, .berryLight: 0xff8a8a, .leaf: 0x6cbf5a, .leafDark: 0x3f9447,
@@ -308,10 +309,10 @@ struct Canvas {
         px = out
     }
 
-    /// The colours that get an outline round them: all but the thin lines, smears, steam, feathers and confetti. (Looked
+    /// The colours that get an outline round them: all but the thin lines, smears, steam, feathers, pompoms and confetti. (Looked
     /// up for every cell of every drawing, so it's made once.)
     private static let solidCells: [Bool] = {
-        let thin: Set<Col> = [.whisker, .spin1, .spin2, .spin3, .smear, .smearFaint, .heartSoft, .steam,
+        let thin: Set<Col> = [.fluff, .fluffLight, .fluffDark, .whisker, .spin1, .spin2, .spin3, .smear, .smearFaint, .heartSoft, .steam,
                               .plume, .plumeShade, .plumeStem, .plumeLine, .quill, .confGold, .confPink, .confBlue,
                               .confGreen, .grass, .grassLight, .grassDark, .grassLine]
         let thinCells = Set(thin.map(\.rawValue))

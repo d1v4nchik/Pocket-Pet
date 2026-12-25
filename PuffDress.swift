@@ -378,23 +378,22 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
     c.sprite(a.neck.0 - half, y, fit, map)
 }
 
-/// Its nightcap: big and striped, the tip flopped over to one side with its bobble hanging by its cheek.
-private let puffCapA = [
-    "......NNNNN...........",
-    "....NNNNNNNNN.........",
-    "...nnnnnnnnnnnn.......",
-    "...NNNNNNNNNNNNNN.....",
-    "..NNNNNNNNNNNNNNNNNN..",
-    "..nnnnnnnnnnnnnnnnNNN.",
-    "..NNNNNNNNNNNNNNN..NNN",
-    "..WWWWWWWWWWWWWWW...NN",
-    "..WcWWcWWcWWcWWcW..WWW",
-    "..................WWWW",
-    "...................WW.",
+/// Its nightcap, asleep: snug on its wool, the tip flopping down beside its face. It has its own line (K) and a shadow under
+/// the cuff (s) where it lies on the wool, or the white would melt into it.
+private let puffNightcap = [
+    "......NNNNNN.........",
+    "....NNNNNNNNNN.......",
+    "...nnnnnnnnnnnnn.....",
+    "..NNNNNNNNNNNNNNN....",
+    "..nnnnnnnnnnnnKnnn...",
+    ".WWWWWWWWWWWWWWKNNN..",
+    ".WWWWWWWWWWWWWWKNNN..",
+    "..ssssssssssss.KWWK..",
+    "..............KWWWWK.",
+    "..............KWWWWK.",
+    "...............KWWK..",
 ]
 
 func drawPuffNightcap(_ c: inout Canvas, _ a: Anchors) {
-    let t = Array(puffCapA[7])                                  // the trim: centred on its head
-    let l = t.firstIndex(of: "W")!, r = t[l...].firstIndex { $0 != "W" }! - 1
-    c.sprite(a.headX - (l + r) / 2, a.headTop + 3 - 7, puffCapA, m(["N": .cap, "n": .zzz, "W": .white]))
+    c.sprite(a.headX - 7, a.headTop - 2, puffNightcap, ["N": .cap, "n": .capShade, "W": .capTrim, "s": .bodyShade, "K": .outline])
 }

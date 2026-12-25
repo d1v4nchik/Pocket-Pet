@@ -33,6 +33,7 @@ struct Outfit: Codable, Equatable {
     var glasses = Glasses.none
     var neck = Neckwear.none
     var cozy: Cozy? = nil           // its blanket and cup for movie nights (Cozy.swift); nil, also in anything saved before: the usual ones
+    var gear: Gear? = nil           // its headphones, movie snack and nightcap (Gear.swift); nil: the usual ones
 }
 
 struct Pose {
@@ -398,6 +399,7 @@ func drawLaptop(_ c: inout Canvas, lx: Int, g: Int) {
 
 func drawPopcorn(_ c: inout Canvas, bx: Int, g: Int) {
     let bt = g - 7
+    popcornAt = (bx, bt - 3)
     let rows: [(Int, Int)] = [(0, 6), (0, 6), (0, 6), (1, 5), (1, 5), (1, 5), (1, 5), (1, 5)]
     for (i, sp) in rows.enumerated() {
         for xx in sp.0...sp.1 { c.set(bx + xx, bt + i, i == 0 || xx % 2 == 0 ? .popRed : .popCream) }
@@ -1723,17 +1725,18 @@ private func drawSittingTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
     if dozing {
         // the sleepy face: a little open mouth with its tongue
         c.set(cx, hy + 9, .outline); c.set(cx, hy + 10, .tongue)
+        let own = (p.outfit.gear?.cap ?? .classic) != .classic
         // the blue polka-dot nightcap, fitted to the top of its head: white brim just above the eyes, the tip flopping
         // over to one side with its pompom
         for (y, row) in turtleSitting.prefix(5).enumerated() {
             for (x, ch) in row.enumerated() where ch != "." && y >= 1 {
-                c.set(ox + x, hy + y, (x * 3 + y * 5) % 7 == 0 ? .ring : .wing)
+                c.set(ox + x, hy + y, own ? .cap : (x * 3 + y * 5) % 7 == 0 ? .ring : .wing)
             }
         }
-        c.hline(ox + 8, ox + 10, hy, .wing)                                             // the cap's rounded crown
-        for x in 4...15 { c.set(ox + x, hy + 5, .white) }                               // the brim
-        c.set(ox + 16, hy + 5, .wing); c.set(ox + 16, hy + 6, .wing); c.set(ox + 17, hy + 6, .wing)
-        c.rect(ox + 16, hy + 7, 2, 2, .white)                                           // the pompom
+        c.hline(ox + 8, ox + 10, hy, own ? .cap : .wing)                                             // the cap's rounded crown
+        for x in 4...15 { c.set(ox + x, hy + 5, own ? .capTrim : .white) }                               // the brim
+        c.set(ox + 16, hy + 5, own ? .cap : .wing); c.set(ox + 16, hy + 6, own ? .cap : .wing); c.set(ox + 17, hy + 6, own ? .cap : .wing)
+        c.rect(ox + 16, hy + 7, 2, 2, own ? .capTrim : .white)                                           // the pompom
     }
     if p.blush { c.set(ox + 4, oy + 9, .blush); c.set(ox + 14, oy + 9, .blush) }
     // headphones, sized to its big round head: cups over the sides of its head level with its eyes, the band hugging
@@ -1768,6 +1771,9 @@ private func drawSittingTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
     return Anchors(headX: cx, headTop: hy + 2, headW: 7, eyes: [(ox + 5, hy + 6), (ox + 12, hy + 6)], profile: false, neck: (cx, oy + 12))
 }
 
+/// ... asleep in a nightcap of its own choosing, which gets its look afterwards.
+private let turtleOwnCap = turtleColors.merging(["B": .cap, "Y": .cap, "W": .capTrim]) { $1 }
+
 private let turtleColors: [Character: Col] = ["G": .body, "D": .bodyShade, "M": .mark, "S": .markShade, "L": .mark2, "E": .accent,
     "R": .inner, "P": .belly, "B": .wing, "Y": .ring, "W": .white, "T": .tongue, "K": .outline]
 
@@ -1789,7 +1795,7 @@ private func drawTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         return drawSittingTurtle(&c, p, cx: cx)
     case .curl:
         if p.prop == .book { drawBook(&c, x: at(10), y: g - 5) }                  // dozed off over its book, in its nightcap
-        blit(turtleAsleep.map(Array.init))
+        c.sprite(ox, oy, turtleAsleep.map { String($0.reversed()) }, p.outfit.gear.map { $0.cap == .classic } ?? true ? turtleColors : turtleOwnCap)
         if p.blush { c.set(at(6), oy + 11, .blush) }
         return headAnchors(0, 6)
     case .squash, .crouch, .held, .umbrella:
@@ -2051,6 +2057,16 @@ private let macawHead = [
     "...DOOODDGGG...",
 ]
 
+private let macawCap = [
+    "......CCCC...",
+    "....CCCCCCC..",
+    "..CCCCCCCCCC.",
+    ".CCCCCCCCCCC.",
+    ".CCWWWWWWWWWW",
+    "WWW..........",
+    "WWW..........",
+]
+
 /// Rows 10-16: the body with its wing folded along the side.
 private let macawBody = [
     "..DOOBBVDMN....",
@@ -2169,6 +2185,10 @@ private func drawParrot(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         }
         c.rect(hx + 4, hy + 4, 2, 3, .phonesPad)
         c.set(hx + 3, hy + 5, .phones)
+    }
+    if p.nightcap {
+        // its own nightcap, pulled down over its crown to its brow, the tip flopping down behind its head
+        c.sprite(hx, hy - 2, macawCap, ["C": .cap, "W": .capTrim])
     }
 
     // a foot up: held out in front of its tummy, toes curled, or reaching up to scratch the side of its head
@@ -2563,7 +2583,7 @@ private let sharkSleeping = [
 ]
 
 /// The sleeping shark's own nightcap, sat on the slope of its head (C cap, W white).
-private let sharkSleepingCap = [
+let sharkSleepingCap = [
     ".....CCCC......",
     "...CCCCCCCC....",
     "..CCCCCCCCCCCC.",
@@ -2584,7 +2604,7 @@ private func drawSleepingShark(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
     }
     if p.nightcap {
         // its nightcap pulled on over its head, the tip flopping down in front of its nose
-        c.sprite(ox + 31, oy + 2, sharkSleepingCap, ["C": .cap, "W": .white])
+        c.sprite(ox + 31, oy + 2, sharkSleepingCap, ["C": .cap, "W": .capTrim])
     }
     if p.outfit.hat != .none && !p.nightcap { sharkHat(&c, p.outfit.hat, x: ox + 35, bottom: oy + 6) }
     let o = p.outfit
@@ -3374,7 +3394,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             // its nightcap pulled down snug over its head in front of its ear, the tip flopping down past its nose
             // (its Santa hat is worn the same way, day or night, instead of the blue one)
             c.sprite(ox + 14, oy + 2, ["...CCC.....", "...CCCCC...", "...CCCCCC..", "..WWWWWWCC.", "...gggg..WW", ".........WW"],
-                     ["C": santa ? .hatBand : .cap, "W": .white, "g": .santaCuff])
+                     ["C": santa ? .hatBand : .cap, "W": santa ? .white : .capTrim, "g": .santaCuff])
         }
     default:
         // sitting up on its haunches: up on tiptoe for a sniff, scrubbing its face, nibbling something held in both paws
@@ -3885,7 +3905,7 @@ private let ratHats: [Hat: ([String], [Character: Col], Int)] = [
 
 private func drawRatHat(_ c: inout Canvas, _ h: Hat, _ a: Anchors, nightcap: Bool) {
     guard var (rows, map, mid) = ratHats[nightcap ? .santa : h] else { return }
-    if nightcap { map["R"] = .cap }
+    if nightcap { map["R"] = .cap; map["W"] = .capTrim }
     // nothing of its head sticking up beside the hat, above the brim
     if nightcap || (h != .bow && h != .flower) {
         for y in (a.headTop - 1)..<(a.headTop + a.ratHead) { for x in (a.headX - 4)...(a.headX + 5) where c.get(x, y) == Col.body.rawValue { c.set(x, y, .clear) } }
@@ -4041,11 +4061,11 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             gap = min(gap, d)
         }
         let top = (gap > 0 && gap < 6 ? top + gap : top) + a.hatDrop
-        c.hline(l, l + (a.profile ? 5 : 7), top - 1, .white)
+        c.hline(l, l + (a.profile ? 5 : 7), top - 1, .capTrim)
         c.hline(l, l + (a.profile ? 4 : 6), top - 2, .cap)
         c.hline(l - 1, l + 3, top - 3, .cap)
         c.hline(l - 2, l + 1, top - 4, .cap)
-        c.rect(l - 4, top - 4, 2, 2, .white)
+        c.rect(l - 4, top - 4, 2, 2, .capTrim)
         return
     }
     if a.woolly && o.hat != .none { if p.hatPlay == nil { drawPuffHat(&c, o.hat, a) }; return }        // in play: drawHatInPlay
@@ -4180,12 +4200,21 @@ func drawAccessory(_ c: inout Canvas, _ o: Outfit) {
 /// Draws any pet with its extras.
 @discardableResult
 func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
+    guard let own = p.outfit.gear else { return drawUsual(&c, sp, p, cx: cx) }
+    popcornAt = nil
+    let a = drawUsual(&c, sp, p, cx: cx)
+    dressGear(&c, sp, p, own, popcorn: popcornAt)
+    return a
+}
+
+/// The pet with its extras, its headphones, snack and nightcap in their usual looks.
+private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     if p.prop == .cocoa { return drawCozy(&c, sp, p, cx: cx) }
     var p = p
     // the tortoise: nothing on while it's tucked in its shell (or on its way in), or asleep in its own nightcap;
     // that goes for the headphones too, or they'd float on the shell where its head was
     if sp == .turtle && ([.curl, .squash, .crouch, .held, .umbrella].contains(p.stance) || p.onBook || p.tuck > 0.6) {
-        p.nightcap = false; p.outfit = Outfit(); p.phones = false
+        p.nightcap = false; p.outfit = Outfit(gear: p.outfit.gear); p.phones = false
     }
     if sp == .turtle && p.tuck > 0.3 { p.outfit.neck = .none }      // its neck is drawing in: the collar goes first
     lastBook = nil; puffNeckDrawn = false
@@ -4200,6 +4229,7 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
         if p.flop && p.stance == .lie { p.outfit.neck = .none }       // chin on the ground: no neck to put it on
         if p.rest == .chin && p.outfit.glasses == .round { p.outfit.glasses = .none }   // dozing: round ones come off
     case .parrot: a = drawParrot(&c, p, cx: cx); p.phones = false          // it wears its own, fitted round its head
+        if p.nightcap { p.nightcap = false; p.outfit.hat = .none }                 // the nightcap too
     case .shark:
         a = drawShark(&c, p, cx: cx); p.phones = false
         if sharkSleeps(p) { p.nightcap = false; p.outfit = Outfit() }              // drawn to fit already
@@ -4546,7 +4576,9 @@ func drawParticle(_ c: inout Canvas, _ p: Particle) {
     case .star: c.sprite(ix - 1, iy - 1, SPR_STAR, ["X": .star])
     case .bang: c.sprite(ix, iy - 2, ["X", "X", "X", ".", "X"], ["X": .heart])
     case .question: c.sprite(ix - 1, iy - 2, ["XX.", "..X", ".X.", "...", ".X."], ["X": .zzz])
-    case .kernel: c.rect(ix, iy, 2, 2, .popCream); c.set(ix + 1, iy, .popYellow)
+    case .kernel:                                              // a bit of whatever it's snacking on (`size`: which)
+        let bit = Snack.allCases[min(max(p.size, 0), Snack.allCases.count - 1)].bit
+        c.rect(ix, iy, 2, 2, bit.0); c.set(ix + 1, iy, bit.1)
     case .crumb: c.set(ix, iy, .crust)
     case .drop: c.sprite(ix, iy, [".X", "XX"], ["X": .sweat])
     case .puff: c.sprite(ix - 2, iy - 1, [".XX.", "XXXX", ".XX."], ["X": .white])

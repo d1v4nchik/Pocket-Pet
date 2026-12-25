@@ -378,7 +378,7 @@ final class Pet {
         case .study: return studyState == 1 ? 12 : (studyState == 2 ? 4 : (t < pageUntil + 0.2 ? 16 : 6))
         default: break
         }
-        if mode == .watching && !inAir && world.cozyMovie {
+        if mode == .watching && !inAir && cozyMovie {
             return !particles.isEmpty ? 12 : sipping > 0 && sipping < 1 ? 8 : 3         // cocoa: only steam between sips
         }
         if mode == .watching && !inAir {
@@ -1655,6 +1655,9 @@ final class Pet {
     }
 
     /// Cocoa: how far into a sip it is (0 = mug in its lap, 1 = at its mouth). One every 15 seconds, each pet at its own time.
+    /// Watches videos under its blanket with cocoa: when that's its snack, or all winter if it hasn't picked one.
+    var cozyMovie: Bool { outfit.gear?.snack.map { $0 == .cocoa } ?? world.cozyMovie }
+
     var sipping: Double {
         let c = (popT + Double(petIndex) * 4.7).truncatingRemainder(dividingBy: 15)
         return max(0, min(1, (c - 11.4) / 0.5, (14.3 - c) / 0.5))
@@ -1697,8 +1700,8 @@ final class Pet {
         let before = popT.truncatingRemainder(dividingBy: 3.4)
         popT += dt
         let cyc = popT.truncatingRemainder(dividingBy: 3.4)
-        if before < 2.05 && cyc >= 2.05 && !world.cozyMovie && chance(0.35) {
-            spawn(.kernel, localX(cx + (isBird ? 12 : 10)), Double(chh - 12), vx: Double(facing) * rnd(2, 6), vy: -rnd(8, 12), life: 1.6, g: 30)
+        if before < 2.05 && cyc >= 2.05 && !cozyMovie && chance(0.35) {
+            spawn(.kernel, localX(cx + (isBird ? 12 : 10)), Double(chh - 12), vx: Double(facing) * rnd(2, 6), vy: -rnd(8, 12), life: 1.6, g: 30, size: Snack.allCases.firstIndex(of: outfit.gear?.snack ?? .popcorn) ?? 0)
         }
         if t > nextReact {
             nextReact = t + rnd(40, 100)
@@ -2690,7 +2693,7 @@ final class Pet {
         case .call: callPose(&p, blink: blink)
         case .watching:
             if moving { break }
-            if world.cozyMovie {
+            if cozyMovie {
                 p.stance = .sit; p.prop = .cocoa; p.bob = 0; p.tailUp = false
                 p.sip = stillness == 2 ? 0 : Int((sipping * 4).rounded())
                 p.steam = stillness == 2 ? 0 : Int(popT * 1.5)
