@@ -216,7 +216,12 @@ final class Pet {
     var seated = false, popT = 0.0
     var boxWanted: BoxMode?, boxForCall = false      // you picked its box, or that you're leaving, and whether that's only for this call
     var callAct = CallAct()           // what it's up to while you're on a call
-    var balloons = false              // the tortoise, down on the floor with its balloons still to pop
+    // the tortoise's balloons: when each one pops (never, until it does), whether you've popped them all and it's falling,
+    // from high enough to come down like a comet, and a click that went into popping one
+    var popAt: [Double] = [], tumbling = false, comet = false, poppedOne = false
+    var burning = 0.0                 // how far the comet's caught fire, 0 to 1
+    /// Down on the floor with its balloons still to pop.
+    var balloons: Bool { mode == .landing && !popAt.isEmpty }
     var partyBursts = 0               // New Year's: how many handfuls of confetti it's thrown
     // ... staying up (when it next nods off, whether it's walking to a friend for that, a yawn it's caught), and
     // watching the sky (how fast it walks to its place, Pip behind Puff and on which side)
@@ -821,7 +826,8 @@ final class Pet {
         }
         if mode == .eating { releaseFood() }
         if mode == .party { leaveHiding() }
-        if balloons { balloons = false; if modeT < balloonsGone { world.synth.play("pop") } }        // picked up or called away: the rest go at once
+        if balloons && popAt.contains(where: { $0 > t }) { world.synth.play("pop") }        // picked up or called away: the rest go at once
+        popAt = []; tumbling = false; comet = false; burning = 0
         if mode == .glide { umbrella = false; onLedge = false; ledgeY = 0 }
         mode = m
         modeT = 0
@@ -972,8 +978,8 @@ final class Pet {
         case .drift: driftThink(dt)
         case .landing:
             if balloons {
-                if balloonPops.contains(where: { modeT >= $0 && modeT - dt < $0 }) { world.synth.play("pop") }
-                if modeT > balloonsGone { greetOrIdle() }
+                if popAt.contains(where: { t >= $0 && t - dt < $0 }) { world.synth.play("pop") }
+                if t > (popAt.max() ?? 0) + balloonFade { greetOrIdle() }
             } else if modeT > 0.35 { greetOrIdle() }
         case .dizzy: if modeT > 2.6 { say(["WOAH..."], 1.6); greetOrIdle() }
         case .idle: idleThink(dt)
@@ -1579,15 +1585,21 @@ final class Pet {
                 }
             }
             if !onLedge { vy = max(vy - 900 * fdt * s / 4, -420 * s / 4) }
-        } else if !umbrella && !quickDrop && modeT > 0.2 && vy < 0 && y - fl > 60 {
+        } else if !umbrella && !tumbling && !quickDrop && modeT > 0.2 && vy < 0 && y - fl > 60 {
             umbrella = true
+            if species == .turtle { popAt = balloonPops.map { _ in .infinity } }
             world.synth.play(family == .rodent ? "whoosh" : "pop")       // the rat's tail starts whirling
         }
         if species == .sheep {
         } else if umbrella {
-            vy += (-105 * s / 4 - vy) * min(1, fdt * 4)
+            // (the tortoise comes down faster with each balloon you pop)
+            let pace: CGFloat = species == .turtle ? [1, 1, 1.9, 3.2][min(3, 1 + popAt.filter { $0 <= t }.count)] : 1
+            vy += (-105 * pace * s / 4 - vy) * min(1, fdt * 4)
             vx *= pow(0.3, fdt)
             x += CGFloat(sin(mt * 2.2)) * 22 * fdt * s / 4
+        } else if tumbling {                              // slow enough to watch it come down
+            vy = max(vy - 900 * fdt * s / 4, (comet ? -430 : -720) * s / 4)
+            if comet { burning = min(1, burning + dt * 2.8) }
         } else {
             vy -= 2200 * fdt * s / 4
         }
@@ -1607,14 +1619,23 @@ final class Pet {
             y = fl; vx = 0; vy = 0
             quickDrop = false
             onLedge = false; ledgeY = 0; cloudsLeft = []
-            let floated = umbrella && species == .turtle && shake < 6
+            let floated = umbrella && species == .turtle && shake < 6, fell = tumbling, ablaze = comet
+            let left = popAt.filter { $0 > t }
             if umbrella {
                 umbrella = false
                 if !floated { spawn(.puff, Double(cx), Double(chh - 30), vy: -2, life: 0.5) }
             }
             if floated {                                   // its balloons pop first, then whatever it was asked to do
+                var next = balloonPops.prefix(left.count).map { t + $0 }[...], pops = popAt
+                for i in pops.indices where pops[i] > t { pops[i] = next.removeFirst() }
                 setMode(.landing)
-                balloons = true
+                popAt = pops
+            } else if fell {                               // no balloons left to hold it up: down with a bump
+                setMode(.dizzy)
+                stars(ablaze ? 9 : 5)
+                world.synth.play(ablaze ? "poof" : "boing")
+                hopV = (ablaze ? 260 : 150) * s / 4
+                for side in [-1.0, 1] { for k in 0..<(ablaze ? 3 : 1) { spawn(.puff, Double(cx) + side * Double(9 + 3 * k), Double(g - 1), vx: side * rnd(5, 10), vy: -rnd(1, 4), life: rnd(0.4, 0.7)) } }
             } else if shake >= 6 {
                 setMode(.dizzy)
                 stars(5)
@@ -2424,11 +2445,37 @@ final class Pet {
     func mouseDown() {
         world.lastPlay = t
         noticedUntil = t + 0.6
-        let m = NSEvent.mouseLocation
+        let m = Pet.testMouse ?? NSEvent.mouseLocation
+        poppedOne = popBalloon(at: m)
+        if poppedOne { return }
         downAt = m
         dragging = false
         grab = CGPoint(x: m.x - x, y: m.y - y)
         samples = [(now(), m)]
+    }
+
+    /// A click on one of the tortoise's balloons, in the air or just after it's landed, pops it. With the last one gone in
+    /// the air it drops, and from high up it comes down like a comet.
+    func popBalloon(at m: CGPoint) -> Bool {
+        guard species == .turtle, umbrella || balloons else { return false }
+        let k = turtleKnot(cx: cx, g: g)
+        let reach = balloonSpots(sway: sin(t * 2)).enumerated().filter { popAt.indices.contains($0.offset) && popAt[$0.offset] > t }.map { i, b -> (Int, CGFloat) in
+            let c = cellToScreen(localX(k.x + b.dx) + 0.5, Double(k.y + b.dy) + 0.5)
+            return (i, hypot(m.x - c.x, m.y - c.y))
+        }
+        guard let hit = reach.min(by: { $0.1 < $1.1 }), hit.1 < 7 * s else { return false }
+        popAt[hit.0] = t - 0.001
+        world.synth.play("pop")
+        guard umbrella, !popAt.contains(where: { $0 > t }) else { return true }
+        umbrella = false; tumbling = true
+        let a = area(), high = y - world.floorY(x, y)
+        if high > min(240 * s / 4, a.height * 0.35) {
+            comet = true
+            facing = x < a.midX ? 1 : -1                  // slanting down across the screen, towards the middle
+            vx = CGFloat(facing) * 330 * s / 4
+        }
+        say([comet ? "AAAAH!" : "UH OH"], 1.2)
+        return true
     }
 
     func mouseDragged() {
@@ -2486,6 +2533,7 @@ final class Pet {
 
     func mouseUp(clicks count: Int) {
         defer { downAt = nil }
+        if poppedOne { poppedOne = false; return }
         if sliding { sliding = false; dragging = false; return }
         guard dragging else {
             // Wait a beat before reacting: if a second click comes it's a double-click (the calendar), and the pet
@@ -2602,7 +2650,7 @@ final class Pet {
         defer { lastMouse = m }
         updateHover()
         petCooldown -= dt
-        if mouseInside && !dragging && NSEvent.pressedMouseButtons == 0 {
+        if mouseInside && !dragging && !umbrella && NSEvent.pressedMouseButtons == 0 {
             strokeDist += hypot(m.x - lastMouse.x, m.y - lastMouse.y)
             strokeIdle = 0
             if strokeDist > 280 * s / 4 && petCooldown <= 0 {
@@ -2903,15 +2951,20 @@ final class Pet {
             p.eyes = umbrella ? .happy : .wide
             p.lantern = umbrella && world.seasonalLooks && Season.lunarNewYear.isOn
             if family == .dog && umbrella { p.mouth = .tongue }
+            if species == .turtle && (umbrella || tumbling) {
+                p.stance = .umbrella; p.phase = t * 2
+                p.balloons = popAt.map { t - $0 }
+                if tumbling || popAt.contains(where: { t >= $0 && t < $0 + 0.4 }) { p.eyes = .wide }
+            }
         case .drift:
             p.stance = .leap; p.bob = 0
             p.eyes = .wide
         case .landing:
             p.stance = .squash; p.eyes = .closed; p.bob = 0
             if balloons {                              // peeking out of its shell, with a start at every pop
-                p.balloons = modeT; p.phase = t * 2
+                p.balloons = popAt.map { t - $0 }; p.phase = t * 2
                 p.eyes = .open
-                p.wiggle = balloonPops.contains { modeT >= $0 && modeT < $0 + 0.2 } ? 1 : 0
+                p.wiggle = popAt.contains { t >= $0 && t < $0 + 0.2 } ? 1 : 0
             }
         case .dizzy:
             p.eyes = .dizzy; p.bob = 0; p.headDX = Int(mt / 0.25) % 3 - 1
@@ -3494,7 +3547,7 @@ final class Pet {
         head = (mirrored ? 2 * cx - a.headX : a.headX, a.headTop - lift)
         if mode == .call { boxUp(&c, a) }
         hitCells = c.bounds()
-        if room > 0 || !cloudsLeft.isEmpty { drawHopClouds(&c, room: room) }
+        if species == .sheep && (room > 0 || !cloudsLeft.isEmpty) { drawHopClouds(&c, room: room) }
         if species == .sheep { drawGrass(&c, pose.graze, mirrored: mirrored) }
         if mode == .dizzy {
             for i in 0..<3 {
@@ -3506,11 +3559,15 @@ final class Pet {
         c.outline()
         tuckIntoWool(&c)
         if mode == .call { veilCall(&c) }
+        if comet && burning > 0 {                            // the glow goes behind it, with no border
+            let k = turtleKnot(cx: cx, g: g), v = max(1, hypot(vx, vy))
+            drawComet(&c, x: mirrored ? 2 * cx - k.x : k.x, y: k.y + 6 - lift, grow: burning, back: (Double(-vx / v), Double(vy / v)), t: t)
+        }
         canvas = c
     }
 
-    /// Rows of room under the feet for the clouds Puff hops down onto.
-    var cloudRoom: Int { species == .sheep && mode == .glide && !quickDrop && edge == 0 ? 14 : 0 }
+    /// Rows of room under the feet for the clouds Puff hops down onto, or for the fire round the tortoise as a comet.
+    var cloudRoom: Int { comet ? Int((10 * burning).rounded()) : species == .sheep && mode == .glide && !quickDrop && edge == 0 ? 14 : 0 }
     /// Sinking into the cloud as it lands on it (rows), then bobbing back up a little.
     var cloudSink: Int {
         guard cloudRoom > 0, onLedge else { return 0 }
