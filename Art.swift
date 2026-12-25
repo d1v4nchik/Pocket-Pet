@@ -304,16 +304,24 @@ struct Canvas {
         px = out
     }
 
+    /// The colours that get an outline round them: all but the thin lines, smears, steam, feathers and confetti. (Looked
+    /// up for every cell of every drawing, so it's made once.)
+    private static let solidCells: [Bool] = {
+        let thin: Set<Col> = [.whisker, .spin1, .spin2, .spin3, .smear, .smearFaint, .heartSoft, .steam,
+                              .plume, .plumeShade, .plumeStem, .plumeLine, .quill, .confGold, .confPink, .confBlue,
+                              .confGreen]
+        let thinCells = Set(thin.map(\.rawValue))
+        return (0...255).map { $0 != 0 && !thinCells.contains(UInt8($0)) }
+    }()
+
     /// Adds a 1-cell outline around everything drawn (whiskers excepted, so they stay one cell thin).
     mutating func outline(_ c: Col = .outline) {
         var out = px
-        let thin: Set<UInt8> = [Col.whisker.rawValue, Col.spin1.rawValue, Col.spin2.rawValue, Col.spin3.rawValue,
-                                Col.smear.rawValue, Col.smearFaint.rawValue, Col.heartSoft.rawValue, Col.steam.rawValue, Col.plume.rawValue, Col.plumeShade.rawValue, Col.plumeStem.rawValue, Col.plumeLine.rawValue, Col.quill.rawValue,
-                                Col.confGold.rawValue, Col.confPink.rawValue, Col.confBlue.rawValue, Col.confGreen.rawValue]
-        func solid(_ x: Int, _ y: Int) -> Bool { let v = get(x, y); return v != 0 && !thin.contains(v) }
-        let blur: Set<UInt8> = [Col.smear.rawValue, Col.smearFaint.rawValue]     // motion blur gives way to the outline
+        let table = Canvas.solidCells
+        func solid(_ x: Int, _ y: Int) -> Bool { table[Int(get(x, y))] }
+        let blur = Col.smear.rawValue, faint = Col.smearFaint.rawValue           // motion blur gives way to the outline
         for y in 0..<h {
-            for x in 0..<w where px[y * w + x] == 0 || blur.contains(px[y * w + x]) {
+            for x in 0..<w where px[y * w + x] == 0 || px[y * w + x] == blur || px[y * w + x] == faint {
                 if solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1) {
                     out[y * w + x] = c.rawValue
                 }
