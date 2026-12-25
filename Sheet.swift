@@ -513,21 +513,33 @@ func renderIcons(_ path: String) {
     if let img = ctx.makeImage() { try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
 }
 
-/// The app icon: a pixel paw print (for every kind of pet) on a soft rounded square. `PocketPet --appicon dir.iconset`
-func renderAppIcon(_ dir: String) {
-    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-    var c = Canvas(21, 21)
+/// The paw on the app icon: pink pads with a shine and soft shading. At 16 pixels there's no room for the outline.
+func pawPrint(tiny: Bool = false) -> Canvas {
+    if tiny {
+        let rows = ["..XX...XX..", "..XX...XX..", "XX.......XX", "XX..XXX..XX", "...XXXXX...", "..XXXXXXX..", "..XXXXXXX..", "...XXXXX..."]
+        var c = Canvas(11, rows.count)
+        for (y, row) in rows.enumerated() { for (x, ch) in row.enumerated() where ch == "X" { c.set(x, y, .inner) } }
+        return c
+    }
+    var c = Canvas(23, 21)
     func blob(_ cx: Double, _ cy: Double, _ rx: Double, _ ry: Double) {
         for y in 0..<21 { for x in 0..<21 {
             let dx = (Double(x) + 0.5 - cx) / rx, dy = (Double(y) + 0.5 - cy) / ry
-            if dx * dx + dy * dy <= 1 { c.set(x, y, dx < -0.2 && dy < -0.2 ? .blush : .nose) }
+            guard dx * dx + dy * dy <= 1 else { continue }
+            let shaded = (dx + 0.22) * (dx + 0.22) + (dy + 0.3) * (dy + 0.3) > 1     // the lower right edge
+            c.set(x + 1, y, shaded ? .inner : dx < -0.2 && dy < -0.2 ? .blush : .nose)
         } }
     }
     blob(10.5, 14.8, 5.2, 4.2)                         // the big pad
     for (x, y) in [(3.0, 9.6), (7.2, 5.2), (13.8, 5.2), (18.0, 9.6)] { blob(x, y, 2.0, 2.5) }   // toes, a gap between each
     c.outline()
-    let face = c.trimmed(0)
-    let pal = makePalette([.nose: 0xff8fa8, .blush: 0xffc2cf])
+    return c.trimmed(0)
+}
+
+/// The app icon: a pixel paw print (for every kind of pet) on a soft rounded square. `PocketPet --appicon dir.iconset`
+func renderAppIcon(_ dir: String) {
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    let pal = makePalette([.nose: 0xff8fa8, .blush: 0xffcbd6, .inner: 0xec6a8b, .outline: 0x8a2f54])
     for (px, name) in [(16, "16x16"), (32, "16x16@2x"), (32, "32x32"), (64, "32x32@2x"), (128, "128x128"), (256, "128x128@2x"),
                        (256, "256x256"), (512, "256x256@2x"), (512, "512x512"), (1024, "512x512@2x")] {
         let S = CGFloat(px)
@@ -536,10 +548,11 @@ func renderAppIcon(_ dir: String) {
         // Apple's icon grid: the tile is ~80% of the canvas, centered
         let inset = S * 0.1, tile = CGRect(x: inset, y: inset, width: S - 2 * inset, height: S - 2 * inset)
         let path = CGPath(roundedRect: tile, cornerWidth: tile.width * 0.225, cornerHeight: tile.width * 0.225, transform: nil)
-        ctx.addPath(path); ctx.setFillColor(cgColor(0xfdf3e3)); ctx.fillPath()
-        ctx.addPath(path); ctx.setStrokeColor(cgColor(0xead9bf)); ctx.setLineWidth(max(1, S / 128)); ctx.strokePath()
+        ctx.addPath(path); ctx.setFillColor(cgColor(0xffe6cf)); ctx.fillPath()
+        ctx.addPath(path); ctx.setStrokeColor(cgColor(0xf2cfae)); ctx.setLineWidth(max(1, S / 128)); ctx.strokePath()
         // whole pixels only, so it stays crisp
-        let cell = max(1, floor(tile.width * 0.72 / CGFloat(max(face.w, face.h))))
+        let face = pawPrint(tiny: px == 16)
+        let cell = max(1, (tile.width * 0.8 / CGFloat(max(face.w, face.h))).rounded())
         let fw = CGFloat(face.w) * cell, fh = CGFloat(face.h) * cell
         ctx.translateBy(x: 0, y: S); ctx.scaleBy(x: 1, y: -1)
         ctx.setShouldAntialias(false)
