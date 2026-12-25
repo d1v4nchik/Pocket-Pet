@@ -41,7 +41,8 @@ enum Col: UInt8, CaseIterable {
          heartSoft,                              // the goose's little drawn heart: soft pink, no outline
          santaDark, santaLight, santaCuff,       // Puff's little Santa hat: its shading and the cuff's shadow
          witchDark, witchLight,                  // ... and its big floppy witch hat
-         pomDark, pomPith                        // the pomegranate's deep red and its pale walls
+         pomDark, pomPith,                       // the pomegranate's deep red and its pale walls
+         grass, grassLight, grassDark, grassLine // the grass Puff grazes on: a dark green line of its own, no outline
 }
 
 private let baseHex: [Col: UInt32] = [
@@ -83,6 +84,7 @@ private let baseHex: [Col: UInt32] = [
     .mugPink: 0xf08aac, .mugPinkDark: 0xcc6488, .mugBlue: 0x5b8fd0, .mugBlueDark: 0x406cab, .mugHeart: 0xb83a3e,
     .lanRed: 0xe5342c, .lanRib: 0xb91f25, .lanDark: 0xa3181f, .lanWarm: 0xff7a3d, .lanGlow: 0xffd06a, .lanGold: 0xf2b632,
     .balloonRed: 0xf0504a, .balloonYellow: 0xffcf3f, .balloonBlue: 0x3f9bea,
+    .grass: 0x7cc65e, .grassLight: 0xb4e27c, .grassDark: 0x55a552, .grassLine: 0x35734a,
     .confGold: 0xffd84a, .confPink: 0xff7eb0, .confBlue: 0x6fb9ff, .confGreen: 0x8fe0a0,
     .heartSoft: 0xf28bb0, .santaDark: 0xb83a3e, .santaLight: 0xf27a6e, .santaCuff: 0xc9cbd8, .witchDark: 0x5c36a0, .witchLight: 0x9e76e8,
     .pomDark: 0x5a0512, .pomPith: 0xf9d3b4,
@@ -311,7 +313,7 @@ struct Canvas {
     private static let solidCells: [Bool] = {
         let thin: Set<Col> = [.whisker, .spin1, .spin2, .spin3, .smear, .smearFaint, .heartSoft, .steam,
                               .plume, .plumeShade, .plumeStem, .plumeLine, .quill, .confGold, .confPink, .confBlue,
-                              .confGreen]
+                              .confGreen, .grass, .grassLight, .grassDark, .grassLine]
         let thinCells = Set(thin.map(\.rawValue))
         return (0...255).map { $0 != 0 && !thinCells.contains(UInt8($0)) }
     }()

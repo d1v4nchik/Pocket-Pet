@@ -386,6 +386,7 @@ final class Pet {
         case .idle where act == .shakeOff: return 20         // a second of quick shaking
         case .idle where act == .peek: return peekSliding ? 20 : 8
         case .idle where act == .habit: return habitNo == 0 && (species == .siamese || species == .dalmatian || species == .bat) ? 6 : species == .sheep ? 20 : 10
+        case .idle where act == .graze: return 12            // a quick tug at each tuft
         case .idle where act == .cud || act == .nod || act == .wing: return 6
         case .idle where idleWag > 0: return 16              // a wag needs the frames, or it only jitters
         case .idle, .listening, .watching, .agenda, .beg: return 8
@@ -2923,7 +2924,7 @@ final class Pet {
         // "completely still": the same frame every time (no blinking, swaying, tapping or dancing; props stay)
         if stillness == 2 && [.idle, .typing, .watching, .listening].contains(mode) {
             p.bob = 0; p.phase = 0; p.tail = 0; p.wag = 0; p.wiggle = 0; p.headDX = 0; p.headDY = 0
-            p.lean = 0; p.hop = 0; p.slide = 0; p.twirl = 0; p.turned = nil; p.tilt = 0; p.foot = 0; p.knead = 0; p.wings = 0; p.rise = 0; p.chew = nil; p.stretch = 0
+            p.lean = 0; p.hop = 0; p.slide = 0; p.twirl = 0; p.turned = nil; p.tilt = 0; p.foot = 0; p.knead = 0; p.wings = 0; p.rise = 0; p.chew = nil; p.graze = nil; p.stretch = 0
             if mode == .listening { p.stance = isBird || family == .turtle || family == .bat ? .stand : .sit }
             p.eyes = .open; p.mouth = family == .dog ? .tongue : .closed
             if p.arm == .tap { p.arm = .forward }
@@ -3307,11 +3308,7 @@ final class Pet {
                 p.eyes = actT.truncatingRemainder(dividingBy: 5) < 3.5 ? .happy : .half
             case .mousing: mousingPose(&p)
             case .shakeOff: shakePose(&p)
-            case .graze:                                      // head down, nibbling, up to chew
-                let k = actT.truncatingRemainder(dividingBy: Pet.grazeCycle)
-                p.stance = .eat; p.eyes = .half; p.mouth = .closed
-                p.tilt = k < Pet.grazeDown && actT > 0.3 ? -0.28 : 0; p.planted = true          // (once the grass is up)
-                p.chew = [0, 1, 0, -1][Int(actT / 0.25) % 4]
+            case .graze: grazePose(&p, blink: blink)
             case .cud:                                        // round and round, a stop to swallow, then on with the next
                 let k = actT.truncatingRemainder(dividingBy: 9)
                 p.stance = .lie; p.mouth = .closed; p.eyes = blink ? .closed : .half
@@ -3436,7 +3433,7 @@ final class Pet {
         head = (mirrored ? 2 * cx - a.headX : a.headX, a.headTop - lift)
         hitCells = c.bounds()
         if room > 0 || !cloudsLeft.isEmpty { drawHopClouds(&c, room: room) }
-        if species == .sheep { drawGrass(&c, a, mirrored: mirrored) }
+        if species == .sheep { drawGrass(&c, pose.graze, mirrored: mirrored) }
         if mode == .dizzy {
             for i in 0..<3 {
                 let ang = mt * 5 + Double(i) * 2.1

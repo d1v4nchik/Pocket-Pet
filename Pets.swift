@@ -80,7 +80,7 @@ struct Pose {
     var blower = 0           // New Year's: its party blower, rolled up (1) or this many cells out
     var hatPlay: HatPlay? = nil     // Puff with Pip up on its head: its hat shoved off, then put back on (PuffDress.swift)
     var tilt = 0.0           // the whole body tipped: nose up (+) or down (-), cells of rise per cell along (a pounce, a kick of the heels)
-    var planted = false      // tipped with its feet still flat on the ground (the sheep's head down in the grass)
+    var planted = false      // tipped with its feet still flat on the ground (Puff picking its hat up)
     var nest = false         // a cat on Puff's back: loafed down into the wool (Pet.tuckIntoWool hides its lower half in it)
     var knead = 0            // the cats: treading with their front paws, the near one (1) or the far one (2) pushed out
     var foot = 0             // the parrot: a foot lifted off the ground (1), or right up to scratch its head (2)
@@ -89,6 +89,7 @@ struct Pose {
     var doze = false         // the giraffe: only nodding off, its head still up
     var rise = 0             // the tortoise: up high on straight legs (rows)
     var chew: Int? = nil     // the sheep and the giraffe chewing the cud: the jaw goes round, left (-1), middle, right (1)
+    var graze: Graze? = nil  // Puff: its head down in the grass (Grass.swift)
     var habitNo = 0          // which of its habits (above 0: MoreHabits.swift)
     var habit = -1.0         // seconds into its own little habit (Habits.swift); -1: not now
     var stretch = 0          // the giraffe: how many rows longer its neck is than usual (squashed shorter below 0)
@@ -3570,6 +3571,43 @@ private let sheepStand = [
     ".......cccc.cccc...............",
 ]
 
+/// Grazing: the same fleece and head apart, so the head can go down to the grass. The fleece hangs from row 6 of
+/// `sheepStand`; the head's columns start 10 along, its face at (4, 5).
+private let sheepGrazeBody = [
+    "........WWWWW.......",
+    "......WWWWWWWWWW....",
+    "...WWWWWWWWWWWWWWW..",
+    "..WWWWWWWWWWWWWWWWW.",
+    ".WWWWWWWWWWWWWWWWWWW",
+    "..WWWWWWWWWWWWWWWWWW",
+    "WWWWWWWWWWWWWWWWWWWW",
+    "WWWWWWWWWWWWWWWWWWWW",
+    "WWWWWWWWWWWWWWWWWWWW",
+    "..WWWWWWWWWWWWWWWWWW",
+    ".cWWWWWWWWWWWWWWWWWc",
+    "..cWWWWWWWWWWWWWWWc.",
+    "...cccWWWWWWWWWccc..",
+    "......cWWWWcWWWWc...",
+    ".......cccc.cccc....",
+]
+private let sheepGrazeHead = [
+    "........WWWWW.........",
+    ".....WWWWWWWWWWW......",
+    "....WWWWWWWWWWWWWW....",
+    "..HHWWWWWWWWWWWWWHH...",
+    "..nWWWWWWWWWWWWWWWn...",
+    "..WWKWWWKWWWKWWWKWW...",
+    "..WWKKcKKKcKKKcKKWW...",
+    ".KKKKKKKKKKKKKKKKKKK..",
+    "KKKWKKKKKKKKKKKKKWKKK.",
+    "..WWKKKKKKKKKKKKKWW...",
+    "...WKKKKKKKKKKKKKW....",
+    "...WKBBKKKKKKKBBKW....",
+    "...WWKKKKKKKKKKKW.....",
+    ".....WKKKKKKKKKW......",
+    "........KKKKK.........",
+]
+
 /// Lying down, legs tucked away, its head resting at the front. Face at (15, 5).
 private let sheepLie = [
     "...................WWWWW........",
@@ -3780,9 +3818,21 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             c.sprite(ox, oy, Array(sheepStand.prefix(12)), sheepMap)
             c.sprite(ox, oy + 12, Array(sheepStand.suffix(from: 13)), sheepMap)
         } else {
-            c.sprite(ox, oy, sheepStand, sheepMap)
+            c.sprite(ox, oy, p.graze == nil ? sheepStand : [], sheepMap)
         }
         fx = ox + 14; fy = oy + 5; top = oy; side = true
+        if let z = p.graze {
+            // its head comes down in front of its fleece, a line round it where they meet
+            c.sprite(ox, oy + 6, sheepGrazeBody, sheepMap)
+            fx += z.along; fy += z.down; top += z.down
+            let hx = fx - 4
+            for (r, row) in sheepGrazeHead.enumerated() {
+                for (i, ch) in row.enumerated() where ch != "." {
+                    for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] where c.get(hx + i + dx, top + r + dy) != 0 { c.set(hx + i + dx, top + r + dy, .outline) }
+                }
+            }
+            c.sprite(hx, top, sheepGrazeHead, sheepMap)
+        }
         sheepFace(&c, p, fx, fy, top: top)
     }
     return anchors()
