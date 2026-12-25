@@ -129,6 +129,11 @@ enum Cup: String, Codable, CaseIterable {
         self = Cup(rawValue: s) ?? (s == "pink" ? .marshmallows : .cinnamon)              // the plain mugs there were before
     }
 
+    /// Drunk through a straw, which stands in the middle and is the highest thing on it. The others are drunk from the rim.
+    var straw: Bool { [.boba, .coconut, .carton, .lemonade].contains(self) }
+    /// Which row of its picture goes to the mouth: the tip of the straw, the edge of the teacup, or the cream.
+    fileprivate var lips: Int { straw || self == .teacup ? 0 : 1 }
+
     /// Nine wide and up to eleven tall, like the other snacks.
     var picture: (rows: [String], map: [Character: Col]) {
         /// Cream with something on it, on a mug with a heart.
@@ -141,19 +146,19 @@ enum Cup: String, Codable, CaseIterable {
         case .cinnamon: return mug(pink: false, ["......kK.", "...oo.kK.", "..onookK.", ".onoonoo."], ["k": .cowboy, "K": .handle, "n": .knitClothDark])
         case .marshmallows: return mug(pink: true, ["...mm....", "..smmpp..", ".mmcppmm.", ".mmcppmm."], ["m": .white, "p": .bowPink, "c": .choc])
         case .boba:
-            return ([".....P...", ".....P...", "..WWWPW..", ".WWWWWWW.", ".TTTTTTT.", ".LTTTTTT.", ".LTTTTTT.", ".LTTTTTT.", "..KTKTK..", "..TKTKT..", "..KKTKK.."],
+            return (["....P....", "....P....", "..WWPWW..", ".WWWWWWW.", ".TTTTTTT.", ".LTTTTTT.", ".LTTTTTT.", ".LTTTTTT.", "..KTKTK..", "..TKTKT..", "..KKTKK.."],
                     ["P": .lensPink, "W": .glass, "T": .bread, "L": .popCream, "K": .choc])
         case .coconut:                                     // with a little parasol and a straw
-            return ([".....RR..", ".Y..RWRW.", "..Y..RR..", "..YWWhWW.", ".BWWWWWB.", "BBBBBBBBB", "BlBBBBBBb", "BBlBBBBbb", "bBBBBBBbb", ".bBBBBbb.", "..bbbbb.."],
+            return (["....Y....", "....Y.RR.", "....YRWRW", "..WWYWhW.", ".BWWWWWB.", "BBBBBBBBB", "BlBBBBBBb", "BBlBBBBbb", "bBBBBBBbb", ".bBBBBbb.", "..bbbbb.."],
                     ["R": .lensPink, "Y": .popYellow, "h": .handle, "W": .page, "B": .handle, "l": .knitCloth, "b": .choc])
         case .teacup:                                      // gold rim, a blue flower, on its saucer
             return (["..GGGGG..", "..WtttW..", "..WWBWWGG", "..WBYBW.G", "..SWBWSGG", "...SSS...", "BBBBBBBBB", ".GGGGGGG."],
                     ["G": .gold, "W": .page, "S": .hemShade, "t": .choc, "B": .bandana, "Y": .popYellow])
         case .carton:                                      // strawberry milk
-            return (["..PPPPP..", "..DDDDD..", ".PPPPPPP.", "PPPPPPPDD", "WWWWWWWSS", "WWlllWWSS", "WRRRRRWSS", "WRYRYRWSS", "WWRRRWWSS", "WWWRWWWSS", "PPPPPPPDD"],
-                    ["P": .bowPink, "D": .bowDark, "W": .page, "S": .hemShade, "R": .berry, "l": .leaf, "Y": .popYellow])
+            return (["....r....", "....r....", "..PPrPP..", ".PPPPPPP.", "PPPPPPPDD", "WWlllWWSS", "WRRRRRWSS", "WRYRYRWSS", "WWRRRWWSS", "WWWRWWWSS", "PPPPPPPDD"],
+                    ["P": .bowPink, "D": .bowDark, "W": .page, "S": .hemShade, "R": .berry, "l": .leaf, "Y": .popYellow, "r": .heart])
         case .lemonade:                                    // in a fancy glass on a stem, with a slice and a straw
-            return (["......RR.", ".YYY..R..", "YeYeY.R..", "WYYYiiRiW", "WilllllSW", "WillllSSW", ".WlllSSW.", "..EWWWE..", "....W....", "....E....", "..WWWEE.."],
+            return (["....R....", ".YYYR....", "YeYeR....", "WYYYRiiiW", "WilllllSW", "WillllSSW", ".WlllSSW.", "..EWWWE..", "....W....", "....E....", "..WWWEE.."],
                     ["Y": .popYellow, "e": .page, "R": .heart, "W": .fishLight, "E": .glassEdge, "i": .glass, "l": .star, "S": .cheeseDark])
         }
     }
@@ -201,6 +206,9 @@ extension Outfit {
         let snack = gear?.snack ?? .cocoa
         return snack == .cocoa ? (cozy?.cup ?? .cinnamon).picture : snack.picture
     }
+
+    /// The cup it drinks from at the movies; nil when it's something to eat.
+    var drink: Cup? { (gear?.snack ?? .cocoa) == .cocoa ? cozy?.cup ?? .cinnamon : nil }
 
     /// Watches its movies under a blanket.
     var wrapped: Bool { cozy?.on ?? ((gear?.snack ?? .cocoa) == .cocoa) }
@@ -289,8 +297,56 @@ private func drape(_ c: inout Canvas, _ cloth: Blanket, back: Hem, front: Hem, t
 private func drawSnack(_ c: inout Canvas, _ x: Int, _ y: Int, _ o: Outfit) {
     let art = o.snackPicture ?? popcornTub
     var m = Canvas(c.w, c.h)
-    m.sprite(x - 1 + (9 - art.rows[0].count) / 2, y + 7 - art.rows.count, art.rows, art.map)
+    let left = x - 1 + (9 - art.rows[0].count) / 2, top = y + 7 - art.rows.count
+    m.sprite(left, top, art.rows, art.map)
+    let mouth = (left + 3...left + 5).map { c.get($0, top - 1) }
     c.layer(m)
+    if o.drink?.straw == true, mouth[1] != 0 { c.px[(top - 1) * c.w + left + 4] = mouth[1] }       // no line between the straw and its mouth
+}
+
+/// How far a cup standing at `y` goes up (rows) for `sip`, so that its straw or its rim ends at the mouth.
+private func lift(_ o: Outfit, _ y: Int, mouth: Int, sip: Int) -> Int {
+    guard let cup = o.drink else { return sip }
+    let way = y + 7 - cup.picture.rows.count + cup.lips - mouth
+    return Int((Double(max(0, way) * sip) / 4).rounded())
+}
+
+/// A sip without the blanket, side on or not: where the middle of its cup stands and where its mouth is by then (in
+/// columns from its own middle, and a row), and the paws that hold it.
+private func sipping(_ sp: Species) -> (from: Int, to: Int, mouth: Int, paw: Col?) {
+    switch sp {
+    case .goose: return (13, 14, 41, nil)                 // it bends down to it
+    case .giraffe: return (13, 13, 41, nil)
+    case .parrot: return (13, 8, 41, .feet)
+    case .shark: return (20, 11, 38, .body)
+    case .rat: return (16, 11, 41, .feet)
+    case .turtle: return (0, 0, 37, .body)
+    case .sheep: return (0, 0, 37, .mark)
+    case .bat: return (-1, -1, 36, .wing)
+    case .redPanda: return (13, 1, 36, .mark)
+    case .siamese: return (10, 1, 35, .mark)
+    default: return (10, 1, 35, .body)
+    }
+}
+
+/// Without a blanket: the cup goes from the floor to its mouth (`p.sip`, 0 to 4), or its head goes down to the cup.
+func drawSip(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, _ pet: (inout Canvas, Pose) -> Anchors) -> Anchors {
+    let way = sipping(sp), k = Double(p.sip) / 4
+    var q = p
+    q.arm = sp == .parrot || sp == .goose ? .forward : .rest
+    let straw = p.outfit.drink?.straw == true
+    if sp == .goose { q.prop = .none; q.headDX = Int((k * 2).rounded()); q.headDY = Int((k * 12).rounded()) }
+    if sp == .giraffe { q.prop = .none; q.headDX = Int((k * 3).rounded()); q.headDY = Int((k * (straw ? 6 : 9)).rounded()) }
+    if ![.turtle, .sheep, .bat].contains(sp) { q.prop = .none }
+    let a = pet(&c, q)
+    let alone = c
+    let x = cx + way.from + Int((Double(way.to - way.from) * k).rounded()) - 3, y = c.h - 8
+    let up = way.paw == nil ? 0 : lift(p.outfit, y, mouth: way.mouth, sip: p.sip)
+    drawSnack(&c, x, y - up, p.outfit)
+    if let paw = way.paw { drawPaw(&c, x - 3, y + 3 - up, paw); drawPaw(&c, x + 8, y + 3 - up, paw) }
+    // its line only over the pet: the whole drawing gets its outer one at the very end
+    for i in c.px.indices where alone.px[i] == 0 && c.px[i] == Col.outline.rawValue { c.px[i] = 0 }
+    return a
 }
 
 /// Two little curls of steam that wander as they rise.
@@ -334,7 +390,9 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
     var q = p
     q.prop = .none; q.arm = .rest; q.stance = .sit; q.outfit.neck = .none; q.headDX = 0; q.headDY = 0; q.bob = 0   // its neck is under the blanket
     q.tailUp = false; q.mouth = .closed; q.tuck = 0; q.stretch = 0
-    let up = p.sip, own = p.outfit.cozy ?? Cozy()
+    let own = p.outfit.cozy ?? Cozy()
+    /// Its snack at `y`, on its way to its mouth.
+    func raised(_ y: Int, _ mouth: Int) -> Int { lift(p.outfit, y, mouth: mouth, sip: p.sip) }
     var steamy: (x: Int, y: Int)? = nil          // a mug on the floor: its steam shows (in a lap it'd be lost against the chest)
 
     /// The pet as it's drawn everywhere else, line and all.
@@ -352,7 +410,8 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         for x in [28, 29, 30, 34, 35, 36] { c.set(x, 50, .feet) }
         shawl(&c, own.blanket, left: Hem((37, 28), (39, 26), (43, 23), (47, 21), (50, 19)), right: Hem((37, 36), (39, 38), (43, 41), (47, 43), (50, 45)),
               open: (Hem((39, 31), (43, 29), (50, 27)), Hem((39, 33), (43, 35), (50, 37))))
-        let dip = min(3, up)                                                  // it bows its long neck to the mug
+        let dip = min(3, p.sip), up = p.outfit.drink == nil ? max(0, p.sip - 2) : raised(43, 34)
+                                                        // it bows its long neck to the mug
         var h = Canvas(64, 52)
         h.sprite(28, 23 + dip, gooseFace, ["W": .body, "K": .eye, "B": .beak, "D": .beakDark])
         for y in (31 + dip)...36 { h.hline(30, 34, y, .body) }
@@ -362,16 +421,17 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         a = Anchors(headX: 32, headTop: 23 + dip, headW: 9, eyes: [(29, 26 + dip), (34, 26 + dip)], profile: false, neck: (32, 35))
         c.layer(h)
         drawExtras(&c, q, a)
-        drawSnack(&c, 29, 43 - max(0, up - 2), p.outfit)
+        drawSnack(&c, 29, 43 - up, p.outfit)
         for (x, tip) in [(24, 28), (37, 36)] {
             var w = piece(c, .wing, [(45, x, x + 3), (46, x, x + 3), (47, x + (tip == 28 ? 1 : 0), x + (tip == 28 ? 3 : 2))])
             w.set(tip == 28 ? x : x + 3, 46, .wingDark)
             var moved = Canvas(64, 52)
-            for y in 0..<52 { for xx in 0..<64 where w.get(xx, y + max(0, up - 2)) != 0 { moved.px[y * 64 + xx] = w.get(xx, y + max(0, up - 2)) } }
+            for y in 0..<52 { for xx in 0..<64 where w.get(xx, y + up) != 0 { moved.px[y * 64 + xx] = w.get(xx, y + up) } }
             c.layer(moved)
         }
 
     case .turtle:
+        let up = raised(43, 37)
         // sitting up the way it does with its laptop, the blanket over its shell
         q.stance = .upright; q.prop = .laptop; q.headDY = 99
         let (t, ta) = pet(q)
@@ -383,6 +443,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         drawPaw(&c, 26, 46 - up, .body); drawPaw(&c, 37, 46 - up, .body)
 
     case .shark:
+        let up = raised(43, 38)
         // its front face from study mode, higher up, its tail on the floor beside it
         q.stance = .lie; q.prop = .book
         let (t, ta) = pet(q)
@@ -413,6 +474,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         c.layer(piece(c, .body, [(46 - up, 38, 39), (47 - up, 37, 39), (48 - up, 38, 38)]))
 
     case .rat:
+        let up = raised(44, 41)
         // the face it has when you pick it up, sat on the floor with a little mug of its own
         q.stance = .held; if q.eyes == .up { q.eyes = .open }
         let (t, ta) = pet(q)
@@ -441,22 +503,23 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         // they already sit facing you
         let (t, ta) = pet(q)
         a = ta; c = t
-        let mug: (Int, Int), col: Col
+        let mug: (Int, Int), col: Col, mouth: Int
         switch sp {
         case .redPanda:
             shawl(&c, own.blanket, left: Hem((37, 28), (38, 26), (42, 25), (47, 24), (50, 22)), right: Hem((37, 38), (38, 40), (42, 41), (47, 42), (50, 44)),
                   open: (Hem((39, 33), (43, 30), (50, 28)), Hem((39, 33), (43, 36), (50, 38))))
-            mug = (30, 42); col = .mark
+            mug = (30, 42); col = .mark; mouth = 35
         case .sheep:
             shawl(&c, own.blanket, left: Hem((36, 23), (38, 20), (40, 19), (43, 19), (46, 20), (48, 20), (50, 18)),
                   right: Hem((36, 41), (38, 44), (40, 45), (43, 45), (46, 44), (48, 44), (50, 46)),
                   open: (Hem((42, 32), (45, 29), (50, 27)), Hem((42, 32), (45, 35), (50, 37))))
-            mug = (29, 43); col = .mark
+            mug = (29, 43); col = .mark; mouth = 37
         default:
             shawl(&c, own.blanket, left: Hem((37, 25), (39, 24), (44, 23), (48, 22), (50, 20)), right: Hem((37, 36), (39, 37), (44, 38), (48, 39), (50, 41)),
                   open: (Hem((40, 30), (43, 28), (50, 26)), Hem((40, 31), (43, 33), (50, 35))))
-            mug = (27, 42); col = .wing
+            mug = (27, 42); col = .wing; mouth = 36
         }
+        let up = raised(mug.1, mouth)
         if sp == .sheep {
             // its woolly head, round, comes out over the blanket (and its headphones with it)
             let cups: Set<UInt8> = [Col.phones.rawValue, Col.phonesPad.rawValue]
@@ -473,9 +536,14 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         a = ta; c = t
         drape(&c, own.blanket, back: Hem((42, 26), (43, 25), (44, 24), (46, 23), (48, 21), (50, 19)), front: Hem((42, 28), (44, 30), (47, 30), (50, 28)), threads: 2)
         c.paste(t) { _, y in y <= 41 }
-        drawSnack(&c, 38, 44, p.outfit); steamy = (38, 44)
+        let up = p.outfit.drink == nil ? 0 : raised(44, 41), x = 38 - Int((Double(p.sip) / 2).rounded())
+        drawSnack(&c, x, 44 - up, p.outfit); steamy = (38, 44)
+        if p.sip > 0 { drawPaw(&c, x + 8, 47 - up, .feet) }
 
     case .giraffe:
+        if let cup = p.outfit.drink {                                         // it bends down to its cup
+            q.headDX = Int((Double(p.sip) * 0.75).rounded()); q.headDY = Int((Double(p.sip) * (cup.straw ? 1.5 : 2.25)).rounded())
+        }
         let (t, ta) = pet(q)
         a = ta; c = t
         drape(&c, own.blanket, back: Hem((42, 27), (43, 26), (45, 25), (47, 24), (50, 22)), front: Hem((42, 32), (44, 32), (47, 31), (50, 30)), threads: 2)
@@ -483,6 +551,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         drawSnack(&c, 42, 44, p.outfit); steamy = (42, 44)
 
     default:
+        let up = raised(42, 34)
         // the cats, the dog and the fox: turned to face you like their heads are, tail curled out on the floor
         let (t, ta) = pet(q)
         a = ta
@@ -505,7 +574,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         drawSnack(&c, 30, 42 - up, p.outfit)
         drawPaw(&c, 27, 45 - up, paw); drawPaw(&c, 38, 45 - up, paw)
     }
-    if let s = steamy, up == 0, p.outfit.steams { drawSteam(&c, s.x + 1, s.y - 3, frame: p.steam) }
+    if let s = steamy, p.sip == 0, p.outfit.steams { drawSteam(&c, s.x + 1, s.y - 3, frame: p.steam) }
 
     c.dropOuterLine()
     let dx = cx - 32, dy = out.h - c.h

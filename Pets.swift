@@ -76,7 +76,7 @@ struct Pose {
     var lean = 0, hop = 0, slide = 0     // dancing: sway (cells the top leans over), bounce up, step sideways
     var running = false      // walking fast: the rat bounds instead of trotting
     var turn = -1.0          // study mode: a page turning over, 0 (lifting on the right) to 1 (landed on the left); -1 none
-    var sip = 0              // cocoa: how far the mug is lifted to its mouth (rows)
+    var sip = 0              // a drink at the movies: how far into a sip it is, 0 to 4 (4: at its mouth)
     var steam = 0            // ... and which way its steam curls
     var balloons: [Double]? = nil        // the tortoise's: how long ago each popped, below zero while it's up (Balloons.swift)
     var lantern = false      // Lunar New Year: down on a red lantern instead of the umbrella
@@ -1778,7 +1778,7 @@ private func drawSittingTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
         c.rect(cx - 9, g - 4 - (tap && up ? 1 : 0), 3, 2, .body); c.rect(cx + 7, g - 4 - (tap && !up ? 1 : 0), 3, 2, .body)
     }
     // its snack in its lap, a hand on either side; one reaches in and brings a bit up to its mouth
-    if p.prop == .popcorn {
+    if p.prop == .popcorn && p.sip == 0 {
         let bit = (p.outfit.gear?.snack ?? .cocoa).bit.0
         drawPuffSnack(&c, p.outfit, cx: cx, g: g, down: false)
         c.rect(cx - 7, g - 4, 2, 3, .body); c.hline(cx - 7, cx - 6, g - 1, .bodyShade)
@@ -3790,7 +3790,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         neckNow()
         if popcorn {
             let snack = p.outfit.gear?.snack ?? .cocoa
-            drawPuffSnack(&c, p.outfit, cx: cx, g: g, down: dip)
+            if p.sip == 0 { drawPuffSnack(&c, p.outfit, cx: cx, g: g, down: dip) }
             if p.mouth == .open { c.set(fx + 6, fy + 8, snack.bit.0) }        // a mouthful
         }
         // a front leg: up against the glass, holding the umbrella, the calendar or a glass of water, or waving
@@ -4325,6 +4325,13 @@ func drawAccessory(_ c: inout Canvas, _ o: Outfit) {
 func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     guard let own = p.outfit.gear ?? (p.prop == .popcorn ? Gear() : nil) else { return drawUsual(&c, sp, p, cx: cx) }
     popcornAt = nil
+    if p.prop == .popcorn, p.sip > 0, p.outfit.drink != nil {
+        return drawSip(&c, sp, p, cx: cx) { c, q in
+            let a = drawUsual(&c, sp, q, cx: cx)
+            dressGear(&c, sp, q, own, popcorn: nil)
+            return a
+        }
+    }
     let a = drawUsual(&c, sp, p, cx: cx)
     if sp == .bat && p.prop == .popcorn { drawPuffSnack(&c, p.outfit, cx: cx - 1, g: c.h - 2, down: p.arm == .scoop) }       // in front of its folded wings
     dressGear(&c, sp, p, own, popcorn: popcornAt)
