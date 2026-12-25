@@ -1735,7 +1735,7 @@ final class Pet {
             f.close()
             food = nil
             fullness = min(100, fullness + f.value)
-            let favorite = species.favorites.contains(f.kind)
+            let favorite = species.foods[0].0 == f.kind
             happiness = min(100, happiness + (favorite ? 12 : 6))
             hearts(favorite ? 6 : 4)
             say([favorite ? "MY FAVORITE!" : "YUM!"], 1.8)

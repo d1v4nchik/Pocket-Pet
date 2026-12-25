@@ -31,6 +31,22 @@ enum Season: String, CaseIterable {
         }
     }
 
+    /// The food it brings: one for the pets that eat meat, one for the plant eaters. Seasons bring none.
+    func food(meat: Bool) -> (ItemKind, String)? {
+        switch self {
+        case .newYear: return meat ? (.cupcake, "Cupcake") : (.pomegranate, "Pomegranate")
+        case .lunarNewYear: return meat ? (.dumpling, "Dumpling") : (.tangerine, "Tangerine")
+        case .valentines: return meat ? (.heartCookie, "Heart cookie") : (.rose, "Rose")
+        case .stPatricks: return meat ? (.shamrockCookie, "Shamrock cookie") : (.luckyClover, "Lucky clover")
+        case .holi: return meat ? (.gujiya, "Gujiya") : (.laddu, "Laddu")
+        case .easter: return meat ? (.easterEgg, "Easter egg") : (.crossBun, "Hot cross bun")
+        case .halloween: return meat ? (.candy, "Candy") : (.pumpkin, "Pumpkin")
+        case .hanukkah: return meat ? (.latke, "Latke") : (.jellyDonut, "Jelly donut")
+        case .christmas: return meat ? (.turkey, "Turkey") : (.gingerbread, "Gingerbread")
+        case .winter, .spring, .summer, .autumn: return nil
+        }
+    }
+
     /// The ones switched off in Settings. Only these are saved, so a new one starts switched on.
     static var off: Set<Season> = [] { didSet { goodUntil = .distantPast } }
 
@@ -81,6 +97,10 @@ enum Season: String, CaseIterable {
 
     /// Whose look the menu wears today; nil is the normal menu.
     static var menuLook: Season? { let on = today; return allCases.first { on.contains($0) && menuLooks.contains($0) } }
+
+    /// The holiday whose food is in the menu today; nil is each pet's normal three.
+    static var foodToday: Season? { let on = today; return allCases.first { on.contains($0) && $0.hasFood } }
+    var hasFood: Bool { food(meat: true) != nil }
 
     /// For trying one out on any day: `PocketPet --season winter` (or `none`), or
     /// `defaults write local.honk.desktopgoose season winter`, then open the app again. Several: `winter,valentines`.

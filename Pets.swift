@@ -246,35 +246,34 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// The one snack it loves best: the first food button in its menu, so every pet has a food of its own.
-    var favoriteFood: (ItemKind, String) {
+    /// The three food buttons in its menu, picked for the animal it is. The first is its favourite.
+    var foods: [(ItemKind, String)] {
         switch self {
-        case .ginger, .siamese, .tuxedo, .calico, .shark, .turtle: return (.fish, "Fish")
-        case .dalmatian: return (.sausage, "Sausage")          // (its bone has a button already)
-        case .goose, .sheep: return (.bread, "Bread")
-        case .parrot, .fox, .bat: return (.berry, "Berries")
-        case .redPanda: return (.bamboo, "Bamboo")             // bamboo is nearly all a red panda eats
-        case .rat: return (.cheese, "Cheese")
-        case .giraffe: return (.leaves, "Leaves")              // acacia, mostly
+        case .ginger: return [(.fish, "Fish"), (.drumstick, "Chicken"), (.egg, "Egg")]
+        case .siamese: return [(.sushi, "Sushi"), (.shrimp, "Shrimp"), (.fish, "Fish")]
+        case .tuxedo: return [(.drumstick, "Chicken"), (.steak, "Beef"), (.shrimp, "Shrimp")]
+        case .calico: return [(.shrimp, "Shrimp"), (.egg, "Egg"), (.fish, "Fish")]
+        case .dalmatian: return [(.bone, "Bone"), (.sausage, "Sausage"), (.steak, "Steak")]
+        case .fox: return [(.berry, "Berries"), (.egg, "Egg"), (.drumstick, "Chicken")]
+        case .goose: return [(.bread, "Bread"), (.peas, "Peas"), (.lettuce, "Lettuce")]
+        case .parrot: return [(.nut, "Nut"), (.banana, "Banana"), (.apple, "Apple")]
+        case .bat: return [(.mango, "Mango"), (.watermelon, "Watermelon"), (.banana, "Banana")]      // a fruit bat
+        case .redPanda: return [(.bamboo, "Bamboo"), (.grapes, "Grapes"), (.apple, "Apple")]         // bamboo is nearly all they eat
+        case .turtle: return [(.carrot, "Carrot"), (.dandelion, "Dandelion"), (.lettuce, "Lettuce")]   // tortoises eat plants
+        case .shark: return [(.fish, "Fish"), (.squid, "Squid"), (.crab, "Crab")]
+        case .rat: return [(.cheese, "Cheese"), (.peanut, "Peanut"), (.cookie, "Cookie")]
+        case .sheep: return [(.clover, "Clover"), (.apple, "Apple"), (.carrot, "Carrot")]
+        case .giraffe: return [(.leaves, "Leaves"), (.carrot, "Carrot"), (.lettuce, "Lettuce")]      // acacia leaves, mostly
         }
     }
 
-    /// Snacks this pet loves the most.
-    var favorites: Set<ItemKind> {
-        if self == .parrot { return [.berry, .cookie] }
-        if self == .shark { return [.fish, .sausage] }
-        if self == .fox { return [.berry, .sausage, .bone] }
-        if self == .sheep { return [.bread, .cookie, .berry] }      // grass would do, but treats are better
-        if self == .giraffe { return [.leaves, .berry] }
-        if self == .redPanda { return [.bamboo, .berry, .cookie] }   // bamboo is nearly all a red panda eats
-        switch family {
-        case .bird: return [.bread, .cookie, .berry]
-        case .cat: return [.fish]
-        case .dog: return [.bone, .sausage]
-        case .bat: return [.berry, .cookie]           // a fruit bat: fruit first
-        case .turtle: return [.fish, .berry]          // fish and strawberries
-        case .rodent: return [.cheese, .berry, .cookie]
-        }
+    /// Eats meat or fish, so it gets the savoury one of a holiday's two foods.
+    var eatsMeat: Bool { family == .cat && self != .redPanda || [.dalmatian, .fox, .shark].contains(self) }
+
+    /// The menu's food buttons: on a holiday, the last one makes room for that holiday's food.
+    func menu(_ holiday: Season?) -> [(ItemKind, String)] {
+        guard let treat = holiday?.food(meat: eatsMeat) else { return foods }
+        return [foods[0], foods[1], treat]
     }
 
     var quad: QuadSpec {

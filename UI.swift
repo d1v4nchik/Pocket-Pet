@@ -436,9 +436,8 @@ struct RootView: View {
     func actions(_ world: World, _ pet: Pet) -> some View {
         // Petting, the calendar and gravity live on the pet itself (click, double-click) and in Settings.
         // These buttons close the menu so you see the pet act on them right away.
-        // the first button is this pet's own favourite (fish for the cats, cheese for Pip, berries for Kiwi...)
-        let fav = pet.species.favoriteFood
-        let foods: [(ItemKind, String)] = [fav, (.bone, "Bone"), (.cookie, "Cookie")]
+        // three foods of its own, its favourite first; on a holiday the last one is that holiday's
+        let foods = pet.species.menu(world.seasonalLooks ? Season.foodToday : nil), fav = foods[0]
         let whose = world.companions.isEmpty ? "" : " for \(pet.name)"
         // eight buttons, sized to fit the menu's width
         return GlassGroup { HStack(spacing: 5) {
@@ -1547,15 +1546,15 @@ struct RootView: View {
         }
     }
 
-    /// Which seasons and holidays dress up the menu: every one that has a look, the next one first.
+    /// Which seasons and holidays are on: every one that has a look or a food, the next one first.
     @ViewBuilder
     func holidaysPane(_ world: World) -> some View {
         let now = Date()
-        let looks = Season.allCases.filter { Season.menuLooks.contains($0) }.compactMap { s in s.dates(from: now).map { (season: s, days: $0) } }
+        let looks = Season.allCases.filter { Season.menuLooks.contains($0) || $0.hasFood }.compactMap { s in s.dates(from: now).map { (season: s, days: $0) } }
             .sorted { $0.days.first < $1.days.first }
         Section {
             Toggle("Seasonal looks", isOn: Binding(get: { world.seasonalLooks }, set: { world.seasonalLooks = $0; save(world) }))
-            caption("The menus and cards dress up by themselves on the right days, then go back to normal.")
+            caption("The menus and cards dress up and holiday food shows up by themselves on the right days, then go back to normal.")
         }
         Section("Which ones") {
             ForEach(looks, id: \.season) { l in

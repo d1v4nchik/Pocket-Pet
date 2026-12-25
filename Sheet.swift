@@ -491,7 +491,10 @@ func renderSheet(_ path: String, only: String? = nil) {
 
 /// Every snack, toy and button icon, in color and in the menu's gray: `PocketPet --icons out.png`
 func renderIcons(_ path: String) {
-    let items: [ItemKind] = [.fish, .bone, .cookie, .yarn, .ball, .butterfly]
+    var items: [ItemKind] = []
+    for s in Species.allCases { for f in s.foods where !items.contains(f.0) { items.append(f.0) } }
+    for h in Season.allCases { for meat in [true, false] { if let f = h.food(meat: meat) { items.append(f.0) } } }
+    items += [.yarn, .ball, .butterfly]
     var cans = items.map { itemCanvas($0, bites: 0, frame: 0) }
     var pals = items.map { $0 == .butterfly ? makePalette(butterflyPalettes[1]) : basePalette }
     for ic in [Icon.moon, .sun, .pin, .roam, .anchor, .still] { cans.append(iconCanvas(ic)); pals.append(basePalette) }
