@@ -287,6 +287,8 @@ struct PaneLook: ViewModifier {
     let look: Look?
     let art: Bool
     @Environment(\.colorScheme) private var scheme
+    /// The window's height, which the sky is stretched over.
+    @State private var tall: CGFloat = 500
     func body(content: Content) -> some View {
         if let look {
             let dark = scheme == .dark
@@ -294,16 +296,30 @@ struct PaneLook: ViewModifier {
                 .scrollContentBackground(.hidden)
                 .tint(look.accent)
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if art { strip(look.picture("top-wide", dark) { look.top(1000, dark) }.image, height: look.paneTop, .topLeading) }
+                    if art {
+                        strip(look.picture("top-wide", dark) { look.top(1000, dark) }.image, height: look.paneTop, .topLeading)
+                            .background { sky(look, dark) }          // rows scroll away behind it, and behind the window's title
+                    }
                 }
                 .padding(.bottom, art ? look.paneFoot : 0)           // the form ends above the art: its text can't be read on it
                 .background(alignment: .bottom) {
                     if art { strip(look.picture("foot-wide", dark) { look.foot(1000, dark) }.image, height: look.paneFoot, .bottomTrailing) }
                 }
                 .background(look.gradient(dark).ignoresSafeArea())
+                .background {
+                    GeometryReader { g in
+                        Color.clear.onAppear { tall = g.size.height }.onChange(of: g.size.height) { tall = $0 }
+                    }
+                    .ignoresSafeArea()
+                }
         } else {
             content
         }
+    }
+    /// The top of the window's own sky, as tall as the strip and the title bar over it, so there's no edge to see.
+    private func sky(_ look: Look, _ dark: Bool) -> some View {
+        GeometryReader { _ in look.gradient(dark).frame(height: tall) }
+            .clipped().ignoresSafeArea(edges: .top)
     }
     /// The picture is wider than any window, so it's cut to the pane instead of stretched.
     private func strip(_ img: NSImage, height: CGFloat, _ side: Alignment) -> some View {
