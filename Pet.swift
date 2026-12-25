@@ -678,13 +678,15 @@ final class Pet {
     }
 
     func update(_ dt: Double) {
-        modeT += dt; actT += dt
+        // with a menu or a card open it stays just as it was, asleep or sitting or mid-stretch, and carries on from there
+        let live = !frozen || inAir || mode == .held || mode == .glide || mode == .drift
+        if live { modeT += dt; actT += dt }
         moving = false; running = false
         if t > nextBlink { blinkUntil = t + 0.12; nextBlink = t + rnd(2.5, 6) }
-        if !frozen || inAir || mode == .held || mode == .glide || mode == .drift {
+        if live {
             think(dt)
             physics(dt)
-        }
+        } else if hopY > 0 || hopV != 0, riding == nil, family != .bat { physics(dt) }      // caught mid-hop: it lands first
         if species == .giraffe { neckSettle(dt) } else if tall != 0 || aloft != 0 { neck = 0; aloft = 0; setTall(0) }
         updateParticles(dt)
         let old = canvas.px
@@ -700,12 +702,6 @@ final class Pet {
         if resized { resized = false; view.displayIfNeeded() }
         if arriving && (mode != .glide || modeT > 0.1) { arriving = false; panel.alphaValue = 1 }
         updateBubble()
-    }
-
-    /// The panel is open on this pet: sit still and look at the person.
-    func freeze() {
-        guard !inAir, mode != .held, mode != .glide, mode != .drift, edge == 0 else { return }
-        if !isAsleep { setMode(.idle); act = isBird ? .stand : .sit; actT = 0; actDur = 1.5 }
     }
 
     func environmentChanged() {
@@ -2671,7 +2667,7 @@ final class Pet {
         if mouseInside && !dragging && !umbrella && NSEvent.pressedMouseButtons == 0 {
             strokeDist += hypot(m.x - lastMouse.x, m.y - lastMouse.y)
             strokeIdle = 0
-            if strokeDist > 280 * s / 4 && petCooldown <= 0 {
+            if strokeDist > 280 * s / 4 && petCooldown <= 0 && world.popoverPet !== self {
                 strokeDist = 0
                 petCooldown = 1.5
                 petted()

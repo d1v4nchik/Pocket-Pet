@@ -142,7 +142,7 @@ struct Tile: View {
 
 /// Small pixel pictures in one color, for buttons.
 enum Glyph {
-    case snowflake, sound, gravity, pets, drop, paw, gear, palette, phones, cup, hat
+    case snowflake, sound, gravity, pets, drop, paw, gear, phones, cup, hat
     var rows: [String] {
         switch self {
         case .snowflake: return [".....#.#.....",
@@ -241,16 +241,6 @@ enum Glyph {
                             "..#######..",
                             ".#..###..#.",
                             "....###...."]
-        case .palette: return ["...#####....",
-                               ".####..###..",
-                               ".#..#..####.",
-                               "##..#####..#",
-                               "#########..#",
-                               "#..#########",
-                               "#..#####....",
-                               "#######.....",
-                               ".######.....",
-                               "...#####...."]
         }
     }
 }
@@ -478,28 +468,26 @@ struct RootView: View {
         // three foods of its own, its favourite first; on a holiday the last one is that holiday's
         let foods = pet.species.menu(world.seasonalLooks ? Season.foodToday : nil), fav = foods[0]
         let whose = world.companions.isEmpty ? "" : " for \(pet.name)"
-        // nine buttons, sized to fit the menu's width
+        // eight buttons, sized to fit the menu's width
         return GlassGroup { HStack(spacing: 5) {
             ForEach(foods, id: \.1) { f in
-                Tile(img: world.itemImage(f.0), help: f.0 == fav.0 ? "Feed: \(f.1), \(pet.name)'s favourite" : "Feed: \(f.1)\(whose)", size: 27) {
+                Tile(img: world.itemImage(f.0), help: f.0 == fav.0 ? "Feed: \(f.1), \(pet.name)'s favourite" : "Feed: \(f.1)\(whose)", size: 31) {
                     world.fromMenu { world.feed(f.0, for: pet) }
                 }
             }
-            Tile(img: world.itemImage(pet.family == .cat ? .yarn : .ball), help: "Throw a toy\(whose)", size: 27) { world.fromMenu { world.throwBall(for: pet) } }
-            Tile(img: world.itemImage(.butterfly), help: world.stillness == 2 ? "Your pet is holding completely still, so no butterflies" : "Let a butterfly out", size: 27) { world.fromMenu { world.releaseButterfly() } }
+            Tile(img: world.itemImage(pet.family == .cat ? .yarn : .ball), help: "Throw a toy\(whose)", size: 31) { world.fromMenu { world.throwBall(for: pet) } }
+            Tile(img: world.itemImage(.butterfly), help: world.stillness == 2 ? "Your pet is holding completely still, so no butterflies" : "Let a butterfly out", size: 31) { world.fromMenu { world.releaseButterfly() } }
                 .disabled(world.stillness == 2).opacity(world.stillness == 2 ? 0.4 : 1)
-            Tile(img: world.iconImage(pet.napping ? .sun : .moon), help: (pet.napping ? "Wake up" : "Nap") + (world.together && !world.companions.isEmpty ? " (all of them)" : ""), size: 27) { world.fromMenu { world.toggleNap(for: pet) } }
+            Tile(img: world.iconImage(pet.napping ? .sun : .moon), help: (pet.napping ? "Wake up" : "Nap") + (world.together && !world.companions.isEmpty ? " (all of them)" : ""), size: 31) { world.fromMenu { world.toggleNap(for: pet) } }
             Tile(img: world.iconImage(.pin), help: pet.following ? "Stop following" : "Come here: follows your cursor (press again to stop)",
-                 selected: pet.following ? true : nil, size: 27) { world.fromMenu { pet.comeHere() } }
+                 selected: pet.following ? true : nil, size: 31) { world.fromMenu { pet.comeHere() } }
             // stay in place, in four steps: roams, stays put (still grooms), completely still, reading (study mode)
             let still = world.together ? world.stillness : pet.ownStillness, reading = pet.studying
             Tile(img: world.iconImage(reading ? .book : [Icon.roam, .anchor, .still][still]),
                  help: reading ? "Reading with you (study mode). Click: roam again"
                     : ["Roams around. Click: stay put", "Stays put but still grooms. Click: hold completely still",
                        "Holds completely still. Click: read with you (study mode)"][still],
-                 selected: still > 0 || reading ? true : nil, size: 27) { world.cycleStillness(for: pet); m.refresh() }
-            Tile(img: world.iconImage(.box), help: "What are you up to? Meeting, movie, studying or leaving",
-                 selected: world.modeNow(of: pet) != nil ? true : nil, size: 27) { world.fromMenu { world.showBoxPicker(for: pet) } }
+                 selected: still > 0 || reading ? true : nil, size: 31) { world.cycleStillness(for: pet); m.refresh() }
         } }
     }
 
@@ -758,25 +746,8 @@ struct RootView: View {
                 .buttonStyle(.plain)
             }
             Spacer()
-            if m.tab == 3, let world = m.world { moreMenu(world) }
         }
         .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeInOut(duration: 0.28), value: m.tab)   // the line slides over
-    }
-
-    /// Hide and Quit, behind the three dots beside the tabs.
-    @ViewBuilder
-    func moreMenu(_ world: World) -> some View {
-        let dots = Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold))
-        if plainGlass { dots } else {          // offscreen renders can't draw a real menu button
-            Menu {
-                Button(world.hidden ? "Show Pets" : "Hide Pets") { world.toggleHidden(); m.refresh() }
-                Divider()
-                Button("Quit Pocket Pet") { world.quit() }
-            } label: { dots }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Hide or quit. ⌃⌥P brings your pets back")
-            .accessibilityLabel("Hide or quit")
-        }
     }
 
     // MARK: Tabs
@@ -1137,8 +1108,6 @@ struct RootView: View {
                 switchRow(.snowflake, "Seasonal looks", "The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year. Pick which ones in More settings › Holidays",
                           world.seasonalLooks) { world.seasonalLooks.toggle(); world.save() }
                 line
-                switchRow(.palette, "Colourful icons", "The foods, toys, buttons and pets in this menu in their own colours. Off: gray", world.colorIcons) { world.colorIcons.toggle(); world.save() }
-                line
                 switchRow(.pets, "Several pets", "Up to five on your desktop together. Pick them in the Pets tab", world.multiPets) { world.setMultiPets(!world.multiPets) }
             }
             card {
@@ -1163,7 +1132,22 @@ struct RootView: View {
                 .buttonStyle(.plain)
                 .help("Water, reminders, sleep, staying in place, following, sounds, calendar, music and the bell")
             }
+            HStack(spacing: 9) {
+                wideButton((world.hidden ? "Show pet" : "Hide pet") + (world.pets.count > 1 ? "s" : "")) { world.toggleHidden(); m.refresh() }
+                    .help("⌃⌥P brings your pets back (or opens this menu)")
+                wideButton("Quit") { world.quit() }.help("Quit Pocket Pet")
+            }
         }
+    }
+
+    /// One of two buttons that share a line.
+    func wideButton(_ name: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(name).fontWeight(.medium).frame(maxWidth: .infinity).frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(quiet))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// Rows that belong together, on one quiet card.
@@ -1599,6 +1583,10 @@ struct RootView: View {
                     .help("On: nap, stay put, freeze and study apply to all your pets. Off: just to the one you're looking after")
                 caption("Pick extra pets in the menu's Pets tab: up to five on your desktop together. Playing together, they visit each other to say hi, play tag, and curl up next to a friend that's napping.")
             }
+        }
+        Section("Menu") {
+            Toggle("Colourful icons", isOn: Binding(get: { world.colorIcons }, set: { world.colorIcons = $0; save(world) }))
+            caption("The foods, toys, buttons and pets in the menu in their own colours. Off: gray.")
         }
         Section("App") {
             Toggle("Open at login", isOn: Binding(get: { world.openAtLogin }, set: { world.openAtLogin = $0; m.refresh() }))

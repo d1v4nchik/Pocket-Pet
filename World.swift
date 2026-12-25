@@ -2276,7 +2276,6 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
         popoverPet = p
         ui.focus = focus
-        p.freeze()
         let f = p.panel.frame
         open(from: p.view, rect: NSRect(x: r.minX - f.minX, y: f.maxY - r.maxY, width: r.width, height: r.height), edge: .maxY)
     }
@@ -2303,7 +2302,6 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     func popoverDidClose(_ notification: Notification) {
         uiTimer?.invalidate()
         uiTimer = nil
-        if let p = popoverPet, p.mode == .idle { p.actDur = 1 }
         popoverPet = nil
         // names typed but not confirmed with Return still count
         if ui.editing { rename(focusedPet, ui.draft) }
