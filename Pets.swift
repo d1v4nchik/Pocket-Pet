@@ -276,6 +276,46 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         return [foods[0], foods[1], treat]
     }
 
+    /// How long a full belly lasts, awake, in hours. The order follows how often the real animal eats; the hours
+    /// are squeezed to fit a day at the computer (a shark can really go for weeks).
+    var hungerHours: Double {
+        switch self {
+        case .rat: return 4                                       // about ten meals a day
+        case .ginger: return 4.5                                  // cats: 12 to 20 small ones
+        case .siamese, .tuxedo: return 5
+        case .calico: return 5.5
+        case .giraffe, .redPanda, .bat: return 5                  // eats 16 to 20 hours a day; up to 13; on and off all night
+        case .parrot, .goose: return 6                            // 4 to 8 hours a day; 4 to 6
+        case .fox: return 8                                       // small meals, and it buries the rest for later
+        case .dalmatian: return 10                                // two meals a day
+        case .sheep: return 10                                    // grazes 7 hours a day, so it tops itself up (World.updateStats)
+        case .turtle: return 14                                   // a grown one is fine with a meal every two or three days
+        case .shark: return 16
+        }
+    }
+
+    /// How long the real animal sleeps in a day (faculty.washington.edu/chudler/chasleep.html, or its nearest relative
+    /// there). It sets how soon this pet gets tired, and how long a nap takes to put that right.
+    var sleepHours: Double {
+        switch self {
+        case .bat: return 19.9
+        case .turtle: return 18
+        case .redPanda: return 15
+        case .rat: return 12.6
+        case .ginger, .siamese, .tuxedo, .calico: return 12.1
+        case .parrot: return 11.7
+        case .goose: return 10.8
+        case .dalmatian: return 10.6
+        case .fox: return 9.8
+        case .shark: return 7
+        case .sheep: return 5.9
+        case .giraffe: return 4.5
+        }
+    }
+    /// Hours awake from full of energy to worn out, and the minutes of sleep that make up for it: 10 and 15 for a cat.
+    var tiredHours: Double { 120 / sleepHours }
+    var napMinutes: Double { 15 * sleepHours / 12 }
+
     var quad: QuadSpec {
         switch self {
         case .siamese: return QuadSpec(ears: .cat, tail: .fluffy, coat: .points)

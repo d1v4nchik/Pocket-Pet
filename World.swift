@@ -718,12 +718,14 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         isNight = h >= 22 || h < 7
     }
 
-    /// Every pet gets hungry, tired and bored on its own (it used to be only your main pet).
+    /// Every pet gets hungry and tired on its own, at its animal's own pace, and bored.
     func updateStats(_ dt: Double) {
         for p in pets {
             let asleep = p.mode == .sleeping || p.mode == .catnap
-            p.fullness -= dt * (asleep ? 0.5 : 1) * 100 / (6 * 3600)
-            p.energy += asleep ? dt * 100 / (15 * 60) : -dt * 100 / (10 * 3600)
+            p.fullness -= dt * (asleep ? 0.5 : 1) * 100 / (p.species.hungerHours * 3600)
+            // grazing fills it a little, but it keeps room for what you bring
+            if p.mode == .idle && p.act == .graze && p.fullness < 80 { p.fullness += dt / 60 }
+            p.energy += asleep ? dt * 100 / (p.species.napMinutes * 60) : -dt * 100 / (p.species.tiredHours * 3600)
             var hap = -dt * 100 / (8 * 3600) * (p.fullness < 20 ? 2 : 1)
             if p.mode == .typing || p.mode == .watching || p.mode == .listening { hap += dt * 100 / (3 * 3600) }
             p.happiness += hap
@@ -2127,7 +2129,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
         var r = rec!
         if awaySeconds > 60 {
-            r.fullness = clamp(r.fullness - awaySeconds * 100 / (6 * 3600) * 0.5, 5, 100)
+            r.fullness = clamp(r.fullness - awaySeconds * 100 / (r.species.hungerHours * 3600) * 0.5, 5, 100)
             r.happiness = clamp(r.happiness - awaySeconds * 100 / (8 * 3600) * 0.5, 15, 100)
             if awaySeconds > 3600 { r.energy = 100 }
         }
