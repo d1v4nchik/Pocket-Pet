@@ -29,11 +29,11 @@
   .welcome .small { margin: 16px 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .film { margin-top: 80px; }
-  .film .screen { position: relative; height: 212px; border-radius: 0 0 12px 12px; overflow: hidden; background: #25345a; }
-  .film canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
-  .film .play { position: absolute; left: 16px; right: 16px; bottom: 14px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .3); }
-  .film .play::after { content: ""; display: block; height: 4px; border-radius: 2px; background: #fff; transform-origin: 0 50%; animation: play 60s linear infinite; }
-  @keyframes play { from { transform: scaleX(0); } }
+  .film .screen { position: relative; height: 288px; border-radius: 0 0 12px 12px; overflow: hidden; background: #10141f; }
+  .film canvas { width: 100%; height: 208px; display: block; image-rendering: pixelated; }
+  .viewer { position: absolute; bottom: 8px; padding: 0; border: 0; background: none; cursor: pointer; image-rendering: pixelated; }
+  .corn { position: absolute; width: 6px; height: 6px; background: #ffe9a8; animation: corn .9s linear forwards; }
+  @keyframes corn { 40% { transform: translate(calc(var(--dx) * .5), var(--up)); } to { transform: translate(var(--dx), 0); opacity: 0; } }
   .perch { position: absolute; bottom: 100%; height: 0; }
   .stage { position: absolute; inset: 0; z-index: 2; }
   .pet { position: absolute; padding: 0; border: 0; cursor: pointer; background-color: transparent; background-repeat: no-repeat; image-rendering: pixelated; transform-origin: 50% 100%; }
@@ -154,7 +154,7 @@
     .closet .in { overflow-x: auto; } .closet img { width: 736px; max-width: none; }
     .cmd { flex-direction: column; align-items: stretch; } .note { padding: 24px; }
   }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .heart, .film .play::after { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .heart, .corn { animation: none; } }
 </style>
 </head>
 <body id="top">
@@ -187,7 +187,7 @@
     <div class="win film" aria-hidden="true">
       <div class="perch" id="perch-film" style="left: 50%"></div>
       <div class="bar"><i></i><i></i><i></i><span>Movie night</span></div>
-      <div class="screen"><canvas id="film"></canvas><div class="play"></div></div>
+      <div class="screen" id="screen"><canvas id="film"></canvas></div>
     </div>
   </div>
   <div class="dock" id="dock"></div>
@@ -387,13 +387,6 @@
     if (!look.back) for (let x = 0; x < w; x++) { const y = Math.round(h - 5 - 1.6 * Math.sin(x / 17 + 1)); R(near, x, y, 1, 20); R(rim, x, y); }
     look.top(R, w, [w - 52, w - 24]);
   }
-  function film() {
-    const R = painter(document.getElementById('film'), 100, 53);
-    R('#25345a', 0, 0, 100, 53);
-    [[8, 8], [22, 17], [37, 6], [58, 12], [90, 20], [70, 5], [46, 22]].forEach(([x, y]) => R('#f7e6b0', x, y));
-    [[3, 0, 5], [1, 1, 5], [1, 2, 4], [0, 3, 4], [0, 4, 4], [0, 5, 4], [1, 6, 4], [1, 7, 5], [3, 8, 5]].forEach(([a, b, c]) => R('#f7e6b0', 80 + a, 6 + b, c, 1));
-    for (let x = 0; x < 100; x++) { R('#33456f', x, 34 + 4 * Math.sin(x / 9), 1, 30); R('#1c2847', x, 42 + 3 * Math.sin(x / 13 + 2), 1, 30); }
-  }
   function hills() {
     const css = name => document.documentElement.style.getPropertyValue(name);
     const el = document.getElementById('hills'), w = Math.ceil(el.clientWidth / 4), R = painter(el, w, 23);
@@ -426,7 +419,6 @@
 
   let drawnFor = 0;
   function scenery() { if (desk.clientWidth !== drawnFor) { drawnFor = desk.clientWidth; wallpaper(); hills(); dressMenu(); } }
-  film();
   if (Holiday.today) document.getElementById('hello').textContent = Holiday.today.hello;
   const byId = Object.fromEntries(PETS.map(p => [p.id, p]));
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -498,13 +490,122 @@
   const after = (s, fn) => setTimeout(fn, s * 1000);
 
   // two who found a better seat, up on the windows
+  let usher;
   [['fox', 'perch-welcome'], ['siamese', 'perch-film']].forEach(([id, at], i) => {
     const p = new Pet(document.getElementById(at), byId[id], innerWidth < 700 ? 2 : 4, { bottom: 0, phase: 1 + i, onClick: q => { q.hop(); q.heart(); } });
     if (i === 0) p.x = -p.w;
-    all.push(p);
+    all.push(p); if (i === 1) usher = p;
   });
-  const star = new Pet(document.querySelector('.film .screen'), byId.bat, 2, { bottom: 84, phase: .5 });
-  star.x = 150; all.push(star);
+
+  // ---- movie night: a star falls, a little bat carries it back up, and two pets with popcorn watch it happen ----
+  const movie = (() => {
+    const LONG = 15, screen = document.getElementById('screen'), canvas = document.getElementById('film'), g = canvas.getContext('2d');
+    const H = 104, bat = new Image(); bat.src = 'sprites/bat.png';
+    const STARS = [[.06, 14], [.14, 34], [.22, 10], [.44, 12], [.52, 26], [.62, 16], [.72, 30], [.95, 30], [.93, 54], [.06, 56]];
+    let w = 0, t = 0, drawn = -1, night;
+    const R = (c, x, y, a = 1, b = 1) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), a, b); };
+    const part = (from, to) => Math.max(0, Math.min(1, (t - from) / (to - from)));
+    const glide = k => k * k * (3 - 2 * k), mix = (a, b, k) => a + (b - a) * k;
+    function paintNight() {                          // the still part of the picture, painted once
+      w = canvas.width = Math.ceil(screen.clientWidth / 2); canvas.height = H;
+      R('#25345a', 0, 0, w, H); R('#2b3c67', 0, 40, w, H);
+      [[3, 5], [1, 5], [1, 4], [0, 4], [0, 4], [0, 4], [1, 4], [1, 5], [3, 5]].forEach(([x, n], i) => R('#f7e6b0', w * .82 + x * 2, 12 + i * 2, n * 2, 2));
+      for (let x = 0; x < w; x += 2) { R('#33456f', x, 70 + 7 * Math.sin(x / 19), 2, H); R('#1c2847', x, 86 + 4 * Math.sin(x / 25 + 2), 2, H); }
+      night = g.getImageData(0, 0, w, H);
+    }
+    const star = (x, y, big) => {
+      R('#ffd65c', x - 5, y - 1, 11, 3); R('#ffd65c', x - 1, y - 5, 3, 11); R('#ffd65c', x - 3, y - 3, 7, 7); R('#fff3c0', x - 2, y - 2, 5, 5);
+      if (big) { R('#fff3c0', x - 9, y, 3, 1); R('#fff3c0', x + 7, y, 3, 1); R('#fff3c0', x, y - 9, 1, 3); R('#fff3c0', x, y + 7, 1, 3); }
+    };
+    function paint() {
+      g.putImageData(night, 0, 0);
+      const home = [Math.round(w * .28), 24], fell = [Math.round(w * .56), 82], glad = t > 8;
+      STARS.forEach(([x, y], i) => { if ((Math.floor(t * 2) + i) % 7) R(glad ? '#fff3c0' : '#c9c39f', x * w, y, 2, 2); });
+      // the bat: in, over to the star, up with it, once around for joy, and off
+      const joy = part(8.8, 11.6), a = joy * Math.PI * 2, over = [fell[0], fell[1] - 20], up = [home[0], home[1] + 4];
+      let at = [mix(-30, over[0], glide(part(2.8, 4.7))), mix(30, over[1], glide(part(2.8, 4.7)))], left = false;
+      if (t > 5.3) { const k = glide(part(5.3, 8)); at = [mix(over[0], up[0], k), mix(over[1], up[1] + 16, k)]; left = t < 8.8; }
+      if (joy > 0) at = [up[0] + w * .22 * (1 - Math.cos(a)), up[1] + 16 + 22 * Math.sin(a)];
+      if (joy > .5 && joy < 1) left = true;
+      if (t > 11.6) at = [mix(up[0], w + 40, glide(part(11.6, 13.4))), up[1] + 16];
+      // the star: it wobbles, falls, lies there, and goes home
+      const fall = part(1.4, 2.2);
+      if (t < 1.4) star(home[0] + (t > .7 ? Math.round(Math.sin(t * 40)) : 0), home[1]);
+      else if (t < 5) {
+        const x = mix(home[0], fell[0], fall), y = mix(home[1], fell[1], fall * fall);
+        if (fall < 1) for (let i = 1; i < 9; i++) R(i < 4 ? '#ffe9a8' : '#8f93a8', x - i * 5, y - i * 4 * fall - i, 4, 2);
+        star(Math.round(x), Math.round(y));
+      } else if (t < 8) star(Math.round(at[0]), Math.round(at[1]) - 18);
+      else {
+        star(home[0], home[1], Math.floor(t * 3) % 2);
+        const r = part(8, 8.7) * 22;
+        if (r < 22) for (let i = 0; i < 10; i++) R('#ffe9a8', home[0] + Math.cos(i * Math.PI / 5) * r, home[1] + Math.sin(i * Math.PI / 5) * r, 2, 2);
+      }
+      if (t > 2.8 && t < 13.4 && bat.complete) {
+        g.save(); g.translate(Math.round(at[0]), Math.round(at[1] + 2 * Math.sin(t * 6))); if (left) g.scale(-1, 1);
+        g.drawImage(bat, Math.floor(t * 14) % 12 * 40, 0, 40, 30, -20, -15, 40, 30); g.restore();
+      }
+      if (t > 12.6) { g.fillStyle = '#fff3c0'; g.font = '600 24px "Pixelify Sans"'; g.textAlign = 'center'; g.fillText('The end', Math.round(w / 2), 62); }
+      R('#5b6888', 8, H - 6, w - 16, 2); R('#fff', 8, H - 6, Math.round((w - 16) * t / LONG), 2);
+      const dark = Math.max(part(14.5, LONG), 1 - part(0, .4));
+      if (dark && !still) R(`rgba(16, 20, 31, ${dark.toFixed(2)})`, 0, 0, w, H);
+    }
+
+    // sheets of nine: watching, munching, blinking, a paw in the tub, two of chewing, startled, two of cheering
+    const viewers = [['redpanda', 30, 28, .25, 1, 0], ['sheep', 25, 26, .75, -1, .22]].map(([id, wide, high, x, facing, late]) => {
+      const el = document.createElement('div');
+      el.className = 'viewer';
+      el.style.cssText = `left: calc(${x * 100}% - ${wide * 1.5}px); width: ${wide * 3}px; height: ${high * 3}px; background: url(sprites/${id}-popcorn.png) 0 0 / ${wide * 27}px ${high * 3}px;`;
+      screen.appendChild(el);
+      const v = { el, wide, high, facing, late, hopT: 0, was: 0 };
+      el.addEventListener('click', () => { v.hopT = .42; heart(v); });
+      return v;
+    });
+    function heart(v) {
+      const h = document.createElement('span');
+      h.className = 'heart'; h.style.left = v.el.offsetLeft + v.wide * 1.5 - 10 + 'px'; h.style.bottom = v.high * 3 + 6 + 'px';
+      screen.appendChild(h); setTimeout(() => h.remove(), 1000);
+    }
+    function spill(v) {                              // it jumps, and so does the popcorn
+      for (let i = 0; i < 6; i++) {
+        const c = document.createElement('span');
+        c.className = 'corn'; c.style.left = v.el.offsetLeft + v.wide * (v.facing > 0 ? 2.5 : .5) + 'px'; c.style.bottom = '34px';
+        c.style.setProperty('--dx', (i - 2.5) * 13 + 'px'); c.style.setProperty('--up', -46 - i * 17 % 30 + 'px');
+        screen.appendChild(c); setTimeout(() => c.remove(), 900);
+      }
+    }
+    function act(v, dt) {
+      const now = t - v.late, passed = s => v.was < s && now >= s, beat = Math.floor(now * 6) % 2;
+      const meal = (now + v.late * 7) % 3.4;
+      let f = meal < 1 ? beat : meal < 1.15 ? 2 : meal < 2.05 ? 0 : meal < 2.45 ? 3 : 4 + beat;
+      if (now > 1.5 && now < 3.2) f = 6;             // the star fell!
+      else if (now > 3.2 && now < 5.4) f = 0;        // too tense to eat
+      if (now > 8 && now < 10.6 || now > 12.8) f = 7 + Math.floor(now * 4) % 2;
+      if (passed(1.5)) { v.hopT = .42; spill(v); }
+      if (passed(8.1)) { v.hopT = .42; heart(v); }
+      if (passed(8.7) || passed(13)) v.hopT = .42;
+      v.was = now;
+      let lift = 0;
+      if (v.hopT > 0) { v.hopT -= dt; lift = Math.round(Math.sin(Math.max(0, 1 - v.hopT / .42) * Math.PI) * 5) * 3; }
+      v.el.style.backgroundPosition = `${-f * v.wide * 3}px 0`;
+      v.el.style.transform = `translateY(${-lift}px)` + (v.facing < 0 ? ' scaleX(-1)' : '');
+    }
+    return {
+      el: screen, seen: false,
+      step(dt) {
+        if (still) { t = 10; dt = 0; }
+        else {
+          const before = t; t = (t + dt) % LONG;
+          if (t < before) viewers.forEach(v => { v.was = -1; });
+          if (before < 8.3 && t >= 8.3) { usher.hop(); usher.heart(); }     // the cat on top of the window saw it too
+        }
+        if (Math.ceil(screen.clientWidth / 2) !== w) { paintNight(); drawn = -1; }
+        const now = Math.floor(t * 15);              // the film runs at 15 pictures a second
+        if (now !== drawn || !bat.complete) { drawn = now; paint(); }
+        viewers.forEach(v => act(v, dt));
+      },
+    };
+  })();
 
   // ---- the hero scene: a rehearsed little routine where every pet has its own moments ----
   // Each pet has a home spot. The script below plays the same way every time (it loops every LOOP seconds),
@@ -663,6 +764,7 @@
   // pets that are scrolled out of view stand still, so the page stays light
   const watch = new IntersectionObserver(es => es.forEach(e => { e.target.pet.seen = e.isIntersecting; }), { rootMargin: '80px' });
   all.forEach(p => { if (p.parent !== stage) { p.el.pet = p; watch.observe(p.el); } });
+  movie.el.pet = movie; watch.observe(movie.el);
   function tick(now) {
     if (now - last < 30) { requestAnimationFrame(tick); return; }      // 30 steps a second is plenty for pixel art
     const dt = Math.min(.1, (now - last) / 1000); last = now;
@@ -673,6 +775,7 @@
       if (Math.abs(want - buddy.x) > 24) buddy.walkTo(want);
     }
     for (const p of all) if (p.seen !== false) p.step(dt);
+    if (movie.seen) movie.step(dt);
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
