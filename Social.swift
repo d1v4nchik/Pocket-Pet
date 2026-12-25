@@ -178,6 +178,26 @@ extension Pet {
         return spots.min { abs($0 - want) < abs($1 - want) } ?? want
     }
 
+    /// Standing where two others have started playing: time to step out of it.
+    var amongPlayers: Bool {
+        world.pets.contains { $0 !== self && $0.mode == .social && $0.edge == edge && abs($0.x - x) < bodyHalf + $0.bodyHalf && abs($0.y - y) < 30 }
+    }
+
+    /// Two pets are playing on the way to `target`: how far it can go without walking through the middle of it.
+    func clearOfPlay(_ target: CGFloat) -> CGFloat {
+        guard edge == 0, !inAir, !wallMode else { return target }
+        var lo = -CGFloat.infinity, hi = CGFloat.infinity
+        for a in world.pets where a !== self && a.mode == .social && abs(a.y - y) < 30 {
+            guard let b = a.pal, b !== self, b.pal === a, a.petIndex < b.petIndex else { continue }
+            let room = noseReach + 12 * world.scale
+            let left = min(a.x - a.bodyHalf, b.x - b.bodyHalf), right = max(a.x + a.bodyHalf, b.x + b.bodyHalf)
+            // (in between the two already: it carries on, and out the other side)
+            if x <= min(a.x, b.x) { hi = min(hi, left - room) } else if x >= max(a.x, b.x) { lo = max(lo, right + room) }
+        }
+        let stop = max(lo, min(hi, target))
+        return stop == target ? target : floorClamp(stop)
+    }
+
     /// A free spot near `target`.
     func roomy(_ target: CGFloat) -> CGFloat {
         let c = roomyStep(trackDelta(target))
@@ -275,6 +295,8 @@ extension Pet {
 
     func start(_ g: Game, with f: Pet, plot: Int = 0) {
         game = g; stage = 0; stageT = 0; gameT = 0; legs = 0; self.plot = plot; f.hatPlay = nil
+        // the two of them in front: anybody who does come by (running after a toy, or your cursor) goes behind them
+        f.comeForward(); comeForward()
         rounds = g == .chase ? Int.random(in: 2...4) : g == .fight ? Int.random(in: 1...2) : 1
         let catFriend = f.family == .cat && (g == .wary || g == .hiss)
         join(.approach, f)
@@ -365,6 +387,9 @@ extension Pet {
         turnedAway = false; bouncing = 0; climbing = 0; beats = []
         guard mode == .social else { return }
         setMode(.idle)
+        // it's just been in front: anybody still playing goes back in front of it (whoever's sat on top last)
+        func rank(_ q: Pet) -> Int { (q.riding != nil ? 2 : 0) + (q.game != nil ? 1 : 0) }
+        for q in world.pets.filter({ $0 !== self && $0.mode == .social && $0.pal !== self }).sorted(by: { rank($0) < rank($1) }) { q.comeForward() }
         var next = a ?? (isBird ? .stand : .sit)
         if next == .groom && family != .cat && family != .rodent { next = .sit }
         if next == .preen && !isBird { next = .sit }
@@ -897,13 +922,33 @@ extension Pet {
         // right down in the wool, never perched on its hat (it starts out behind that, and shoves it off)
         let back = perchedOn == .back && social != .ride
         let behind = social == .ride ? CGFloat(h.hatPlay?.pipBack ?? 0) * CGFloat(h.facing) : 0
-        let topX = back ? h.backX : h.x + (CGFloat(h.head.x - cx) - behind) * h.s
-        let topY = back ? h.backTop - s : (CGFloat(chh - 1 - h.head.y) - 2) * h.s          // nestled into the bangs a little
+        let wool = back && h.species == .sheep, cat = wool && family == .cat
+        let topX = cat ? h.x - CGFloat(h.facing) * 6 * h.s : back ? h.backX : h.x + (CGFloat(h.head.x - cx) - behind) * h.s
+        // on a fleece it sinks in, a touch too far at first and then back up; its lower half's in the wool (`tuckIntoWool`)
+        let settle = CGFloat(clamp(landedUp / 0.35, 0, 1)), sunk = (cat ? 4 : 2) * settle + (settle < 1 ? 2 * sin(.pi * settle) : 0)
+        let topY = back ? h.backTop - s - (wool ? sunk.rounded() * h.s : 0) : (CGFloat(chh - 1 - h.head.y) - 2) * h.s          // nestled into the bangs a little
         let k = CGFloat(rideHop)
         x = rideStart + (topX - rideStart) * k
         y = h.y
         hopY = topY * k + rideFrom * (1 - k) + sin(.pi * k) * 10 * s
         hopV = 0; leapV = 0; edge = 0
+    }
+
+    /// Sat on Puff's back: whatever of it is down in the fleece doesn't show, so the wool comes up round it in soft tufts
+    /// (and its head's behind Puff's curls, not stuck on top of them).
+    func tuckIntoWool(_ c: inout Canvas) {
+        guard let h = riding, h.species == .sheep, perchedOn == .back, social != .ride, rideHop >= 1 else { return }
+        let fleece = h.canvas, tufts = [1, 2, 2, 1, 2, 3, 3, 2]
+        for col in 0..<c.w {
+            let hc = h.cx + Int(((x + CGFloat(col - cx) * s - h.x) / h.s).rounded())
+            guard hc >= 0, hc < fleece.w else { continue }
+            var top = fleece.h - 8                                     // up the fleece from its middle to the top of it here
+            guard fleece.px[top * fleece.w + hc] != 0 else { continue }
+            while top > 0 && fleece.px[(top - 1) * fleece.w + hc] != 0 { top -= 1 }
+            let deep = (hc - h.cx) * h.facing > -3 ? 1 : tufts[hc % tufts.count]              // its curls stay whole
+            let line = h.hopY + CGFloat(fleece.h - 1 - top - deep) * h.s
+            for row in 0..<c.h where hopY + CGFloat(c.h - 1 - row) * s <= line + 0.5 { c.px[row * c.w + col] = 0 }
+        }
     }
 
     func startMouseChase(_ cat: Pet, _ rat: Pet) {
@@ -1067,6 +1112,14 @@ extension Pet {
         switch social {
         case .act:
             idlePose(&p)
+            if family == .cat, let h = riding, h.species == .sheep, perchedOn == .back {
+                if climbing != 0 { p.stance = .leap; p.eyes = .open; p.tailUp = true; p.mouth = .closed }
+                else {
+                    p.stance = .lie; p.nest = true; p.tailUp = false; p.bob = 0; p.arm = .rest
+                    if act == .knead { p.headDY = p.knead == 1 ? 0 : 1; p.eyes = actT < 0.6 ? .open : .half }
+                    else { p.eyes = actT > 1.2 ? .closed : .half; p.blush = true; p.headDY = actT > 1.2 ? 2 : 1 }      // dozing off, chin down
+                }
+            }
         case .trail:
             if bird { break }
             p.stance = .stand; p.tailUp = true; if dog { p.mouth = .tongue; p.wag(t, species) }

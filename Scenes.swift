@@ -135,14 +135,16 @@ extension Pet {
         case .perch(let where_, let k):
             act(k)
             guard !inPlace, riding == nil else { break }
-            perchedOn = where_; riding = o; rideHop = 0; rideStart = x; rideFrom = hopY
+            perchedOn = where_; riding = o; landedUp = 0; upFrom = x < o.x ? -1 : 1; rideHop = 0; rideStart = x; rideFrom = hopY
             hopV = 0; leapV = 0; climbing = 1
             comeUpFront()
         case .down:
             act(.stand)
             guard riding === o else { break }
-            var land = floorClamp(o.x + CGFloat(o.facing) * (o.noseReach + noseReach + 2 * s4))
-            if abs(land - o.x) < o.noseReach + noseReach { land = floorClamp(o.x - CGFloat(o.facing) * (o.rumpReach + noseReach + 6 * s4)) }
+            // back down the way it came up, unless there's no room left there
+            func beside(_ side: CGFloat) -> CGFloat { side * (noseReach + (CGFloat(o.facing) == side ? o.noseReach + 2 * s4 : o.rumpReach + 6 * s4)) }
+            var land = floorClamp(o.x + beside(upFrom))
+            if abs(land - o.x) < abs(beside(upFrom)) - 1 { land = floorClamp(o.x + beside(-upFrom)) }
             rideStart = land; rideFrom = hover * self.s; climbing = -1
         case .hover(let h, let s):
             join(s, o); hover = h
@@ -187,6 +189,7 @@ extension Pet {
     private func carryOn(_ m: Move, _ o: Pet, _ dt: Double) {
         if bouncing > 0 && grounded && t - landedAt > 0.15 && actT < actDur && !frozen { hopV = bouncing * s / 4 * CGFloat(rnd(0.9, 1.1)) }
         if social == .act && act == .mousing && hopY == 0 && actT >= Pet.mouseLeapAt && actT - dt < Pet.mouseLeapAt { hopV = 420 * s / 4 }
+        if riding != nil && rideHop >= 1 { landedUp += dt }
         if climbing != 0 {
             rideHop = min(1, max(0, rideHop + dt / 0.5 * Double(climbing)))
             if rideHop >= 1 { climbing = 0 }
@@ -533,8 +536,9 @@ extension Pet {
             return .beats([Beat(.away(.sit), .behind(1, 26, .sniff), 0.8), Beat(.act(.look), .off(16, 130, .rear), 1.1, says: "?"), Beat(.away(.groom), .behind(0, 24, .sniff), 0.9), Beat(.leap(200, .startled), .off(16, 130, .rear), 1.1, answers: "TEE-HEE!"),
                            Beat(.act(.lie), .near(1, 24, .groom), 2.4, love: true)])
         case (.ginger, .sheep):       // the best bed on the farm: farm cats do sleep on sheep
-            return .beats([Beat(.to(1, 30, .greet), .act(.stand), 1), Beat(.perch(.back, .stand), .act(.stand), 0.8), Beat(.act(.knead), .act(.cud), 1.8), Beat(.act(.lie), .act(.cud), 4, love: true), Beat(.down, .act(.stand), 0.8, answers: "BAA?"),
-                           Beat(.act(.yawn), .act(.stand), 1.3)])
+            // (Puff turns round and lies down first: the cat gets on from behind, never over its face)
+            return .beats([Beat(.to(1, 30, .greet), .act(.stand), 1), Beat(.act(.sit), .away(.cud), 1.4), Beat(.be(.wiggle), .keep, 1), Beat(.perch(.back, .knead), .keep, 3.6), Beat(.act(.lie), .keep, 5, love: true),
+                           Beat(.down, .keep, 0.8), Beat(.act(.yawn), .act(.stand), 1.4, answers: "BAA?")])
         case (.siamese, .sheep):      // sheep answer a call, and follow whoever's calling
             return .beats([Beat(.be(.speak), .act(.graze), 1.1, says: "MEOW!"), Beat(.be(.listen), .be(.speak), 1.1, answers: "BAA!"), Beat(.off(34, 28, .sit), .trail(3, 32), 1.6), Beat(.be(.speak), .be(.listen), 1, says: "MEOW?"),
                            Beat(.act(.sit), .be(.speak), 1.3, answers: "BAAA!", love: true)])

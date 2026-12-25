@@ -81,6 +81,7 @@ struct Pose {
     var hatPlay: HatPlay? = nil     // Puff with Pip up on its head: its hat shoved off, then put back on (PuffDress.swift)
     var tilt = 0.0           // the whole body tipped: nose up (+) or down (-), cells of rise per cell along (a pounce, a kick of the heels)
     var planted = false      // tipped with its feet still flat on the ground (the sheep's head down in the grass)
+    var nest = false         // a cat on Puff's back: loafed down into the wool (Pet.tuckIntoWool hides its lower half in it)
     var knead = 0            // the cats: treading with their front paws, the near one (1) or the far one (2) pushed out
     var foot = 0             // the parrot: a foot lifted off the ground (1), or right up to scratch its head (2)
     var wings = 0            // the bat, hanging on by its feet: one wing stretched out (1 or 2) or both (3)
@@ -1076,6 +1077,25 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         hx = cx - 4 + p.headDX
         ht = g - 21 + p.headDY
         shoulder = (cx + 2, g - 11)
+
+    case .lie where p.nest && sp.family == .cat:
+        // sat in the wool on Puff's back: round and low, its tail curling up behind it, its paws tucked under its
+        // chest or, treading, pushing down into the wool one after the other
+        let x0 = cx - 9, x1 = cx + 5, top = g - 9
+        let thick = q.tail == .fluffy
+        tailStroke(&c, tailLine(p, Double(cx) - 7, Double(g) - 4, 13, from: 165, to: 58, sway: 14), thick ? 3.1 : 2.1) { f, _ in
+            thick || ((q.coat == .tabby || q.coat == .tabbyWhite) && Int(f * 13) % 4 == 3) ? .mark : .body
+        }
+        c.spans(cx, top, [(-5, 0), (-7, 2), (-8, 4), (-8, 5), (-9, 5), (-9, 5), (-9, 5), (-8, 5), (-8, 5), (-8, 5)], .body)
+        sideCoat(&c, q, x0, x1, top, g + 2, lying: true)
+        c.hline(cx - 3, cx - 2, top + 4, .bodyShade); c.set(cx - 1, top + 5, .bodyShade); c.set(cx - 1, top + 6, .bodyShade)   // its haunch
+        if p.knead != 0 {
+            let near = p.knead == 1
+            c.rect(cx + 6, near ? g - 6 : g - 4, 2, near ? 3 : 5, legCol(q, far: true))
+            c.rect(cx + 4, near ? g - 4 : g - 6, 2, near ? 5 : 3, legCol(q, far: false))
+            c.hline(cx + 4, cx + 5, near ? g - 3 : g - 4, sk == .body ? .belly : sk)
+        }
+        hx = cx + p.headDX; ht = g - 15 + p.headDY
 
     case .lie:
         let x0 = cx - q.half, x1 = cx + 5

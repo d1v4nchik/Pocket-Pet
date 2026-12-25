@@ -245,6 +245,7 @@ final class Pet {
     // and down, getting on (1) or off (-1) its friend and where it sits on it; the bat: how high it hovers, how far round
     var beats: [Beat] = []
     var turnedAway = false, bouncing: CGFloat = 0, climbing = 0, perchedOn = Perch.head, rideFrom: CGFloat = 0
+    var landedUp = 0.0, upFrom: CGFloat = 1           // up on its friend: for how long now, and the side it hopped up from
     var hover: CGFloat = 0, loopA = 0.0
     // the giraffe's stretchy neck (Giraffe.swift): how many rows longer than usual it is and how fast that's changing,
     // how far its head is to one side of its body, where its head is held or left hanging, whether its feet are on the
@@ -352,7 +353,7 @@ final class Pet {
     /// How often this pet needs to be redrawn right now (lower = less CPU).
     var wantsFPS: Double {
         // As few frames as each moment needs: being dragged or thrown is the only thing that gets 30.
-        if mode == .held || mode == .glide || mode == .drift || hopY > 0 { return 30 }
+        if mode == .held || mode == .glide || mode == .drift || (hopY > 0 && (riding == nil || rideHop < 1)) { return 30 }
         if hopV != 0 { return 30 }                        // a quick crouch for a jump
         if t - landedAt < 0.17 { return 20 }              // just landed: its legs give a little
         if climbing != 0 { return 30 }                    // half a second up onto a friend's back, or down again
@@ -948,6 +949,10 @@ final class Pet {
         case .idle: idleThink(dt)
         case .walk:
             if ambientInterrupt() { return }
+            if !following && !fleeing {
+                let stop = clearOfPlay(walkTarget)             // not through the middle of two pets playing
+                if stop != walkTarget { walkTarget = stop; visiting = nil; napWithFriend = false; dashing = false }
+            }
             let pace: CGFloat = following ? [0.6, 1, 1.9][max(0, min(2, world.followSpeed))] : 1
             let ratPace: CGFloat = fleeing ? 230 : dashing ? 120 : 62                    // a rat scurries, and bolts when scared
             if go(walkTarget, speed: (isBird ? 55 : family == .dog ? 50 : family == .turtle ? 15 : family == .rodent ? ratPace : 42) * pace, dt,
@@ -1128,7 +1133,7 @@ final class Pet {
             return
         }
         if batVisits() || friendThink() { return }
-        if modeT > 2 && !following && makeRoom() { return }
+        if modeT > (amongPlayers ? 0.4 : 2) && !following && makeRoom() { return }
         if flyMode && modeT > (t - world.lastPlay > 180 ? 20 : 1.5) * (family == .bat ? 4 : 1) {    // calm birds perch a while
             if family == .bat { batFlight() } else { takeOff() }
             return
@@ -3389,7 +3394,7 @@ final class Pet {
             }
             lastStance = pose.stance
         }
-        if t < transitionUntil && pose.habit < 0 && pose.turned == nil && !isBird && family != .bat && family != .turtle && family != .rodent { pose.stance = .crouch }
+        if t < transitionUntil && pose.habit < 0 && !pose.nest && pose.turned == nil && !isBird && family != .bat && family != .turtle && family != .rodent { pose.stance = .crouch }
         if family == .turtle {
             // tucking into its shell (or coming out) takes about a second, never a sudden blink
             let tucked = [.squash, .crouch, .held, .umbrella].contains(pose.stance)
@@ -3440,6 +3445,7 @@ final class Pet {
         }
         for pt in particles where !(pt.life < 0.25 && Int(pt.life * 30) % 2 == 0) { drawParticle(&c, pt) }
         c.outline()
+        tuckIntoWool(&c)
         canvas = c
     }
 
