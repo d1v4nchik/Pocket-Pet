@@ -713,11 +713,12 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
             c.hline(hx + 8, hx + 9, ht, rightEar); c.set(hx + 10, ht - 1, rightEar); c.set(hx + 9, ht - 1, rightEar)
             c.set(hx - 1, ht, .inner); c.set(hx + 9, ht, .inner)
         } else if flat {
-            // folded down to the sides, soft little triangles with the pink showing, on a rounder head
-            for (y, a, b) in [(0, -1, 1), (1, -3, 0), (2, -4, 0), (3, -3, -1)] {
+            // as on a real cat: still short pointed triangles, on the corners of its head and turned out, the tips a
+            // little up and never below its eyes, with a broad, softly rounded head between them
+            for (y, a, b) in [(-1, -3, 0), (0, -2, 1), (1, -1, 0)] {
                 c.hline(hx + a, hx + b, ht + y, leftEar); c.hline(hx + 8 - b, hx + 8 - a, ht + y, rightEar)
             }
-            c.hline(hx - 2, hx - 1, ht + 2, .inner); c.hline(hx + 9, hx + 10, ht + 2, .inner)
+            for (x, y) in [(-2, -1), (-1, 0)] { c.set(hx + x, ht + y, .inner); c.set(hx + 8 - x, ht + y, .inner) }
             c.hline(hx + 2, hx + 6, ht - 1, .body)
         } else if p.earsFlat {
             c.hline(hx - 2, hx + 1, ht + 1, leftEar); c.set(hx - 2, ht + 2, leftEar)
