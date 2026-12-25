@@ -301,10 +301,12 @@ final class Pet {
     var lastStance = Stance.stand, transitionUntil = 0.0
     var drawnEdge = -1
     /// Holds still while any of its menus or cards is open, so they stay with it.
-    var frozen: Bool { world.popoverPet === self || world.menuOpen }
+    /// (the wheel only stops the pet it's for: the others go on as they were).
+    var frozen: Bool { world.popoverPet === self || world.cardOpen || world.wheelPet === self }
 
     // mouse
     var downAt: CGPoint?, grab = CGPoint.zero, dragging = false
+    private var holding: DispatchWorkItem?, heldOpen = false      // pressed and held: opens the wheel
     var samples: [(Double, CGPoint)] = []
     var shake = 0, lastDir = 0
     var clicks: [Double] = []
@@ -2450,6 +2452,16 @@ final class Pet {
         if poppedOne { return }
         downAt = m
         dragging = false
+        // held down without moving: the wheel
+        heldOpen = false
+        holding?.cancel()
+        let job = DispatchWorkItem { [weak self] in
+            guard let self, self.downAt != nil, !self.dragging, !self.sliding, !self.inAir, ![.held, .glide, .drift].contains(self.mode) else { return }
+            self.heldOpen = true
+            if self.world.wheelPet !== self { self.world.showBoxPicker(for: self) }
+        }
+        holding = job
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: job)
         grab = CGPoint(x: m.x - x, y: m.y - y)
         samples = [(now(), m)]
     }
@@ -2485,6 +2497,7 @@ final class Pet {
         if ceilingMode && !isBird && family != .bat && (edge == 2 || sliding) {
             if !dragging && hypot(m.x - d.x, m.y - d.y) > 9 {
                 dragging = true; sliding = true
+                world.boxCard.hide()
                 releaseFood()
                 setMode(.idle); act = .stand; actT = 0; actDur = 2
                 world.closePopover()
@@ -2498,6 +2511,7 @@ final class Pet {
         }
         if !dragging && hypot(m.x - d.x, m.y - d.y) > 9 {     // a slightly wobbly click is still a click
             dragging = true
+            world.boxCard.hide()
             hopY = 0; hopV = 0; leapV = 0; shake = 0; lastDir = 0
             forcedNap = false; afterLand = nil
             releaseFood()
@@ -2533,6 +2547,8 @@ final class Pet {
 
     func mouseUp(clicks count: Int) {
         defer { downAt = nil }
+        holding?.cancel(); holding = nil
+        if heldOpen && !dragging && !sliding { heldOpen = false; return }           // that was for the wheel, not a click
         if poppedOne { poppedOne = false; return }
         if sliding { sliding = false; dragging = false; return }
         guard dragging else {
@@ -2549,7 +2565,9 @@ final class Pet {
                 let job = DispatchWorkItem { [weak self] in
                     guard let self else { return }
                     if self.world.notice != nil { self.world.openNotice(); return }     // the bell is ringing: go there
-                    self.clicked(); self.world.petClicked()
+                    let onCall = self.mode == .call             // (its box answers with the wheel; no music card on top)
+                    self.clicked()
+                    if !onCall { self.world.petClicked() }
                 }
                 pendingClick = job
                 DispatchQueue.main.asyncAfter(deadline: .now() + min(NSEvent.doubleClickInterval, 0.3), execute: job)
@@ -3647,7 +3665,7 @@ final class Pet {
 
     func updateBubble() {
         // no speech while a menu or card is up: they'd sit on top of each other
-        guard !world.hidden, !world.menuOpen, let lines = currentBubble(), !lines.isEmpty else { bubble.hide(); return }
+        guard !world.hidden, !frozen, let lines = currentBubble(), !lines.isEmpty else { bubble.hide(); return }
         let (tip, below) = bubbleTip()
         let big: CGFloat = mode == .party && world.partyClock.count != nil ? 1 : 0.5         // the countdown's numbers, twice the size
         bubble.show(lines, tip: tip, below: below, px: max(2, (s * big).rounded()))

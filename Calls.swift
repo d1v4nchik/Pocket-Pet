@@ -28,6 +28,8 @@ struct CallWatch {
     /// Its window, in screen points from the bottom left (nil: not on this desktop, or not found yet).
     var frame: CGRect?
     var windowID: CGWindowID = 0
+    /// Other windows lie over it: then it's no place to peek out from behind, or to sit on.
+    var covered = false
     var since = 0.0
     var todo: [CallScene] = [], nextTurn = 0.0, retries = 1
     fileprivate var pending: pid_t?, pendingSince = 0.0, lastSeen = 0.0, nextSearch = 0.0
@@ -130,6 +132,7 @@ extension World {
         guard call.on else { return }
         if t - call.lastSeen > 4 {
             musicLog("call over")
+            if let pid = call.pid { lastCall = (pid, t, call.todo) }
             call = CallWatch()
             return
         }
@@ -138,8 +141,11 @@ extension World {
 
     private func startCall(_ pid: pid_t) {
         musicLog("on a call (\(NSRunningApplication(processIdentifier: pid)?.localizedName ?? "?"))")
+        let before = lastCall
         call = CallWatch()
         call.pid = pid; call.since = t; call.lastSeen = t; call.nextTurn = t
+        // the same call picking up again after a gap (in from the lobby, moved to another room): only what they hadn't got to yet
+        if before.pid == pid && t - before.at < 180 { call.todo = before.todo; return }
         // one pet: the two scenes take turns, a call each; more pets: both
         let boxFirst = CallWatch.rehearsing ? CommandLine.arguments.contains("--box") : defaults.bool(forKey: "callBoxNext")
         defaults.set(!boxFirst, forKey: "callBoxNext")
@@ -160,15 +166,36 @@ extension World {
         if call.windowID != 0 {
             var id = UnsafeRawPointer(bitPattern: UInt(call.windowID))
             if let ids = CFArrayCreate(nil, &id, 1, nil), let w = (CGWindowListCreateDescriptionFromArray(ids) as? [[String: Any]])?.first,
-               w[kCGWindowIsOnscreen as String] as? Bool == true, let r = frame(w) { call.frame = r; return }
+               w[kCGWindowIsOnscreen as String] as? Bool == true, let r = frame(w) { call.frame = r; checkCovered(); return }
             call.windowID = 0; call.frame = nil; call.nextSearch = 0
         }
         guard t >= call.nextSearch, let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return }
         call.nextSearch = t + 4
+        // a browser's front window; a meeting app's biggest one (it has little bars and panels too)
+        let app = NSRunningApplication(processIdentifier: call.pid ?? 0)?.bundleIdentifier ?? ""
+        let meeting = CallWatch.meetingApps.contains { app.hasPrefix($0) }
+        var best: (r: CGRect, id: CGWindowID)?
         for w in list where w[kCGWindowOwnerPID as String] as? Int32 == call.pid {
             guard let r = frame(w), let id = w[kCGWindowNumber as String] as? Int else { continue }
-            call.frame = r; call.windowID = CGWindowID(id)
-            return
+            if best == nil || r.width * r.height > best!.r.width * best!.r.height { best = (r, CGWindowID(id)) }
+            if !meeting { break }
+        }
+        guard let best else { return }
+        call.frame = best.r; call.windowID = best.id
+        checkCovered()
+    }
+
+    /// Is another window in front of the call's? Only asked while a pet is about to use the window, or is at it.
+    private func checkCovered() {
+        guard !call.todo.isEmpty || pets.contains(where: { $0.mode == .call && $0.callAct.atWindow }), let f = call.frame else { return }
+        let top = NSScreen.screens.first?.frame.height ?? 0
+        let above = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements], call.windowID) as? [[String: Any]] ?? []
+        call.covered = above.contains { w in
+            guard w[kCGWindowLayer as String] as? Int == 0, let pid = w[kCGWindowOwnerPID as String] as? Int32, pid != getpid(), pid != call.pid,
+                  w[kCGWindowAlpha as String] as? Double ?? 1 > 0.1, let b = w[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
+            let o = CGRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height).intersection(f)
+            return !o.isNull && o.width > 40 && o.height > 40
         }
     }
 }
@@ -217,8 +244,10 @@ struct CallAct {
     /// The meeting's over: what's next?
     var askNext = false
     /// Off the side of the screen (-1 left, 1 right; 0: not), where that side is, and when it last leaned out.
-    var off: CGFloat = 0, wall: CGFloat = 0, leanAt = -10.0
+    var off: CGFloat = 0, wall: CGFloat = 0, leanAt = -10.0, goneAt = 0.0
     var step: Step { at < steps.count ? steps[at] : .leave }
+    /// Sitting on the call's window, or half behind it.
+    var atWindow: Bool { perch != nil || behind != nil && off == 0 }
 }
 
 private func smooth(_ k: Double) -> Double { let q = clamp(k, 0, 1); return q * q * (3 - 2 * q) }
@@ -293,7 +322,7 @@ extension Pet {
         let bat = family == .bat, room = 36 * s, e = bat ? 2 : 0
         let half = callAct.scene == .box || species == .shark ? 27 * s : max(bodyHalf + 7 * s, 20 * s)          // from its middle to the window it's beside
         callAct.base = CGPoint(x: x, y: y)
-        let w = world.fullscreen ? nil : world.call.frame
+        let w = world.fullscreen || world.call.covered ? nil : world.call.frame
         let a = world.area(near: w.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: x, y: y + upVec().dy * 10))
         let line = bat ? a.maxY : a.minY
         let here = edge == e && abs(y - line) < 3
@@ -313,7 +342,11 @@ extension Pet {
 
         if callAct.scene == .box {
             let spot: CGFloat
-            if callAct.chosen || boxWanted != nil { spot = within(x) }                         // you decide: right where it is
+            if callAct.chosen || boxWanted != nil {                                 // you decide: right where it is, or beside whoever is in the way
+                let wide = 23 * s + 4 * world.scale
+                spot = callAct.sign == .leaving || !here ? within(x)
+                    : within(x + (freeStep(0, taken: petsAlong().map { ($0.at, $0.need - bodyHalf + wide) }) ?? 0))
+            }
             else if w != nil, clear > 42 * s, !taken.contains(where: { abs($0 - x) < 40 * s }) { spot = within(x) }
             else if let b = beside(near) ?? beside(-near) { spot = b }
             else { spot = [a.minX + a.width * 0.16, a.maxX - a.width * 0.16].first { px in !taken.contains { abs($0 - px) < 40 * s } } ?? within(x) }
@@ -409,6 +442,7 @@ extension Pet {
             else if !world.call.on { boxWanted = nil; callAct.askNext = callAct.scene == .box; endCallAct(true) }
             else if stillness > 0 && boxWanted == nil || studying || following || (world.typingNow && isEarlyWalk) { endCallAct(false) }
             else if let f = callAct.perch, windowMoved(from: f) { endCallAct(false) }
+            else if callAct.atWindow && world.call.covered { endCallAct(false) }
             if !callAct.ending, resting, world.items.contains(where: { !$0.gone && ($0.isBall && family != .bat && callAct.scene == .crash || $0.isFood && hungry && $0.claim == nil && !$0.refusedBy) }) { endCallAct(false) }
         }
         duckFromCursor(dt)
@@ -512,7 +546,7 @@ extension Pet {
                 callAct.behind = CGRect(x: callAct.off < 0 ? callAct.wall - 1e5 : callAct.wall, y: -1e5, width: 1e5, height: 2e5)
             }
             if stroll(callAct.wall + callAct.off * 26 * s, dt) {
-                callAct.nextPeep = t + 5; callAct.looked = Date()
+                callAct.nextPeep = t + 5; callAct.looked = Date(); callAct.goneAt = t
                 callNext()
             }
         case .lurk: lurk()
@@ -577,9 +611,10 @@ extension Pet {
         // (a locked screen stops the pets' clock, so the real one is looked at too)
         if world.idleSecs > 45 || Date().timeIntervalSince(callAct.looked) > 45 { callAct.away = true }
         callAct.looked = Date()
-        if callAct.away && world.idleSecs < 1 && k > 3.2 {
+        let stayed = !callAct.away && t - callAct.goneAt > 90            // you never left after all: it's not staying out there alone
+        if (callAct.away && world.idleSecs < 1 || stayed) && k > 3.2 {
             boxWanted = nil
-            callAct.welcome = true
+            callAct.welcome = callAct.away
             endCallAct(true)
         }
     }

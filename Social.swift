@@ -79,6 +79,7 @@ extension Pet {
 
     /// Half its body (without nose and tail): closer than two of these, two pets look stacked on top of each other.
     var bodyHalf: CGFloat {
+        if mode == .call && callAct.boxWide > 0 { return (CGFloat(callAct.boxWide) / 2 + 7) * s }           // its box, flaps and all
         let cells = isBird ? (species == .goose ? 8 : 6) : species == .sheep ? 14 : species == .giraffe ? 11 : 9   // the sheep's a big puff
         return CGFloat(cells) * s
     }

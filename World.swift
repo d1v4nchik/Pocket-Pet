@@ -318,7 +318,12 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var nextUpdateCheckAt = Date().addingTimeInterval(20)     // by the real clock, so naps and sleep don't delay it
     private var hotKey: EventHotKeyRef?
     var notice: Notice?                 // what the bell is ringing for
-    var menuOpen: Bool { popover.isShown || agendaCard.visible || musicCard.visible || bellCard.visible || waterCard.visible || habitCard.visible || boxCard.visible }
+    var menuOpen: Bool { cardOpen || boxCard.visible }
+    /// ...any of them but the wheel, which is only about one pet.
+    var cardOpen: Bool { popover.isShown || agendaCard.visible || musicCard.visible || bellCard.visible || waterCard.visible || habitCard.visible }
+    /// Whose wheel is open.
+    var wheelPet: Pet? { boxCard.visible ? wheelFor : nil }
+    private weak var wheelFor: Pet?
     var bellOn = true
     var bellTabs = true                 // also watch browser tabs (Safari, Chrome-based)
     private var lastRing = -100.0
@@ -372,6 +377,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var videoCandidates: [(pid: pid_t, name: String)] = []
     /// You're on a call (Calls.swift): which apps have the microphone open, and which are connected to other people.
     var call = CallWatch()
+    var lastCall: (pid: pid_t, at: Double, todo: [CallScene]) = (0, -1000, [])
     let mic = MicWatch()
     private var micApps: [String] = [], peers: [pid_t] = []
     /// A video only counts once it's still there a moment later, so a blip (a sound that happened to play while a page
@@ -2356,10 +2362,11 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
     }
 
-    /// The wheel. Clicking the box opens it (and so does its button in the menu); clicking it again closes it.
+    /// The wheel. Clicking the box opens it, or holding the button down on any pet; clicking the box again closes it.
     func showBoxPicker(for p: Pet, seconds: Double = 20) {
-        if boxCard.visible { boxCard.hide(); return }
+        if wheelPet === p { boxCard.hide(); return }
         agendaCard.hide(); musicCard.hide()
+        wheelFor = p
         let (tip, below) = p.bubbleTip()
         boxCard.show(BoxPicker(world: self, now: modeNow(of: p), pick: { [weak self, weak p] m in
             self?.boxCard.hide()
