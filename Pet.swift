@@ -187,6 +187,8 @@ final class Pet {
     var napUntil = Double.infinity       // a nap from the menu: until then (forever = until you wake it)
     var scaredUntil = 0.0                // jolted awake by music: crouches and trembles until then
     // Several pets: walking over to a friend (to say hi, or to nap next to it), and when to think about it next
+    // off the text box you're typing in (TypingBox.swift), and how faded it is when it can't get off it (0: not at all)
+    var leavingBox = false, nextBoxCheck = 0.0, blockingFor = 0.0, seeThrough = 0.0
     var shuffleTo: CGFloat?, nextRoomCheck = 0.0      // stepping aside for another pet while it types, listens...
     var chasing = false                               // running after the butterfly or ball, until it's caught up
     var nextShift = 0.0                               // under the butterfly: when it may next shift over from another pet
@@ -674,6 +676,7 @@ final class Pet {
             view.needsDisplay = true
         }
         place()
+        letTypingShow(dt)
         updateMouse(dt)
         // its window just changed size: the new picture goes up right away, or the old one would flash up stretched
         if resized { resized = false; view.displayIfNeeded() }
@@ -799,7 +802,7 @@ final class Pet {
         }
         guard m != mode else { return }
         if mode == .call && quitCall(for: m) { return }
-        shuffleTo = nil; chasing = false
+        shuffleTo = nil; leavingBox = false; chasing = false
         let floorPlay = mode == .social && edgeWalker
         if mode == .social && family == .bat {                 // done visiting: off again, from wherever it's hovering
             y += max(hopY, 6 * s); hopY = 0; hopV = 0; hover = 0; riding = nil; rideHop = 0
@@ -947,6 +950,7 @@ final class Pet {
             }
         }
         if ratWatch() { return }
+        if leaveTypingBox(dt) { return }
         if settleApart(dt) { return }
         switch mode {
         case .held: if species == .giraffe { neckHeld(dt) }
@@ -2598,6 +2602,7 @@ final class Pet {
         // a little extra margin once inside, so the edge never flickers
         let inside = r.insetBy(dx: mouseInside ? -8 : -2, dy: mouseInside ? -8 : -2).contains(Pet.testMouse ?? NSEvent.mouseLocation)
             && !(mode == .call && callAct.covering)      // sat in front of your call: every click is the call's
+            && seeThrough < 0.5             // faded in front of what you're typing: clicks go to the text
             && !booping                     // its nose is right by your cursor: your clicks still go where you're pointing
         mouseInside = inside
         let ignore = !(inside || dragging || downAt != nil || now() - (lastClick?.at ?? -10) < 0.7)
@@ -2653,7 +2658,7 @@ final class Pet {
         case .idle:
             if !inAir { idlePose(&p) }
         case .walk:
-            break
+            if isAsleep { p.eyes = .half }
         case .fly:
             if inAir && world.musicPlaying { airDance(&p) }        // dancing on the wing
         case .typing:

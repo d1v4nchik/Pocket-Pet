@@ -128,7 +128,7 @@ extension Pet {
             }
             guard o.stayingHere, !o.inAir, o.edge == (ceilingMode ? 2 : 0) else { return nil }
             return (o.x, need)
-        }
+        } + boxSeat()
     }
 
     func seatFree(_ sx: CGFloat) -> Bool { seatsTaken().allSatisfy { abs($0.at - sx) >= $0.need - 0.5 } }
@@ -164,10 +164,19 @@ extension Pet {
 
     /// The nearest free spot to one `want` along the track from here: beside the other pets, never on top of one.
     private func roomyStep(_ want: CGFloat) -> CGFloat {
-        let taken: [(at: CGFloat, need: CGFloat)] = world.pets.compactMap { o in
+        freeStep(want, taken: petsAlong() + (world.typingBox.map { boxAlong($0) } ?? [])) ?? want
+    }
+
+    /// Where the other pets are along the track from here, and how far to stay from each.
+    func petsAlong() -> [(at: CGFloat, need: CGFloat)] {
+        world.pets.compactMap { o in
             guard o !== self, let d = trackGap(to: o, heading: true) else { return nil }
             return (d, bodyHalf + o.bodyHalf + 6 * world.scale)
         }
+    }
+
+    /// The step nearest to `want` that keeps clear of everything in `taken` (nil: there's no room anywhere).
+    func freeStep(_ want: CGFloat, taken: [(at: CGFloat, need: CGFloat)]) -> CGFloat? {
         func free(_ c: CGFloat) -> Bool { taken.allSatisfy { abs(c - $0.at) >= $0.need - 0.5 } }
         func inside(_ c: CGFloat) -> Bool {
             if ceilingMode { return topSpan().contains(p + c) }
@@ -175,7 +184,7 @@ extension Pet {
         }
         if free(want) { return want }
         let spots = taken.flatMap { [$0.at - $0.need, $0.at + $0.need] }.filter { free($0) && inside($0) }
-        return spots.min { abs($0 - want) < abs($1 - want) } ?? want
+        return spots.min { abs($0 - want) < abs($1 - want) }
     }
 
     /// Standing where two others have started playing: time to step out of it.
@@ -211,6 +220,8 @@ extension Pet {
         guard let o = crowding(tight: tight), let d = trackGap(to: o) else { return nil }
         let side: CGFloat = abs(d) < 1 ? (petIndex % 2 == 0 ? -1 : 1) : d > 0 ? -1 : 1
         let spot = roomy((wallMode ? p : x) + d + side * (bodyHalf + o.bodyHalf + 6 * world.scale))
+        // (no room left but in front of what you're typing: it stays close to the other pet instead)
+        if let box = world.typingBox, freeStep(0, taken: petsAlong() + boxAlong(box)) == nil { return nil }
         return abs(trackDelta(spot)) > 3 ? spot : nil
     }
 

@@ -907,6 +907,19 @@ if let i = args.firstIndex(of: "--ncprobe"), i + 1 < args.count {   // what Noti
     try? out.write(toFile: args[i + 1], atomically: true, encoding: .utf8)
     exit(0)
 }
+if let i = args.firstIndex(of: "--typing-box"), i + 1 < args.count {
+    // where it thinks the box you're typing in is, once a second for 20 s (run with `open`, then click into some text box)
+    _ = NSApplication.shared
+    var out = "trusted=\(AXIsProcessTrusted())\n"
+    let finder = TypingBoxFinder(), everywhere = NSScreen.screens.map(\.frame)
+    for _ in 0..<20 {
+        let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?", asked = Date()
+        finder.find(pets: everywhere) { out += "\(app): \($0) in \(Int(Date().timeIntervalSince(asked) * 1000)) ms\n" }
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+    }
+    try? out.write(toFile: args[i + 1], atomically: true, encoding: .utf8)
+    exit(0)
+}
 if let i = args.firstIndex(of: "--axcheck"), i + 1 < args.count {   // run with `open` so macOS judges this app, not the shell
     try? "trusted=\(AXIsProcessTrusted())\n".write(toFile: args[i + 1], atomically: true, encoding: .utf8)
     exit(0)

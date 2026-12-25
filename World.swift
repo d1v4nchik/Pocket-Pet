@@ -397,6 +397,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     } }
     var musicStartedAt = -1e9            // music starting mid-nap startles the pet
     var musicTitle = "", musicApp = ""
+    var typing = TypingBox()             // where the box you're typing in is (TypingBox.swift)
+    private let typingBoxFinder = TypingBoxFinder()
 
     // Advanced settings
     var stillness = 0                    // 0 moves around, 1 stays put (still grooms), 2 completely still
@@ -578,6 +580,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         let wnc = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
             wnc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.typing = TypingBox()                 // another window: the box you were typing in isn't in front any more
                 // right away, then a few more times while the desktop slides in
                 for delay in [0, 0.08, 0.2, 0.4, 0.8, 1.5] {
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.checkFullscreen() }
@@ -804,6 +807,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
         keyCounter = c
         recentKeys.removeAll { t - $0 > 3 }
+        followTypingBox(typingBoxFinder, keys: recentKeys.count)
         if t > nextCheck {
             nextCheck = t + 4
             nextMediaCheck = t + 1
