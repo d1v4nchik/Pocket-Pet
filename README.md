@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/banner.gif" width="100%" alt="Pocket Pet: a little pixel pet that lives on your Mac">
+  <img src="assets/readme/banner.gif" width="100%" alt="Pocket Pet, a little pet that lives on your Mac. Pixel pets sit and walk on a Mac desktop">
 </p>
 
 <p align="center">
@@ -9,10 +9,28 @@
   <a href="https://github.com/d1v4nchik/Pocket-Pet/releases">Release notes</a>
 </p>
 
-Pocket Pet is a free desktop pet for macOS. It walks along the bottom of your screen, reacts to what you're doing and
-naps when you're away. It can also remind you to drink water and tell you what's next on your calendar.
+Pocket Pet is a free, open source desktop pet for macOS, with 15 pets to choose from.
 
-<img src="assets/readme/moments.gif" width="100%" alt="Pets typing on a laptop, eating popcorn, wearing headphones, napping, drinking water and floating down on an umbrella">
+## What it does
+
+<img src="assets/readme/moments.gif" width="100%" alt="Six pets: typing on a laptop, watching a video with popcorn, listening to music, napping, drinking water and floating down on an umbrella">
+
+- Reminds you about water, habits, calendar events and homework
+- Sits and reads with you while you study
+- Shows what's playing in Spotify, Apple Music and other players, with controls
+- Moves out of the way in fullscreen, and asks whether to hide when you share your screen
+
+## Choose your pet
+
+<img src="assets/readme/pets.gif" width="100%" alt="Goose, parrot, ginger cat, Siamese cat, tabby cat, calico cat, dalmatian, fox, tortoise, red panda, bat, shark, rat, sheep and giraffe">
+
+Up to five can be out at once, and they play together. Every pet can wear hats, glasses, scarves and bow ties.
+
+## Everything in one menu
+
+<img src="assets/readme/menu.png" width="100%" alt="The menu with food, toys and pets, next to today's calendar, the music card and a water break">
+
+Click the paw in your menu bar. The [guide](docs/guide.md) covers the controls and connections.
 
 ## Install
 
@@ -27,24 +45,10 @@ onto Applications. With the DMG, macOS asks you to [allow the app](docs/guide.md
 
 Requires macOS 13 or newer, on Apple Silicon or Intel. Updates install from inside the app.
 
-## Features
+## Private by design
 
-- Types when you type, watches videos with popcorn and puts on headphones for your music
-- Moves out of the way in fullscreen, and asks whether to hide when you share your screen
-- Sits and reads with you while you study
-- Reminds you about water, habits, calendar events and homework
-- Shows what's playing in Spotify, Apple Music and other players, with controls
-- Dresses up in hats, glasses, scarves and bow ties
-- Plays with up to four other pets at once
-
-## Pets
-
-<img src="assets/readme/pets.gif" width="100%" alt="Goose, parrot, ginger cat, Siamese cat, tabby cat, calico cat, dalmatian, fox, tortoise, red panda, bat, shark, rat, sheep and giraffe">
-
-## Privacy
-
-There are no accounts, analytics or tracking. Pocket Pet knows that you're typing, never what you type. Read the
-[privacy policy](https://d1v4nchik.github.io/Pocket-Pet/privacy.html) for the details.
+Nothing is collected. Pocket Pet knows that you're typing, never what you type. If you connect a calendar, it only reads
+it, and everything stays on your Mac. Read the [privacy policy](https://d1v4nchik.github.io/Pocket-Pet/privacy.html).
 
 ## Building
 
