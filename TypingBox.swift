@@ -1,5 +1,6 @@
-// The box you're typing in: pets that are in front of it step off it, so you can see what you wrote. When one can't
-// (it's told to stay put, or there's no free spot), it fades until you're done.
+// The box you're typing in: pets that are in front of it step off it, so you can see what you wrote. One that's
+// told to stay put comes back once you're done. With no room beside a wide box they keep off the words you're typing;
+// only when there's nowhere to go at all does a pet fade, and only while you're typing.
 //
 // macOS is asked where the text box is, never what's in it, and only while you're typing with a pet in front of the
 // window you're typing in. It needs Accessibility, like the bell; without it the pets do what they always did.
@@ -9,7 +10,7 @@ import Cocoa
 /// Finds the text box that has the keyboard. The questions go to the app you're typing in, so they're asked on a queue
 /// of their own: a slow app can never hold the pets up.
 final class TypingBoxFinder {
-    enum Answer { case box(CGRect), none, noPetsThere }
+    enum Answer { case box(CGRect, line: CGRect?), none, noPetsThere }
     private let queue = DispatchQueue(label: "pocketpet.typingbox", qos: .utility)
     private var asking = false
     private var asked = Set<pid_t>()             // apps already asked to describe their web pages (used on the queue)
@@ -21,7 +22,7 @@ final class TypingBoxFinder {
         if let w = NSApp.keyWindow {                              // one of Pocket Pet's own boxes: no need to ask anybody
             guard let v = w.firstResponder as? NSTextView else { return done(.none) }
             let r = w.convertToScreen(v.convert(v.visibleRect, to: nil))
-            return done(r.height < Self.tall ? .box(r) : .none)
+            return done(r.height < Self.tall ? .box(r, line: nil) : .none)
         }
         let pid = app.processIdentifier, bundle = app.bundleURL
         guard pid != getpid() else { return done(.none) }
@@ -51,10 +52,14 @@ final class TypingBoxFinder {
         guard let screen = screens.max(by: { Self.area($0.intersection(whole)) < Self.area($1.intersection(whole)) }) else { return .none }
         let seen = whole.intersection(screen)
         guard !seen.isNull, seen.width > 8, seen.height > 6 else { return .none }
-        if whole.height <= Self.tall { return .box(seen) }
-        guard let c = Self.caret(field).map(flip), seen.intersects(c.insetBy(dx: -2, dy: -2)) else { return .none }
-        let left = max(seen.minX, c.minX - 260), right = min(seen.maxX, c.maxX + 40)
-        return right > left ? .box(CGRect(x: left, y: c.minY - 4, width: right - left, height: c.height + 8)) : .none
+        // the words you're typing: some room before the text cursor, and some after it for what's coming
+        var line: CGRect?
+        if let c = Self.caret(field).map(flip), seen.intersects(c.insetBy(dx: -2, dy: -2)) {
+            let left = max(seen.minX, c.minX - 260), right = min(seen.maxX, c.maxX + 120)
+            if right > left { line = CGRect(x: left, y: c.minY - 4, width: right - left, height: c.height + 8) }
+        }
+        if whole.height <= Self.tall { return .box(seen, line: line) }
+        return line.map { .box($0, line: $0) } ?? .none
     }
 
     private func wake(_ app: AXUIElement, _ pid: pid_t, _ bundle: URL?) {
@@ -121,6 +126,8 @@ final class TypingBoxFinder {
 /// The box you're typing in, for as long as it matters.
 struct TypingBox {
     var frame: CGRect?
+    /// The part of it around the text cursor, if the app says where that is.
+    var line: CGRect?
     var nextLook = 0.0
     /// How long after your last key it still counts: you're reading it over, or thinking what to write next.
     static let lingers = 8.0
@@ -135,8 +142,8 @@ extension World {
         finder.find(pets: pets.compactMap { $0.hitRectScreen() }) { [weak self] answer in
             guard let self else { return }
             switch answer {
-            case .box(let r): self.typing.frame = r
-            case .none: self.typing.frame = nil
+            case .box(let r, let line): self.typing.frame = r; self.typing.line = line
+            case .none: self.typing.frame = nil; self.typing.line = nil
             case .noPetsThere: break
             }
         }
@@ -186,38 +193,62 @@ extension Pet {
     }
 
     /// In front of the box you're typing in: over it goes to the nearest free spot beside it, and carries on there with
-    /// what it was doing (a sleeping one gets up for it, eyes half shut). True while it's on its way.
+    /// what it was doing (a sleeping one gets up for it, eyes half shut). One that's staying put goes back to its place
+    /// afterwards. True while it's on its way.
     func leaveTypingBox(_ dt: Double) -> Bool {
+        if !inPlace || mode == .held { boxHome = nil }
         if leavingBox {
-            guard let g = shuffleTo, !inAir else { leavingBox = false; return false }
+            guard let g = shuffleTo, !inAir, !(goingHome && world.typingBox != nil) else { shuffleTo = nil; leavingBox = false; return false }
             if !go(g, speed: family == .turtle ? 90 : 150, dt, run: family != .turtle) { return true }
             shuffleTo = nil; leavingBox = false
+            if goingHome { boxHome = nil }
             nextRoomCheck = t + 4                     // squeezed in next to another pet: no shuffling back and forth
             return false
         }
-        guard world.typingBox != nil, t >= nextBoxCheck else { return false }
+        guard world.typingBox != nil || boxHome != nil, t >= nextBoxCheck, !inAir, !following, grounded, riding == nil, shuffleTo == nil else { return false }
+        if mode == .social, blockingFor > 0.8 { endSocial(); return false }              // the game can wait
         let able: Set<Mode> = [.idle, .typing, .listening, .watching, .study, .yawning, .sleeping, .catnap, .waking, .vocal, .petted, .beg, .tired]
-        guard able.contains(mode), !inAir, !inPlace, !following, grounded, riding == nil, shuffleTo == nil, !(mode == .idle && act == .peek),
-              !(mode == .watching && world.videoFrame != nil),             // (it has a seat, and picks another by itself)
-              blocksTyping, let box = world.typingBox else { return false }
-        // beside the other pets if there's room; a crowded screen is still better than a covered box
-        let there = boxAlong(box)
-        guard let step = freeStep(0, taken: there + petsAlong()) ?? freeStep(0, taken: there), abs(step) > 3 else {
-            nextBoxCheck = t + 0.5                    // nowhere to go: it fades, and looks again in a moment
-            return false
+        guard able.contains(mode), !(mode == .idle && act == .peek) else { return false }
+        guard let box = world.typingBox else {
+            guard let home = boxHome else { return false }                                // you're done: back to its place
+            goingHome = stepOff(trackDelta(wallMode ? perimeterP(nearX: home.x, y: home.y) : home.x))
+            if !goingHome { boxHome = nil }
+            return goingHome
         }
+        guard !(mode == .watching && world.videoFrame != nil && !inPlace),                // (it has a seat, and picks another by itself)
+              blocksTyping else { return false }
+        // beside the other pets if there's room, else clear of the words you're typing at least; a crowded screen is
+        // still better than a covered box
+        let there = boxAlong(box), words = world.typing.line.map { boxAlong($0) }, pets = petsAlong()
+        let step = freeStep(0, taken: there + pets) ?? words.flatMap { freeStep(0, taken: $0 + pets) }
+            ?? freeStep(0, taken: there) ?? words.flatMap { freeStep(0, taken: $0) }
+        cornered = step == nil
+        if let step, abs(step) > 3 {
+            goingHome = false
+            if inPlace && boxHome == nil { boxHome = CGPoint(x: x, y: y) }
+            return stepOff(step)
+        }
+        nextBoxCheck = t + 0.5
+        return false
+    }
+
+    private func stepOff(_ step: CGFloat) -> Bool {
+        guard abs(step) > 3 else { return false }
         shuffleTo = (wallMode ? p : x) + step
         leavingBox = true
-        if mode == .idle { act = isBird ? .stand : .sit; actT = 0; actDur = rnd(2, 4) }
+        if mode == .idle && stillness < 2 { act = isBird ? .stand : .sit; actT = 0; actDur = rnd(2, 4) }
         return true
     }
 
-    /// It's still in front of the box a moment later, and not on its way off: it fades until the box is clear.
+    /// The last resort, for a pet with nowhere to go (or in a box you put out yourself): it fades while you're typing.
     func letTypingShow(_ dt: Double) {
-        let blocking = world.typingBox != nil && !leavingBox && mode != .held && blocksTyping
-        guard blocking || seeThrough > 0 || blockingFor > 0 else { return }
-        blockingFor = blocking ? blockingFor + dt : 0
-        let goal = blocking && (inPlace || blockingFor > 0.8) ? 1.0 : 0
+        let blocking = world.typingBox != nil && !moving && blocksTyping
+        guard blocking || seeThrough > 0 || blockingFor > 0 || cornered else { return }
+        if blocking { blockingFor += dt } else { blockingFor = 0; if !moving { cornered = false } }
+        // sat in front of your call: it heads off, unless you picked what its box says
+        let ownBox = mode == .call && callAct.chosen
+        if mode == .call && !ownBox && blockingFor > 0.8 && !callAct.ending { callMoved() }
+        let goal = blocking && (cornered && mode != .held || ownBox) && blockingFor > 0.8 && t - world.lastKeyT < 2.5 ? 1.0 : 0
         guard seeThrough != goal else { return }
         seeThrough = goal > seeThrough ? min(goal, seeThrough + dt * 4) : max(goal, seeThrough - dt * 4)
         if !arriving { panel.alphaValue = 1 - 0.75 * CGFloat(seeThrough) }

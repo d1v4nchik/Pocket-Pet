@@ -179,7 +179,7 @@ extension Pet {
     func freeStep(_ want: CGFloat, taken: [(at: CGFloat, need: CGFloat)]) -> CGFloat? {
         func free(_ c: CGFloat) -> Bool { taken.allSatisfy { abs(c - $0.at) >= $0.need - 0.5 } }
         func inside(_ c: CGFloat) -> Bool {
-            if ceilingMode { return topSpan().contains(p + c) }
+            if ceilingMode && edge == 2 { return topSpan().contains(p + c) }      // (a bat reads down on the floor)
             return wallMode || floorClamp(x + c) == x + c
         }
         if free(want) { return want }

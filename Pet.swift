@@ -195,7 +195,9 @@ final class Pet {
     var scaredUntil = 0.0                // jolted awake by music: crouches and trembles until then
     // Several pets: walking over to a friend (to say hi, or to nap next to it), and when to think about it next
     // off the text box you're typing in (TypingBox.swift), and how faded it is when it can't get off it (0: not at all)
-    var leavingBox = false, nextBoxCheck = 0.0, blockingFor = 0.0, seeThrough = 0.0
+    var leavingBox = false, nextBoxCheck = 0.0, blockingFor = 0.0, seeThrough = 0.0, cornered = false
+    var goingHome = false
+    var boxHome: CGPoint?             // staying put, it stepped off the box for a moment: where it goes back to
     var shuffleTo: CGFloat?, nextRoomCheck = 0.0      // stepping aside for another pet while it types, listens...
     var chasing = false                               // running after the butterfly or ball, until it's caught up
     var nextShift = 0.0                               // under the butterfly: when it may next shift over from another pet
@@ -372,7 +374,7 @@ final class Pet {
         if climbing != 0 { return 30 }                    // half a second up onto a friend's back, or down again
         if neck != 0 { return 30 }                        // the giraffe's neck easing back
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
-        if stillness == 2 && !inAir && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
+        if stillness == 2 && !inAir && !leavingBox && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
         if mode == .watching && moving { return 30 }      // the quick dash to its seat: smooth, and only for a second
         if balloons { return 20 }                         // popping: two seconds of it
         if mode == .social && running { return 30 }       // a chase: a few seconds of it, and it's fast
@@ -557,7 +559,7 @@ final class Pet {
     /// Walk along the floor (or climb around the walls) toward a track position.
     @discardableResult
     func go(_ target: CGFloat, speed: CGFloat, _ dt: Double, run: Bool = false) -> Bool {
-        if inPlace && mode != .held { moving = false; running = false; return true }
+        if inPlace && mode != .held && !leavingBox { moving = false; running = false; return true }
         let d = trackDelta(target)
         if abs(d) < 3 { return true }
         facing = d > 0 ? 1 : -1
@@ -912,6 +914,7 @@ final class Pet {
         if mode == .call { callThink(dt); return }
         if (world.call.on || boxWanted != nil) && joinCall() { return }
         if following { follow() }
+        if inPlace && leaveTypingBox(dt) { return }
         // "completely still": one calm pose (it still blinks) until you switch it off, put it to sleep or pick it up;
         // typing along, watching and listening still happen in place if Settings allows them
         let busy: Set<Mode> = [.held, .glide, .drift, .landing, .dizzy, .sleeping, .yawning, .catnap, .waking, .agenda, .study]
@@ -960,7 +963,7 @@ final class Pet {
             }
         }
         if ratWatch() { return }
-        if leaveTypingBox(dt) { return }
+        if !inPlace && leaveTypingBox(dt) { return }
         if settleApart(dt) { return }
         switch mode {
         case .held: if species == .giraffe { neckHeld(dt) }
@@ -2159,6 +2162,7 @@ final class Pet {
         let ahead = line.reduce(CGFloat(0)) { $0 + 2 * $1.bodyHalf + 6 * world.scale }
         var target = raw - (d > 0 ? 1 : -1) * (gap + ahead)
         if !wallMode { let r = world.xRange(margin); target = clamp(target, r.lowerBound, r.upperBound) }
+        if world.typingBox != nil { target = roomy(target) }          // beside the box you're typing in, not in front of it
         let far = abs(trackDelta(target))
         if mode == .idle {
             if far > 40 { walkTarget = target; setMode(.walk) }
@@ -2979,7 +2983,7 @@ final class Pet {
         // and it never lifts a hoof to wave or swat (it read oddly): both hooves stay down and it gives a big open-mouthed baa instead
         if species.hoofed && p.arm == .raised { p.arm = .rest; p.mouth = .open; if p.eyes == .open { p.eyes = .happy } }
         // "completely still": the same frame every time (no blinking, swaying, tapping or dancing; props stay)
-        if stillness == 2 && [.idle, .typing, .watching, .listening].contains(mode) {
+        if stillness == 2 && !(leavingBox && moving) && [.idle, .typing, .watching, .listening].contains(mode) {
             p.bob = 0; p.phase = 0; p.tail = 0; p.wag = 0; p.wiggle = 0; p.headDX = 0; p.headDY = 0
             p.lean = 0; p.hop = 0; p.slide = 0; p.twirl = 0; p.turned = nil; p.tilt = 0; p.foot = 0; p.knead = 0; p.wings = 0; p.rise = 0; p.chew = nil; p.graze = nil; p.stretch = 0
             if mode == .listening { p.stance = isBird || family == .turtle || family == .bat ? .stand : .sit }
