@@ -75,8 +75,8 @@ enum Snack: String, Codable, CaseIterable {
             return (["...R...", "..MMM..", ".PPMMM.", "PPPPMMM", "PPPPMMM", "BBBBBBB", "WWWWWWW", ".BWBWB.", ".BWBWB.", ".BWBWB.", ".BWBWB."],
                     ["R": .berry, "P": .bowPink, "M": .mint, "B": .partyBlue, "W": .page])
         case .chips:                                       // an open bag, crimped along the edges, chips poking out of the top
-            return (["..CC.CC..", ".CCcCCcC.", "bBbBbBbBb", "BBBBBBBBD", ".BWBBBBD.", ".BWCCCBD.", ".BCCcCCD.", ".BBCCCBD.", ".BBBBBBD.", "BBBBBBBBD", "bDbDbDbDb"],
-                    ["B": .witch, "b": .note, "D": .catBand, "W": .zzz, "C": .popYellow, "c": .cheeseDark])
+            return (["..CC.CC..", ".CCcCCcC.", "bBbBbBbBb", "BBBBBBBBB", ".BWBBBBB.", ".BWCCCBB.", ".BCCcCCB.", ".BBCCCBB.", ".BBBBBBB.", "BBBBBBBBB", "bBbBbBbBb"],
+                    ["B": .witch, "b": .note, "W": .zzz, "C": .popYellow, "c": .cheeseDark])
         }
     }
     /// The bit it's holding or munching, and its other colour.
@@ -299,5 +299,18 @@ private func swapSnack(_ c: inout Canvas, _ s: Snack, _ art: (rows: [String], ma
     } }
     for (y, row) in art.rows.enumerated() { for (x, ch) in row.enumerated() {
         if let col = art.map[ch], c.get(at.x + x, at.y + y) == 0 { c.set(at.x + x, at.y + y, col) }       // a paw in it stays on top
+    } }
+}
+
+/// Puff's snack, standing in front of its wool under its mouth, with a line of its own all the way round so it doesn't melt
+/// into the wool. With its head `down` it's munching the very top: that goes in its mouth, the tub or packet stays whole.
+func drawPuffSnack(_ c: inout Canvas, _ s: Snack, cx: Int, g: Int, down: Bool) {
+    let art = s.picture ?? (["...c...", ".cY.cc.", "cYccYcc", "RRRRRRR", "RcRcRcR", "RcRcRcR", ".cRcRc.", ".cRcRc.", ".cRcRc.", ".cRcRc.", ".cRcRc."],
+                            ["c": .popCream, "Y": .popYellow, "R": .popRed])
+    let rows = art.rows.map { Array($0) }, w = rows[0].count, left = cx - w / 2, top = g - 10
+    func has(_ x: Int, _ y: Int) -> Bool { y >= 0 && y < rows.count && x >= 0 && x < w && rows[y][x] != "." }
+    for y in (down ? 1 : -1)..<rows.count { for x in -1...w {
+        if has(x, y) { c.set(left + x, top + y, art.map[rows[y][x]]!) }
+        else if has(x - 1, y) || has(x + 1, y) || has(x, y - 1) || has(x, y + 1) { c.set(left + x, top + y, .outline) }
     } }
 }

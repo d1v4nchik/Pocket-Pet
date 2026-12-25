@@ -3754,12 +3754,13 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         // the calendar or a glass of water
         let ox = cx - 11
         let lifted = st == .held || st == .umbrella
-        // popcorn: the tub sits on the floor right in front of it (no hoof reaching out, like the tortoise); it dips
-        // its head into the tub for a mouthful, then looks back up at the screen munching
+        // popcorn: the tub stands on the floor right in front of it (no hoof reaching out, like the tortoise). It sits up
+        // tall behind it, dips its head to munch what's at the top, then looks back up at the screen
         let popcorn = p.prop == .popcorn, dip = popcorn && p.arm == .scoop
         var p = p
-        if dip { p.eyes = .closed; p.mouth = .open }
-        let oy = g - 23 + p.bob - (lifted ? 3 : 0) + (dip ? 2 : 0)
+        if dip { p.eyes = .happy }
+        let tall = popcorn ? (dip ? 1 : 3) : 0
+        let oy = g - 23 - tall + p.bob - (lifted ? 3 : 0)
         if lifted {                                                // its little legs dangle
             let k = sin(p.phase) > 0 ? 1 : 0
             c.rect(ox + 6, oy + 20, 2, 5 + k, .mark2); c.rect(ox + 15, oy + 20, 2, 6 - k, .mark2)
@@ -3774,13 +3775,14 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             c.sprite(ox + 7 + p.wiggle, oy + 13, ["..cc.cc..", ".cWWcWWc.", "cWWWWWWWc", "oWWWWWWWo", "ocWWWWWco", ".occWcco.", "..oo.oo.."], ["W": .body, "c": .bodyShade, "o": .accent])
             sheepPhones(&c, p, fx, fy, top: top)
         } else {
-            c.sprite(ox, oy, sheepSit, sheepMap)
+            c.sprite(ox, oy, Array(sheepSit.prefix(17)) + Array(repeating: sheepSit[16], count: tall) + Array(sheepSit.suffix(from: 17)), sheepMap)
             sheepFace(&c, p, fx, fy, top: top)
         }
         neckNow()
         if popcorn {
-            drawPopcorn(&c, bx: cx + 1, g: g)
-            if p.arm == .toMouth && p.mouth == .open { c.set(fx + 6, fy + 8, .popCream) }        // a mouthful
+            let snack = p.outfit.gear?.snack ?? .popcorn
+            drawPuffSnack(&c, snack, cx: cx, g: g, down: dip)
+            if p.mouth == .open { c.set(fx + 6, fy + 8, snack.bit.0) }        // a mouthful
         }
         // a front leg: up against the glass, holding the umbrella, the calendar or a glass of water, or waving
         var hoof: (Int, Int)?

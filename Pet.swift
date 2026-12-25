@@ -1731,7 +1731,7 @@ final class Pet {
         popT += dt
         let cyc = popT.truncatingRemainder(dividingBy: 3.4)
         if before < 2.05 && cyc >= 2.05 && !cozyMovie && chance(0.35) {
-            spawn(.kernel, localX(cx + (isBird ? 12 : 10)), Double(chh - 12), vx: Double(facing) * rnd(2, 6), vy: -rnd(8, 12), life: 1.6, g: 30, size: Snack.allCases.firstIndex(of: outfit.gear?.snack ?? .popcorn) ?? 0)
+            spawn(.kernel, localX(cx + (isBird ? 12 : species == .sheep ? 4 : 10)), Double(chh - 12), vx: Double(facing) * rnd(2, 6), vy: -rnd(8, 12), life: 1.6, g: 30, size: Snack.allCases.firstIndex(of: outfit.gear?.snack ?? .popcorn) ?? 0)
         }
         if t > nextReact {
             nextReact = t + rnd(40, 100)
@@ -2787,6 +2787,9 @@ final class Pet {
                 case .goose: p.headDX = 4; p.headDY = 13; p.eyes = .closed
                 default: p.arm = .scoop
                 }
+                if species == .sheep { p.mouth = Int(cyc * 6) % 2 == 0 ? .open : .closed }
+            } else if species == .sheep && cyc < 3.1 {
+                p.arm = .scoop; p.mouth = Int(cyc * 6) % 2 == 0 ? .open : .closed        // its nose stays down, munching off the top
             } else {
                 p.eyes = .up
                 if !isBird { p.arm = .toMouth } else if species == .goose { p.headDY = -1 }
