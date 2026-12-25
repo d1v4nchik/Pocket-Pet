@@ -543,6 +543,8 @@ final class MusicPlayer {
     private(set) var upNext: [Song] = []
     private(set) var results: [Song] = []
     private(set) var signingIn = false
+    private var waiting: LoopbackServer?         // listening for the browser to come back
+    private var attempt = 0                      // a newer try makes the older one's answer count for nothing
     var status = ""
 
     var connected: Bool { previewConnected || (refreshToken != nil && !clientID.isEmpty) }
@@ -557,10 +559,13 @@ final class MusicPlayer {
             done(false)
             return
         }
-        guard !signingIn else { return }
+        waiting?.cancel(); waiting = nil; signingIn = false     // pressed again (the browser tab was closed): start over
         guard let server = LoopbackServer(port: Self.port) else { status = "Couldn't start sign-in, try again"; done(false); return }
+        waiting = server
+        attempt += 1
+        let mine = attempt
         signingIn = true
-        status = "Finish in your browser…"
+        status = "Finish in your browser. Closed it, or got an error there? Check the Client ID and press the button again."
         let verifier = Google.randomString(64)
         let challenge = Google.base64url(Data(SHA256.hash(data: Data(verifier.utf8))))
         let state = Google.randomString(24)
@@ -576,7 +581,8 @@ final class MusicPlayer {
         ]
         server.waitForCode(timeout: 300) { [weak self] result in
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.attempt == mine else { return }
+                self.waiting = nil
                 guard case .success(let (code, st)) = result, st == state else {
                     self.signingIn = false
                     self.status = "Didn't connect. Check the Redirect URI in your Spotify app matches exactly."
@@ -585,6 +591,7 @@ final class MusicPlayer {
                 }
                 self.tokenRequest(["grant_type": "authorization_code", "code": code, "redirect_uri": Self.redirect,
                                    "client_id": id, "code_verifier": verifier]) { ok in
+                    guard self.attempt == mine else { return }
                     self.signingIn = false
                     if ok {
                         self.clientID = id

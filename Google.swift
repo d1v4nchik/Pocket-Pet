@@ -114,7 +114,7 @@ final class Google {
     private var refreshToken: String?
     private var accessToken: String?
     private var expiry = Date.distantPast
-    private var signingIn = false
+    private var waiting: LoopbackServer?, attempt = 0      // pressing Connect again starts over
     var events: [CalEvent] = []
     /// From the calendars picked for "Due soon" ("google:" + the calendar's id), a week ahead; left out of `events`.
     var dueEvents: [CalEvent] = []
@@ -194,9 +194,12 @@ final class Google {
     // MARK: Sign in
 
     func signIn(_ done: @escaping (Bool) -> Void) {
-        guard hasClient, !signingIn else { done(false); return }
+        guard hasClient else { done(false); return }
+        waiting?.cancel()
         guard let server = LoopbackServer() else { status = "Couldn't start sign-in"; done(false); return }
-        signingIn = true
+        waiting = server
+        attempt += 1
+        let mine = attempt
         status = "Finish signing in in your browser…"
         let verifier = Self.randomString(64)
         let challenge = Self.base64url(Data(SHA256.hash(data: Data(verifier.utf8))))
@@ -216,17 +219,17 @@ final class Google {
         ]
         server.waitForCode(timeout: 300) { [weak self] result in
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.attempt == mine else { return }
+                self.waiting = nil
                 switch result {
                 case .success(let (code, st)) where st == state:
                     self.exchange(code: code, verifier: verifier, redirect: redirect) { ok in
-                        self.signingIn = false
+                        guard self.attempt == mine else { return }
                         self.status = ok ? "" : "Sign-in didn't work, try again"
                         if ok { self.refreshEvents(nil) }
                         done(ok)
                     }
                 default:
-                    self.signingIn = false
                     self.status = "Sign-in was cancelled"
                     done(false)
                 }
@@ -426,6 +429,13 @@ final class Google {
 final class LoopbackServer {
     private let fd: Int32
     let port: UInt16
+    private let lock = NSLock()
+    private var closed = false
+    /// Stops listening at once, so the port is free for the next try. Whoever waits hears nothing more.
+    func cancel() {
+        lock.lock(); defer { lock.unlock() }
+        if !closed { closed = true; Darwin.close(fd) }
+    }
 
     /// Port 0 picks any free port (Google); Spotify needs the exact port registered for the app.
     init?(port fixed: UInt16 = 0) {
@@ -453,13 +463,19 @@ final class LoopbackServer {
     func waitForCode(timeout: TimeInterval, _ done: @escaping (Result<(String, String), Error>) -> Void) {
         let fd = self.fd
         DispatchQueue.global(qos: .userInitiated).async {
-            defer { Darwin.close(fd) }
+            defer { self.cancel() }
             let deadline = Date().addingTimeInterval(timeout)
             while Date() < deadline {
                 var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-                guard poll(&pfd, 1, 1000) > 0 else { continue }
-                let client = accept(fd, nil, nil)
+                let some = poll(&pfd, 1, 1000) > 0
+                self.lock.lock()
+                let over = self.closed, client = some && !over ? accept(fd, nil, nil) : -1
+                self.lock.unlock()
+                if over { return }
                 guard client >= 0 else { continue }
+                // browsers open spare connections and say nothing on them: don't wait for those
+                var patience = timeval(tv_sec: 1, tv_usec: 0)
+                setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
                 var buf = [UInt8](repeating: 0, count: 8192)
                 let n = recv(client, &buf, buf.count, 0)
                 let request = n > 0 ? String(decoding: buf[0..<n], as: UTF8.self) : ""
