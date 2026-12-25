@@ -574,30 +574,30 @@ struct WaterView: View {
     var answer: (Bool) -> Void = { _ in }
 
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 6) {
             WaterGlass(progress: progress)
-            HStack(spacing: 3.5) {
+            HStack(spacing: 3) {
                 Text(had).fontWeight(.semibold)
                 Text("of \(goal)").foregroundStyle(.secondary)
             }
-            .font(.system(size: 12.5)).monospacedDigit().lineLimit(1).fixedSize()
+            .font(.system(size: 11.5)).monospacedDigit().lineLimit(1).fixedSize()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Water: \(had) of \(goal) today")
             if !done {
-                HStack(spacing: 7) {
+                HStack(spacing: 0) {
                     button("xmark", "Later", strong: false) { answer(false) }
                     button("checkmark", drink, strong: true) { answer(true) }
                 }
-                .padding(.leading, 2)
             }
         }
-        .frame(height: 27)
-        .padding(.leading, 12).padding(.trailing, done ? 14 : 9).padding(.vertical, 9)
+        .frame(height: 20)
+        .padding(.leading, 10).padding(.trailing, done ? 11 : 5)
+        .padding(.top, Look.today == nil ? 6 : 8).padding(.bottom, 6)        // the season's art hangs a little lower than its room
         .card()
     }
 
     private func button(_ symbol: String, _ label: String, strong: Bool, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Image(systemName: symbol).font(.system(size: strong ? 12 : 10.5, weight: .bold)) }
+        Button(action: act) { Image(systemName: symbol).font(.system(size: strong ? 9.5 : 8.5, weight: .bold)) }
             .buttonStyle(RoundAnswer(strong: strong)).help(label).accessibilityLabel(label)
     }
 }
@@ -615,29 +615,29 @@ private struct RoundAnswer: ButtonStyle {
             let fill = strong ? look?.accent ?? Color.accentColor : look?.tile ?? Color.primary.opacity(0.08)
             configuration.label
                 .foregroundStyle(mark)
-                .frame(width: 27, height: 27)
+                .frame(width: 20, height: 20)
                 .background(Circle().fill(fill))
-                .contentShape(Circle())
+                .frame(width: 25, height: 30).contentShape(Rectangle())      // easier to hit than it looks
                 .opacity(configuration.isPressed ? 0.6 : 1)
         }
     }
 }
 
-/// A plain glass in the text's color, in pixels of two points: nine wide, eleven high, with up to nine rows of water.
+/// A plain glass in the text's color, in pixels of two points: seven wide, nine high, with up to seven rows of water.
 private struct WaterGlass: View {
     let progress: Double
     var body: some View {
-        let rows = CGFloat(max(1, min(9, Int((progress * 9).rounded()))))
+        let rows = CGFloat(max(1, min(7, Int((progress * 7).rounded()))))
         ZStack(alignment: .bottom) {
-            HStack(spacing: 14) { Rectangle().frame(width: 2); Rectangle().frame(width: 2) }.padding(.bottom, 2)
-            Rectangle().frame(width: 14, height: 2)
+            HStack(spacing: 10) { Rectangle().frame(width: 2); Rectangle().frame(width: 2) }.padding(.bottom, 2)
+            Rectangle().frame(width: 10, height: 2)
             VStack(spacing: 0) {
                 Color(red: 0.56, green: 0.82, blue: 1).frame(height: 2)
                 Color(red: 0.24, green: 0.61, blue: 0.94).frame(height: (rows - 1) * 2)
             }
-            .frame(width: 14).padding(.bottom, 2)
+            .frame(width: 10).padding(.bottom, 2)
         }
-        .frame(width: 18, height: 22)
+        .frame(width: 14, height: 18)
         .accessibilityHidden(true)
     }
 }
