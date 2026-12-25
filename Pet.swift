@@ -64,7 +64,14 @@ final class PetView: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.contents = pet?.spriteImage() }
+    override func updateLayer() { showPicture() }
+
+    /// Straight onto the layer: going through needsDisplay makes macOS walk through the whole window for every frame.
+    func showPicture() {
+        guard let layer, let shown = pet?.picture() else { return }
+        if layer.contentsRect != shown.part { layer.contentsRect = shown.part }
+        layer.contents = shown.image
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { pet?.mouseDown() }
     override func mouseDragged(with event: NSEvent) { pet?.mouseDragged() }
@@ -134,7 +141,7 @@ final class Pet {
     var species: Species { didSet { palette = makePalette(species.colors) } }
     var name: String
     var outfit: Outfit
-    var palette: [CGColor] { didSet { inks = [] } }
+    var palette: [CGColor] { didSet { inks = []; recent = Recent(); older = Recent() } }
     var fullness: Double, happiness: Double, energy: Double
 
     let cw = canvasW, cx = canvasW / 2
@@ -675,7 +682,7 @@ final class Pet {
         renderCanvas()
         if canvas.px != old || edge != drawnEdge {
             drawnEdge = edge
-            view.needsDisplay = true
+            if resized { view.needsDisplay = true } else { view.showPicture() }
         }
         place()
         letTypingShow(dt)
@@ -3611,6 +3618,52 @@ final class Pet {
         inkSpace = space
     }
     private var inks: [UInt32] = [], inkSpace: CGColorSpace?
+
+    /// A picture for the window, and which part of it to show.
+    struct Picture { var image: CGImage, part: CGRect }
+    private struct Setting: Equatable { var edge: Int, anchor: CGPoint, width: CGFloat, height: CGFloat, s: CGFloat, dense: Bool }
+    private struct Recent { var setting: Setting?, space: CGColorSpace?, pictures: [[UInt8]: Picture] = [:] }
+    private var recent = Recent(), older = Recent()
+
+    /// What the window shows. A pet comes back to the same few pictures all the time (steps, tail sways, blinks), so the
+    /// last ones are kept: up to 48 of them, about 20 KB each.
+    func picture() -> Picture? {
+        let screen = panel?.screen, space = screen?.colorSpace?.cgColorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        // one pixel per cell is enough where half a cell is a whole number of the screen's own pixels
+        let half = s * (screen?.backingScaleFactor ?? 2) / 2
+        let now = Setting(edge: edge, anchor: anchorView(), width: side, height: sideH, s: s, dense: half != half.rounded())
+        if recent.setting != now || recent.space.map({ !CFEqual($0, space) }) ?? true {
+            recent = Recent(setting: now, space: space); older = Recent()
+        }
+        if let known = recent.pictures[canvas.px] { return known }
+        let made = older.pictures[canvas.px] ?? (now.dense ? nil : smallPicture(space))
+            ?? spriteImage().map { Picture(image: $0, part: CGRect(x: 0, y: 0, width: 1, height: 1)) }
+        guard let made else { return nil }
+        if recent.pictures.count >= 24 { older = recent; recent.pictures = [:] }
+        recent.pictures[canvas.px] = made
+        return made
+    }
+
+    /// The window's picture at one pixel per cell. The pet stands half a cell off the window's grid, so the picture is one
+    /// cell bigger that way and the window shows all of it but half a cell at each end.
+    func smallPicture(_ space: CGColorSpace) -> Picture? {
+        let av = anchorView(), ax = 2 * av.x / s, ay = 2 * av.y / s
+        let wide = (side / s).rounded(), high = (sideH / s).rounded()
+        guard abs(ax - ax.rounded()) < 0.001, abs(ay - ay.rounded()) < 0.001, abs(wide - side / s) < 0.001, abs(high - sideH / s) < 0.001 else { return nil }
+        if inks.count != palette.count || inkSpace.map({ !CFEqual($0, space) }) ?? true { mixInks(space) }
+        guard inks.count == palette.count else { return nil }
+        let at = (Int(ax.rounded()), Int(ay.rounded())), off = Canvas.offGrid(at: at, turned: edge)
+        let w = Int(wide) + off.0, h = Int(high) + off.1
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+              let data = ctx.data else { return nil }
+        let row = ctx.bytesPerRow / 4
+        canvas.writeSmall(to: data.bindMemory(to: UInt32.self, capacity: row * h), row: row, width: w, height: h,
+                          inks: inks, column: cx, at: at, turned: edge)
+        guard let image = ctx.makeImage() else { return nil }
+        return Picture(image: image, part: CGRect(x: CGFloat(off.0) / 2 / CGFloat(w), y: CGFloat(off.1) / 2 / CGFloat(h),
+                                                  width: wide / CGFloat(w), height: high / CGFloat(h)))
+    }
 
     /// The window's picture at 2 pixels per cell (half-cell offsets stay exact), top row first.
     func spriteImage() -> CGImage? {

@@ -370,6 +370,27 @@ struct Canvas {
         }
     }
 
+    /// Whether `write`'s cells fall half a cell off the picture's grid, across and down (1) or right on it (0).
+    static func offGrid(at: (Int, Int), turned: Int) -> (Int, Int) {
+        turned % 2 == 0 ? ((at.0 + 1) & 1, at.1 & 1) : (at.0 & 1, (at.1 + 1) & 1)
+    }
+
+    /// The same picture as `write` with one pixel for each cell, moved half a cell right or down where it's off the grid.
+    func writeSmall(to out: UnsafeMutablePointer<UInt32>, row: Int, width: Int, height: Int, inks: [UInt32], column: Int,
+                    at: (Int, Int), turned: Int) {
+        let (co, si) = [(1, 0), (0, -1), (-1, 0), (0, 1)][turned], off = Canvas.offGrid(at: at, turned: turned)
+        for y in 0..<height { (out + y * row).initialize(repeating: 0, count: width) }
+        for y in 0..<h {
+            let dy = 2 * (y - h + 1)
+            for x in 0..<w where px[y * w + x] != 0 {
+                let dx = 2 * (x - column) - 1
+                let u = (at.0 + off.0 + min(co * dx - si * dy, co * (dx + 2) - si * (dy + 2))) >> 1
+                let v = (at.1 + off.1 + min(si * dx + co * dy, si * (dx + 2) + co * (dy + 2))) >> 1
+                if u >= 0, u < width, v >= 0, v < height { out[v * row + u] = inks[Int(px[y * w + x])] }
+            }
+        }
+    }
+
     func cropped(_ x0: Int, _ y0: Int, _ x1: Int, _ y1: Int) -> Canvas {
         var out = Canvas(max(1, x1 - x0 + 1), max(1, y1 - y0 + 1))
         for y in 0..<out.h { for x in 0..<out.w { out.px[y * out.w + x] = get(x0 + x, y0 + y) } }

@@ -692,9 +692,13 @@ if args.contains("--bench") {     // times one animation frame: pose + pixel can
         t0 = Date()
         for _ in 0..<n { _ = pet.spriteImage() }
         let sprite = Date().timeIntervalSince(t0) / Double(n) * 1000
+        t0 = Date()
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        for _ in 0..<n { _ = pet.smallPicture(space) }
+        print(String(format: "one pixel per cell %.3f ms", Date().timeIntervalSince(t0) / Double(n) * 1000))
         print(String(format: "pose+canvas %.3f ms, window paint %.3f ms, small sprite %.3f ms per frame", render, paint, sprite))
         // the sprite must match the same picture filled in rectangle by rectangle, pixel for pixel, for every pet on every edge
-        var different = 0, checked = 0
+        var different = 0, checked = 0, smallOnes = 0
         for species in Species.allCases {
             let pet = Pet(world: w, record: PetRecord(id: "x", species: species, name: "M", outfit: Outfit(), fullness: 80, happiness: 80, energy: 80, x: 0))
             w.pet = pet
@@ -709,12 +713,22 @@ if args.contains("--bench") {     // times one animation frame: pose + pixel can
                     old.translateBy(x: 0, y: CGFloat(b.height)); old.scaleBy(x: 2 / pet.s, y: -2 / pet.s); old.setShouldAntialias(false)
                     pet.draw(old)
                     let a = old.makeImage()!
+                    // the small picture, blown up the way the window shows it, must come out the same too
+                    if let small = pet.smallPicture(b.colorSpace!) {
+                        let big = b.dataProvider!.data! as Data, little = small.image.dataProvider!.data! as Data
+                        let dx = Int((small.part.minX * CGFloat(small.image.width) * 2).rounded()), dy = Int((small.part.minY * CGFloat(small.image.height) * 2).rounded())
+                        var same = true
+                        for v in 0..<b.height { for u in 0..<b.width { for i in 0..<4
+                            where big[v * b.bytesPerRow + u * 4 + i] != little[(v + dy) / 2 * small.image.bytesPerRow + (u + dx) / 2 * 4 + i] { same = false } } }
+                        smallOnes += 1
+                        if !same { different += 1; print("SMALL ONE DIFFERENT: \(species) hat \(hat) edge \(edge)") }
+                    }
                     checked += 1
                     if a.dataProvider!.data! as Data != b.dataProvider!.data! as Data { different += 1; print("DIFFERENT: \(species) hat \(hat) edge \(edge)") }
                 }
             }
         }
-        print("sprites checked: \(checked), different: \(different)")
+        print("sprites checked: \(checked), small ones: \(smallOnes), different: \(different)")
     }
     exit(0)
 }
