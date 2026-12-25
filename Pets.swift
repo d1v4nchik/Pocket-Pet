@@ -3852,6 +3852,9 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             c.sprite(ox, oy + 6, sheepGrazeBody, sheepMap)
             fx += z.along; fy += z.down; top += z.down
             let hx = fx - 4
+            if z.down > 3 && p.outfit.neck != .none {
+                drawPuffGrazeNeck(&c, p.outfit.neck, hx, top, down: z.down); puffNeckDrawn = true      // its head goes in front
+            }
             for (r, row) in sheepGrazeHead.enumerated() {
                 for (i, ch) in row.enumerated() where ch != "." {
                     for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] where c.get(hx + i + dx, top + r + dy) != 0 { c.set(hx + i + dx, top + r + dy, .outline) }

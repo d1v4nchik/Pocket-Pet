@@ -385,6 +385,31 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
     if n == .bell { pinOn(&c, a.neck.0 - half, y, fit, map, strap: .collar) } else { c.sprite(a.neck.0 - half, y, fit, map) }
 }
 
+/// Its neckwear with its head down in the grass, drawn before the head so nothing covers its mouth: a band close behind
+/// its cheek, from under its ear down to its throat, and whatever hangs from it hanging there by its front leg. `hx`,
+/// `top`: the top left of its head's picture; `down`: how many rows the head is lowered (7 all the way).
+func drawPuffGrazeNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ top: Int, down: Int) {
+    let floor = c.h - 3
+    let (col, wide): (Col, Int) = n == .scarf ? (.scarf, 3) : n == .bandana ? (.bandana, 2) : n == .bell ? (.collar, 1) : (.ruby, 1)
+    for (i, x) in [0, 1, 1, 1, 3].enumerated() {              // (one cell off its head, where the line round it goes)
+        for k in 0..<wide where top + 9 + i <= floor {
+            c.set(hx + x - k, top + 9 + i, n == .scarf && k == wide - 1 ? .berryDark : col)
+        }
+    }
+    let up = 7 - min(7, down), x = hx + 1 + up                // coming up, it swings back round to under its chin
+    func hang(_ rows: [String], _ map: [Character: Col], strap: Col?) {
+        pinOn(&c, x - (rows.map(\.count).max() ?? 0) / 2, min(top + 11 + up, floor - rows.count + 1), rows, map, strap: strap)
+    }
+    switch n {
+    case .none: break
+    case .scarf: hang(["RRRR", "RRRR", "RSR.", "RSR.", "d.d."], ["R": .scarf, "S": .scarfStripe, "d": .berryDark], strap: .scarf)
+    case .bowtie: hang(sideBow, bowMap, strap: nil)
+    default:
+        guard let (rows, map, _) = puffSideNecks[n] else { return }
+        hang(rows, map, strap: n == .bell ? .collar : .bandana)
+    }
+}
+
 /// Its nightcap, asleep: snug on its wool, the tip flopping down beside its face. It has its own line (K) and a shadow under
 /// the cuff (s) where it lies on the wool, or the white would melt into it.
 private let puffNightcap = [
