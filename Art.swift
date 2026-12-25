@@ -320,8 +320,9 @@ struct Canvas {
         let table = Canvas.solidCells
         func solid(_ x: Int, _ y: Int) -> Bool { table[Int(get(x, y))] }
         let blur = Col.smear.rawValue, faint = Col.smearFaint.rawValue           // motion blur gives way to the outline
-        for y in 0..<h {
-            for x in 0..<w where px[y * w + x] == 0 || px[y * w + x] == blur || px[y * w + x] == faint {
+        guard let b = bounds() else { return }               // only next to something drawn
+        for y in max(0, b.1 - 1)...min(h - 1, b.3 + 1) {
+            for x in max(0, b.0 - 1)...min(w - 1, b.2 + 1) where px[y * w + x] == 0 || px[y * w + x] == blur || px[y * w + x] == faint {
                 if solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1) {
                     out[y * w + x] = c.rawValue
                 }
@@ -332,16 +333,36 @@ struct Canvas {
 
     /// (minX, minY, maxX, maxY) of drawn cells.
     func bounds() -> (Int, Int, Int, Int)? {
-        var a = w, b = h, c = -1, d = -1
+        px.withUnsafeBufferPointer { px in
+            var a = w, b = h, c = -1, d = -1
+            for y in 0..<h {
+                let row = y * w
+                guard let first = (0..<w).first(where: { px[row + $0] != 0 }) else { continue }
+                var last = w - 1
+                while px[row + last] == 0 { last -= 1 }
+                a = min(a, first); c = max(c, last); b = min(b, y); d = y
+            }
+            return c < 0 ? nil : (a, b, c, d)
+        }
+    }
+
+    /// Straight into a picture's pixels, 2 by 2 for each cell, turned onto a wall (1, 3) or the ceiling (2) like `Pet.draw`.
+    /// `at`: where the middle of `column` meets the top of its bottom row. `inks`: each colour's pixel.
+    func write(to out: UnsafeMutablePointer<UInt32>, row: Int, width: Int, height: Int, inks: [UInt32], column: Int,
+               at: (Int, Int), turned: Int) {
+        let (co, si) = [(1, 0), (0, -1), (-1, 0), (0, 1)][turned]
+        for y in 0..<height { (out + y * row).initialize(repeating: 0, count: width) }
         for y in 0..<h {
+            let dy = 2 * (y - h + 1)
             for x in 0..<w where px[y * w + x] != 0 {
-                if x < a { a = x }
-                if x > c { c = x }
-                if y < b { b = y }
-                d = y
+                let dx = 2 * (x - column) - 1, ink = inks[Int(px[y * w + x])]
+                let left = at.0 + min(co * dx - si * dy, co * (dx + 2) - si * (dy + 2))
+                let top = at.1 + min(si * dx + co * dy, si * (dx + 2) + co * (dy + 2))
+                for v in top..<(top + 2) where v >= 0 && v < height {
+                    for u in left..<(left + 2) where u >= 0 && u < width { out[v * row + u] = ink }
+                }
             }
         }
-        return c < 0 ? nil : (a, b, c, d)
     }
 
     func cropped(_ x0: Int, _ y0: Int, _ x1: Int, _ y1: Int) -> Canvas {

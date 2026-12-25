@@ -693,20 +693,28 @@ if args.contains("--bench") {     // times one animation frame: pose + pixel can
         for _ in 0..<n { _ = pet.spriteImage() }
         let sprite = Date().timeIntervalSince(t0) / Double(n) * 1000
         print(String(format: "pose+canvas %.3f ms, window paint %.3f ms, small sprite %.3f ms per frame", render, paint, sprite))
-        // the sprite must match the old full-size drawing, pixel for pixel, on every edge
-        for edge in 0..<4 {
-            pet.edge = edge
-            let m = Int((pet.side / pet.s).rounded()) * 2
-            let old = CGContext(data: nil, width: m, height: m, bitsPerComponent: 8, bytesPerRow: m * 4,
-                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            old.translateBy(x: 0, y: CGFloat(m)); old.scaleBy(x: 2 / pet.s, y: -2 / pet.s); old.setShouldAntialias(false)
-            pet.draw(old)
-            let a = old.makeImage()!, b = pet.spriteImage()!
-            let da = a.dataProvider!.data! as Data, db = b.dataProvider!.data! as Data
-            var lit = 0
-            for i in stride(from: 3, to: da.count, by: 4) where da[i] > 0 { lit += 1 }
-            print("edge \(edge): \(da == db ? "identical" : "DIFFERENT"), \(lit) pet pixels, size \(b.width)x\(b.height)")
+        // the sprite must match the same picture filled in rectangle by rectangle, pixel for pixel, for every pet on every edge
+        var different = 0, checked = 0
+        for species in Species.allCases {
+            let pet = Pet(world: w, record: PetRecord(id: "x", species: species, name: "M", outfit: Outfit(), fullness: 80, happiness: 80, energy: 80, x: 0))
+            w.pet = pet
+            for hat in [Hat.none, .santa] {
+                pet.outfit.hat = hat
+                for edge in 0..<4 {
+                    pet.edge = edge
+                    pet.renderCanvas()
+                    let b = pet.spriteImage()!
+                    let old = CGContext(data: nil, width: b.width, height: b.height, bitsPerComponent: 8, bytesPerRow: b.bytesPerRow,
+                                        space: b.colorSpace!, bitmapInfo: b.bitmapInfo.rawValue)!
+                    old.translateBy(x: 0, y: CGFloat(b.height)); old.scaleBy(x: 2 / pet.s, y: -2 / pet.s); old.setShouldAntialias(false)
+                    pet.draw(old)
+                    let a = old.makeImage()!
+                    checked += 1
+                    if a.dataProvider!.data! as Data != b.dataProvider!.data! as Data { different += 1; print("DIFFERENT: \(species) hat \(hat) edge \(edge)") }
+                }
+            }
         }
+        print("sprites checked: \(checked), different: \(different)")
     }
     exit(0)
 }

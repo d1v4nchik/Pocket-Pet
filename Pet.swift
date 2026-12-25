@@ -133,7 +133,7 @@ final class Pet {
     var species: Species { didSet { palette = makePalette(species.colors) } }
     var name: String
     var outfit: Outfit
-    var palette: [CGColor]
+    var palette: [CGColor] { didSet { inks = [] } }
     var fullness: Double, happiness: Double, energy: Double
 
     let cw = canvasW, cx = canvasW / 2
@@ -3539,6 +3539,22 @@ final class Pet {
         return (CGPoint(x: x, y: r.maxY + 2), false)
     }
 
+    /// Its colours as the pixels macOS makes of them on this screen: each one is painted once and read back.
+    private func mixInks(_ space: CGColorSpace) {
+        guard let ctx = CGContext(data: nil, width: palette.count, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+              let data = ctx.data else { inks = []; return }
+        ctx.setShouldAntialias(false)
+        for (i, colour) in palette.enumerated() {
+            ctx.setFillColor(colour)
+            ctx.fill(CGRect(x: i, y: 0, width: 1, height: 1))
+        }
+        let pixels = data.bindMemory(to: UInt32.self, capacity: palette.count)
+        inks = (0..<palette.count).map { pixels[$0] }
+        inkSpace = space
+    }
+    private var inks: [UInt32] = [], inkSpace: CGColorSpace?
+
     /// The window's picture at 2 pixels per cell (half-cell offsets stay exact), top row first.
     func spriteImage() -> CGImage? {
         let n = Int((side / s).rounded()) * 2, high = Int((sideH / s).rounded()) * 2
@@ -3547,6 +3563,17 @@ final class Pet {
         guard let ctx = CGContext(data: nil, width: n, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return nil }
+        // written straight in, cell by cell: filling hundreds of little rectangles was most of what a frame cost
+        let av = anchorView(), ax = 2 * av.x / s, ay = 2 * av.y / s
+        if let data = ctx.data, abs(ax - ax.rounded()) < 0.001, abs(ay - ay.rounded()) < 0.001 {
+            if inks.count != palette.count || inkSpace.map({ !CFEqual($0, space) }) ?? true { mixInks(space) }
+            if inks.count == palette.count {
+                let row = ctx.bytesPerRow / 4
+                canvas.write(to: data.bindMemory(to: UInt32.self, capacity: row * high), row: row, width: n, height: high,
+                             inks: inks, column: cx, at: (Int(ax.rounded()), Int(ay.rounded())), turned: edge)
+                return ctx.makeImage()
+            }
+        }
         ctx.translateBy(x: 0, y: CGFloat(high))
         ctx.scaleBy(x: 2 / s, y: -2 / s)
         ctx.setShouldAntialias(false)
