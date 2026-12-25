@@ -1,5 +1,5 @@
-// The Mid-Autumn Festival look: a branch of osmanthus along the top with two lanterns, the full moon and a plate of
-// mooncakes at the foot, and osmanthus on the cards and on the pet you picked (see Look.swift).
+// The Mid-Autumn Festival look: a branch of osmanthus along the top with two lanterns, the full moon behind thin
+// clouds at the foot, and osmanthus on the cards and on the pet you picked (see Look.swift).
 
 import SwiftUI
 
@@ -22,13 +22,12 @@ struct MoonPaint {
     typealias Shades = (color: UInt32, light: UInt32, dark: UInt32)
     let branch, leaf, leafDark, blossom, moon, moonDark: UInt32
     let lanterns: [Shades] = [(0xffc043, 0xfff0b0, 0xe8952a), (0xffa35c, 0xffd0a0, 0xe07a38)]
-    let cake: Shades = (0xd9934a, 0xf0b871, 0xb06f30)
-    let plate, plateDark: UInt32
+    let cloud, cloudDark: UInt32
     let front: (color: UInt32, light: UInt32)
     static let day = MoonPaint(branch: 0x93765f, leaf: 0x74b494, leafDark: 0x549a78, blossom: 0xf5b03c, moon: 0xfffae4, moonDark: 0xffdd98,
-                               plate: 0x7fa6c8, plateDark: 0x5f88ae, front: (0xf7ecd6, 0xffffff))
+                               cloud: 0xffffff, cloudDark: 0xe9e4e2, front: (0xf7ecd6, 0xffffff))
     static let night = MoonPaint(branch: 0x6a5a52, leaf: 0x5a9f86, leafDark: 0x38705f, blossom: 0xffc85a, moon: 0xffefb8, moonDark: 0xf7dc98,
-                                 plate: 0xc9dcf0, plateDark: 0x93aecb, front: (0x52688f, 0x7088ae))
+                                 cloud: 0x9fb0d0, cloudDark: 0x7d90b6, front: (0x52688f, 0x7088ae))
     static func of(_ dark: Bool) -> MoonPaint { dark ? night : day }
 }
 
@@ -53,7 +52,7 @@ extension PixelArt {
         return a
     }
 
-    /// A quiet hill, with the full moon and a plate of mooncakes on the right.
+    /// A quiet hill, with the full moon on the right, and two thin clouds in front of it.
     static func fullMoon(_ w: Int, _ p: MoonPaint) -> PixelArt {
         let h = 38, x0 = w - 27
         var a = PixelArt(w, h)
@@ -63,12 +62,12 @@ extension PixelArt {
             return mark ? p.moonDark : p.moon
         }
         a.hill(p.front, base: 5, [(20, 22, 3), (88, 24, 4), (150, 20, 3)])
-        for (x, y) in [(-7, 9), (7, 9), (0, 15)] {
-            a.stamp(["..lllllllll..", ".llalalalall.", "allllalalllla", "aaadaadaadaad", "aaadaadaadaad", ".ddddddddddd."],
-                    x0 + x - 6, h - y - 4, ["l": p.cake.light, "a": p.cake.color, "d": p.cake.dark])
+        for (x, y, s) in [(x0 - 13, 25, 1.0), (x0 + 13, 13, 0.7)] {               // two thin clouds drifting past it
+            for (dy, half) in [(0, 5.0), (1, 9.0), (2, 12.0)] {
+                let n = Int(half * s)
+                for x1 in -n...n { a.set(x + x1 + (dy == 0 ? 2 : 0), y + dy, dy == 2 ? p.cloudDark : p.cloud) }
+            }
         }
-        a.box(x0 - 15, h - 7, 31, 1) { _, _ in p.plate }
-        a.box(x0 - 11, h - 6, 23, 1) { _, _ in p.plateDark }
         return a
     }
 
