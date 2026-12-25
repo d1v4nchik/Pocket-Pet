@@ -16,6 +16,7 @@
 <link rel="icon" href="icon.png">
 <link rel="preload" href="fonts/pixelify-sans-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
+<script src="holidays.js"></script>
 <style>
   /* the desktop */
   .desk { position: relative; min-height: max(720px, min(calc(100svh - 36px), 960px)); overflow: hidden; background: #bfe3f2; }
@@ -40,7 +41,7 @@
   @keyframes float { to { transform: translateY(-40px); opacity: 0; } }
   .companion { position: fixed; left: 0; right: 0; bottom: 0; height: 1px; z-index: 30; }
 
-  .dock { position: absolute; z-index: 3; left: 50%; bottom: 12px; transform: translateX(-50%); height: 64px; padding: 8px; display: flex; gap: 8px; border-radius: 18px; background: #e3efdd; box-shadow: 0 0 0 1px rgba(28, 58, 74, .14); }
+  .dock { position: absolute; z-index: 3; left: 50%; bottom: 12px; transform: translateX(-50%); height: 64px; padding: 8px; display: flex; gap: 8px; border-radius: 18px; background: var(--dock, #e3efdd); box-shadow: 0 0 0 1px rgba(28, 58, 74, .14); }
   .dock a { position: relative; width: 48px; height: 48px; border-radius: 10px; display: grid; place-items: center; transition: background-color .15s var(--ease); }
   .dock a:hover { background-color: #fff; }
   .dock img, .dock svg { width: 40px; height: 40px; display: block; }
@@ -77,12 +78,17 @@
   .screen-shot { border-radius: 12px; overflow: hidden; background: #c9e6f2; box-shadow: 0 0 0 1px var(--line); }
   .screen-shot .strip { height: 32px; padding: 0 20px; display: flex; align-items: center; background: rgba(255, 255, 255, .7); font-size: 14px; }
   .strip b { width: 32px; height: 24px; margin-left: 12px; border-radius: 5px; display: grid; place-items: center; background: rgba(28, 58, 74, .14); } .strip img { width: 18px; height: 18px; display: block; }
-  .cards { --ac: #0a7aff; --tint: #eeeef0; --dim: #6b6b70; padding: 12px 32px 40px; display: grid; grid-template-columns: 382px minmax(0, 330px) minmax(0, 314px); gap: 24px; justify-content: space-between; align-items: start; color: #1d1d1f; font: 15px/20px -apple-system, BlinkMacSystemFont, Figtree, sans-serif; }
+  .cards { --ac: var(--menu-ac, #0a7aff); --tint: #eeeef0; --dim: #6b6b70; padding: 12px 32px 40px; display: grid; grid-template-columns: 382px minmax(0, 330px) minmax(0, 314px); gap: 24px; justify-content: space-between; align-items: start; color: #1d1d1f; font: 15px/20px -apple-system, BlinkMacSystemFont, Figtree, sans-serif; }
   .card { border-radius: 20px; background: #fff; box-shadow: 0 8px 24px rgba(28, 58, 74, .16); }
   .cards b { font-weight: 600; } .cards .dim { color: var(--dim); }
   .stack { display: grid; gap: 24px; justify-items: start; }
   .px { flex: none; width: 44px; height: 44px; background: url(img/menu.png) 0 0 / 660px 88px; image-rendering: pixelated; }
   .panel { padding: 20px; display: grid; gap: 16px; }
+  /* on a holiday the menu wears the same look as in the app: something along the top and a small scene at its foot */
+  .dressed { --tint: var(--menu-tint); --dim: var(--menu-dim); position: relative; overflow: hidden; padding-top: 46px; padding-bottom: var(--menu-room, 92px); color: var(--menu-ink); background: linear-gradient(var(--menu-sky)); }
+  .dressed > canvas { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
+  .dressed > :not(canvas) { position: relative; z-index: 1; }
+  .dressed .tabs b { color: inherit; }
   .meters { display: flex; justify-content: space-between; } .meters div { display: flex; align-items: center; gap: 4px; }
   .meters .px { width: 28px; height: 24px; }
   .meters i { width: 10px; height: 10px; margin-right: -1px; border-radius: 2px; background: var(--ac); } .meters i.no { background: #dcdcdf; }
@@ -93,7 +99,7 @@
   .choose { display: flex; align-items: center; justify-content: space-between; margin: 0 -8px; }
   .choose > button { width: 20px; height: 56px; color: var(--dim); } .choose svg, .round svg { display: block; margin: auto; }
   .faces { display: flex; gap: 5px; } .cards .faces button { width: 56px; height: 56px; border-radius: 17px; display: grid; place-items: center; background: var(--tint); } .faces .px { opacity: .75; }
-  .cards .faces [aria-pressed="true"] { background: #cfe4ff; box-shadow: inset 0 0 0 2px var(--ac); } .faces [aria-pressed="true"] .px { opacity: 1; }
+  .cards .faces [aria-pressed="true"] { background: color-mix(in srgb, var(--ac) 20%, #fff); box-shadow: inset 0 0 0 2px var(--ac); } .faces [aria-pressed="true"] .px { opacity: 1; }
   .pages { display: flex; justify-content: space-between; align-items: center; } .pages div { display: flex; gap: 6px; } .pages i { width: 6px; height: 6px; border-radius: 50%; background: #dcdcdf; } .pages i.on { background: var(--ac); }
   .pages span { padding: 5px 14px; border-radius: 15px; background: var(--tint); font-size: 14px; }
   .agenda { padding: 20px; } .agenda > b { font-size: 16px; } .agenda > .dim { margin: 4px 0 8px; }
@@ -124,7 +130,7 @@
   .note { max-width: 720px; margin: 0 auto; padding: 28px 32px; background: #fdf0b4; border-radius: 4px; box-shadow: 0 0 0 1px rgba(90, 70, 0, .1), 0 8px 24px rgba(28, 58, 74, .1); color: #5b5024; }
   .note h2 { margin-bottom: 8px; font-size: 32px; color: #3f3817; } .note a { color: #3f3817; }
 
-  footer { position: relative; margin-top: 96px; padding: 136px 24px 88px; text-align: center; font-size: 15px; line-height: 24px; color: #17301d; background: linear-gradient(transparent 88px, #8cc598 88px); }
+  footer { position: relative; margin-top: 96px; padding: 136px 24px 88px; text-align: center; font-size: 15px; line-height: 24px; color: #17301d; background: linear-gradient(transparent 88px, var(--hill, #8cc598) 88px); }
   footer canvas { position: absolute; left: 0; top: 0; width: 100%; height: 92px; image-rendering: pixelated; }
   footer a { color: inherit; } footer p + p { margin-top: 8px; }
 
@@ -140,7 +146,7 @@
     .menubar { padding: 0 8px; } .menubar .link, .menubar time { display: none; }
     .wrap { padding: 0 16px; } section { padding-top: 72px; }
     .windows { padding-top: 76px; padding-bottom: 180px; } .welcome .in { padding: 24px; }
-    .desk { min-height: 0; }
+    .desk { min-height: 0; } [data-holiday] .windows { padding-bottom: 300px; }
     .scenes { grid-template-columns: 1fr; } .scene:nth-child(n) { border-right: 0; border-bottom: 1px solid var(--line); } .scene:last-child { border-bottom: 0; }
     .folder { padding: 12px; grid-template-columns: repeat(3, 1fr); } .tile { padding: 8px 0; }
     .music { grid-row: auto; } .cards { padding: 12px 12px 24px; gap: 16px; } .cards .stack { gap: 16px; } .screen-shot .strip { padding: 0 12px; } .panel { padding: 16px 14px; } .meters i { width: 8px; } .acts div { width: 34px; height: 34px; }
@@ -167,7 +173,7 @@
   <div class="wrap windows">
     <div class="win welcome">
       <div class="perch" id="perch-welcome" style="right: 48px"></div>
-      <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>Welcome</span></div>
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span id="hello">Welcome</span></div>
       <div class="in">
         <h1>A little pet that lives on your Mac</h1>
         <p>It walks along the bottom of your screen, types when you type, dances to your music and naps when you're away.</p>
@@ -231,7 +237,7 @@
     <div class="screen-shot">
       <div class="strip" aria-hidden="true">Finder<b><img src="icon.png" alt=""></b></div>
       <div class="cards">
-        <div class="card panel">
+        <div class="card panel" id="panel">
           <b>Happy</b>
           <div class="meters" role="img" aria-label="Food, happiness and energy"><div><span class="px" style="background-position: -8px -54px"></span><i></i><i></i><i></i><i></i><i></i><i class="no"></i></div><div><span class="px" style="background-position: -360px -54px"></span><i></i><i></i><i></i><i></i><i></i><i></i></div><div><span class="px" style="background-position: -404px -54px"></span><i></i><i></i><i></i><i></i><i class="no"></i><i class="no"></i></div></div>
           <div class="acts" role="img" aria-label="Snacks, toys, a nap, stay here and roam"><div><span class="px" style="background-position: -6px -50px"></span></div><div><span class="px" style="background-position: -50px -50px"></span></div><div><span class="px" style="background-position: -94px -50px"></span></div><div><span class="px" style="background-position: -138px -50px"></span></div><div><span class="px" style="background-position: -182px -50px"></span></div><div><span class="px" style="background-position: -226px -50px"></span></div><div><span class="px" style="background-position: -270px -50px"></span></div><div><span class="px" style="background-position: -314px -50px"></span></div></div>
@@ -331,30 +337,55 @@
     const g = canvas.getContext('2d');
     return (c, x, y, a = 1, b = 1) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(a), Math.round(b)); };
   }
-  function cloud(R, x, y, k) {
-    R('#fff', x, y, 36 * k, 6 * k); R('#fff', x + 6 * k, y - 5 * k, 20 * k, 5 * k + 1); R('#fff', x + 11 * k, y - 8 * k, 9 * k, 4 * k);
-    R('#e6f3f8', x + 3 * k, y + 5 * k, 30 * k, 2);
+  function cloud(R, x, y, k, [color, shade]) {
+    R(color, x, y, 36 * k, 6 * k); R(color, x + 6 * k, y - 5 * k, 20 * k, 5 * k + 1); R(color, x + 11 * k, y - 8 * k, 9 * k, 4 * k);
+    R(shade, x + 3 * k, y + 5 * k, 30 * k, 2);
   }
   function tree(R, x, y) {
+    x -= 6; y -= 32;
     R('#6b5240', x + 5, y + 20, 3, 12); R('#4f9a69', x, y + 8, 13, 13); R('#4f9a69', x + 2, y + 3, 9, 6); R('#69b27d', x + 2, y + 5, 5, 5);
   }
+  const NORMAL = {
+    sky: ['#a9d8ee', '#b4def0', '#c0e5f2', '#cdebf3', '#dbf1f2'], clouds: ['#fff', '#e6f3f8'],
+    hills: ['#a8d3b4', '#8cc598', '#7ab888'], ground: ['#6fb07c', '#8ccb8f'], specks: ['#fff', '#f6c9d8', '#f7e08a'], stems: '#5f9f6c',
+  };
+  const look = Holiday.today ?? NORMAL;              // on a holiday the desktop is painted in its colors (holidays.js)
   function wallpaper() {
     const el = document.getElementById('wallpaper'), w = Math.ceil(desk.clientWidth / 4), h = Math.ceil(desk.clientHeight / 4);
     const R = painter(el, w, h), g = h - 23;            // g: where the grass starts, just above the pets' feet
-    ['#a9d8ee', '#b4def0', '#c0e5f2', '#cdebf3', '#dbf1f2'].forEach((c, i) => R(c, 0, i * (g - 28) / 5, w, h));
-    [[.1, .13, .8], [.8, .12, 1.1], [.5, .42, .8], [.95, .4, .7]].forEach(([x, y, k]) => cloud(R, x * w, y * h, k));
-    for (let x = 0; x < w; x++) {
-      R('#a8d3b4', x, g - 46 + 9 * Math.sin(x / 38) + 5 * Math.sin(x / 17 + 1), 1, h);
-      const y = Math.round(g - 27 + 8 * Math.sin(x / 52 + 2) + 3 * Math.sin(x / 14));
-      R('#8cc598', x, y, 1, h); R('#7ab888', x, y, 1, 2);
-    }
-    [[.03, 0], [.08, 4], [.9, 2], [.955, 5]].forEach(([x, y]) => tree(R, x * w, g - 34 + y));
-    R('#6fb07c', 0, g, w, h); R('#8ccb8f', 0, g, w, 2);
     let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    look.sky.forEach((c, i) => R(c, 0, i * (g - 28) / 5, w, h));
+    if (look.stars) for (let i = 0; i < w / 6; i++) R(look.stars[i % 2], rnd() * w, 12 + rnd() * (g - 70));
+    if (look.moon) Holiday.disc(R, Math.round(w * .59), 34, 15, look.moon);
+    if (look.clouds) [[.1, .13, .8], [.8, .12, 1.1], [.5, .42, .8], [.95, .4, .7]].forEach(([x, y, k]) => cloud(R, x * w, y * h, k, look.clouds));
+    look.back?.(R, w, g - 26);
+    for (let x = 0; x < w; x++) {
+      if (!look.back) R(look.hills[0], x, g - 46 + 9 * Math.sin(x / 38) + 5 * Math.sin(x / 17 + 1), 1, h);
+      const y = Math.round(g - 27 + 8 * Math.sin(x / 52 + 2) + 3 * Math.sin(x / 14));
+      R(look.hills[1], x, y, 1, h); R(look.hills[2], x, y, 1, 2);
+    }
+    if (look.plant || !Holiday.today) [[.03, 0], [.08, 4], [.9, 2], [.955, 5]].forEach(([x, y]) => (look.plant ?? tree)(R, Math.round(x * w) + 6, g - 2 + y));
+    look.scene?.(R, Math.round(w * (w < 175 ? .5 : .74)), g + 1);
+    R(look.ground[0], 0, g, w, h); R(look.ground[1], 0, g, w, 2);
+    seed = 7;
     for (let i = 0; i < w / 7; i++) {
       const x = rnd() * w, y = g + 5 + rnd() * 14;
-      R(['#fff', '#f6c9d8', '#f7e08a'][i % 3], x, y, 2, 2); R('#5f9f6c', x, y + 2, 1, 2);
+      R(look.specks[i % look.specks.length], x, y, 2, 2); if (look.stems) R(look.stems, x, y + 2, 1, 2);
     }
+    look.top?.(R, w, (w < 175 ? [.12, .3, .7, .88] : [.05, .09, .31, .35, .62, .66, .91, .95]).map(x => Math.round(x * w)));
+  }
+  function dressMenu() {                             // two screen pixels to one here, like the app's own menu
+    const panel = document.getElementById('panel'), look = Holiday.today;
+    if (!look?.menu) return;
+    panel.classList.add('dressed');
+    const el = panel.querySelector('canvas') ?? panel.appendChild(document.createElement('canvas'));
+    const w = Math.ceil(panel.clientWidth / 2), h = Math.ceil(panel.clientHeight / 2), R = painter(el, w, h);
+    const [far, near, rim] = look.menu.hills ?? look.hills;
+    if (look.back) look.back(R, w, h - 5, true);
+    else for (let x = 0; x < w; x++) R(far, x, h - 11 - 3 * Math.sin(x / 26), 1, 20);
+    (look.menuScene ?? look.scene)(R, w - 36, h - 4, true);
+    if (!look.back) for (let x = 0; x < w; x++) { const y = Math.round(h - 5 - 1.6 * Math.sin(x / 17 + 1)); R(near, x, y, 1, 20); R(rim, x, y); }
+    look.top(R, w, [w - 52, w - 24]);
   }
   function film() {
     const R = painter(document.getElementById('film'), 100, 53);
@@ -364,8 +395,9 @@
     for (let x = 0; x < 100; x++) { R('#33456f', x, 34 + 4 * Math.sin(x / 9), 1, 30); R('#1c2847', x, 42 + 3 * Math.sin(x / 13 + 2), 1, 30); }
   }
   function hills() {
+    const css = name => document.documentElement.style.getPropertyValue(name);
     const el = document.getElementById('hills'), w = Math.ceil(el.clientWidth / 4), R = painter(el, w, 23);
-    for (let x = 0; x < w; x++) { R('#c3dfc4', x, 7 + 5 * Math.sin(x / 40 + 1), 1, 30); R('#8cc598', x, 15 + 4 * Math.sin(x / 27), 1, 30); }
+    for (let x = 0; x < w; x++) { R(css('--far-hill') || '#c3dfc4', x, 7 + 5 * Math.sin(x / 40 + 1), 1, 30); R(css('--hill') || '#8cc598', x, 15 + 4 * Math.sin(x / 27), 1, 30); }
   }
 
   // ---- pixel icons, one character to a pixel ----
@@ -393,8 +425,9 @@
   tell(); setInterval(tell, 15000);
 
   let drawnFor = 0;
-  function scenery() { if (desk.clientWidth !== drawnFor) { drawnFor = desk.clientWidth; wallpaper(); hills(); } }
-  film(); scenery();
+  function scenery() { if (desk.clientWidth !== drawnFor) { drawnFor = desk.clientWidth; wallpaper(); hills(); dressMenu(); } }
+  film();
+  if (Holiday.today) document.getElementById('hello').textContent = Holiday.today.hello;
   const byId = Object.fromEntries(PETS.map(p => [p.id, p]));
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -672,6 +705,7 @@
     document.querySelector(`#faces [data-pet="${chosen}"]`).focus();
   };
   drawFaces();
+  scenery();
   let glasses = 3;
   document.getElementById('drank').onclick = () => {
     glasses = Math.min(8, glasses + 1);
