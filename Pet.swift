@@ -207,6 +207,7 @@ final class Pet {
     var seated = false, popT = 0.0
     var boxWanted: BoxMode?, boxForCall = false      // you picked its box, or that you're leaving, and whether that's only for this call
     var callAct = CallAct()           // what it's up to while you're on a call
+    var balloons = false              // the tortoise, down on the floor with its balloons still to pop
     var partyBursts = 0               // New Year's: how many handfuls of confetti it's thrown
     // ... staying up (when it next nods off, whether it's walking to a friend for that, a yawn it's caught), and
     // watching the sky (how fast it walks to its place, Pip behind Puff and on which side)
@@ -341,7 +342,7 @@ final class Pet {
     var ceilingMode: Bool { !isBird && (world.fullscreenUp || family == .bat) }
     var isAsleep: Bool { mode == .sleeping || mode == .yawning || mode == .catnap }
     /// On its way down (falling, drifting to an edge, flying down, or held) with a nap from the menu waiting for when it lands.
-    var napPending: Bool { forcedNap && (afterLand == .yawning || afterLand == .sleeping) && (falling || inAir || mode == .held) }
+    var napPending: Bool { forcedNap && (afterLand == .yawning || afterLand == .sleeping) && (falling || inAir || mode == .held || balloons) }
     /// The nap button's view of it: asleep, or about to be as soon as it's down.
     var napping: Bool { isAsleep || napPending }
     /// Coming down with gravity on (the umbrella, the sheep's goat hops) or drifting to an edge with it off.
@@ -366,6 +367,7 @@ final class Pet {
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
         if stillness == 2 && !inAir && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
         if mode == .watching && moving { return 30 }      // the quick dash to its seat: smooth, and only for a second
+        if balloons { return 20 }                         // popping: two seconds of it
         if mode == .social && running { return 30 }       // a chase: a few seconds of it, and it's fast
         if mode == .call && !moving { return callFPS }
         if inAir || running { return family == .bat && inAir ? 30 : 20 }      // a bat's quick wing beats need more frames
@@ -810,6 +812,7 @@ final class Pet {
         }
         if mode == .eating { releaseFood() }
         if mode == .party { leaveHiding() }
+        if balloons { balloons = false; if modeT < balloonsGone { world.synth.play("pop") } }        // picked up or called away: the rest go at once
         if mode == .glide { umbrella = false; onLedge = false; ledgeY = 0 }
         mode = m
         modeT = 0
@@ -957,7 +960,11 @@ final class Pet {
         case .fly: flyThink(dt)
         case .glide: glideThink(dt)
         case .drift: driftThink(dt)
-        case .landing: if modeT > 0.35 { greetOrIdle() }
+        case .landing:
+            if balloons {
+                if balloonPops.contains(where: { modeT >= $0 && modeT - dt < $0 }) { world.synth.play("pop") }
+                if modeT > balloonsGone { greetOrIdle() }
+            } else if modeT > 0.35 { greetOrIdle() }
         case .dizzy: if modeT > 2.6 { say(["WOAH..."], 1.6); greetOrIdle() }
         case .idle: idleThink(dt)
         case .walk:
@@ -1590,11 +1597,15 @@ final class Pet {
             y = fl; vx = 0; vy = 0
             quickDrop = false
             onLedge = false; ledgeY = 0; cloudsLeft = []
+            let floated = umbrella && species == .turtle && shake < 6
             if umbrella {
                 umbrella = false
-                spawn(.puff, Double(cx), Double(chh - 30), vy: -2, life: 0.5)
+                if !floated { spawn(.puff, Double(cx), Double(chh - 30), vy: -2, life: 0.5) }
             }
-            if shake >= 6 {
+            if floated {                                   // its balloons pop first, then whatever it was asked to do
+                setMode(.landing)
+                balloons = true
+            } else if shake >= 6 {
                 setMode(.dizzy)
                 stars(5)
             } else if let m = afterLand {                  // down: on with what it was asked to do on the way
@@ -2883,6 +2894,11 @@ final class Pet {
             p.eyes = .wide
         case .landing:
             p.stance = .squash; p.eyes = .closed; p.bob = 0
+            if balloons {                              // peeking out of its shell, with a start at every pop
+                p.balloons = modeT; p.phase = t * 2
+                p.eyes = .open
+                p.wiggle = balloonPops.contains { modeT >= $0 && modeT < $0 + 0.2 } ? 1 : 0
+            }
         case .dizzy:
             p.eyes = .dizzy; p.bob = 0; p.headDX = Int(mt / 0.25) % 3 - 1
             if !isBird { p.stance = .sit; p.tailUp = false; p.headDX = 0 }

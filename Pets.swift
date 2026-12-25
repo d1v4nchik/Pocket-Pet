@@ -76,6 +76,7 @@ struct Pose {
     var turn = -1.0          // study mode: a page turning over, 0 (lifting on the right) to 1 (landed on the left); -1 none
     var sip = 0              // cocoa: how far the mug is lifted to its mouth (rows)
     var steam = 0            // ... and which way its steam curls
+    var balloons = -1.0      // the tortoise, just down: how long ago it landed, while its balloons pop (Balloons.swift)
     var lantern = false      // Lunar New Year: down on a red lantern instead of the umbrella
     var blower = 0           // New Year's: its party blower, rolled up (1) or this many cells out
     var hatPlay: HatPlay? = nil     // Puff with Pip up on its head: its hat shoved off, then put back on (PuffDress.swift)
@@ -1797,7 +1798,7 @@ private func drawTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         for r in 0..<shell.count { for x in 0..<15 where x < shell[r].count { shell[r][x] = "." } }
         blit(shell, dy: 5 - (p.stance == .held ? 3 : 0))
         if ![.closed, .happy].contains(p.eyes) { c.set(at(15), oy + 13 + p.wiggle - (p.stance == .held ? 3 : 0), .eye); c.set(at(15), oy + 12 - (p.stance == .held ? 3 : 0), .eye) }
-        if p.stance == .umbrella { drawBalloons(&c, x: at(24), y: oy + 5, sway: sin(p.phase)) }
+        if p.stance == .umbrella || p.balloons >= 0 { drawBalloons(&c, x: at(24), y: oy + 5, sway: sin(p.phase), landed: p.balloons) }
         return headAnchors(0, 6)
     default:
         break

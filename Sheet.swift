@@ -79,6 +79,7 @@ func renderSheet(_ path: String, only: String? = nil) {
         for sp in [Species.ginger, .siamese, .tuxedo, .calico, .dalmatian, .fox, .redPanda, .rat] {
             add(sanitize(sp.title), sp) { $0.stance = .umbrella; $0.eyes = .happy; $0.lantern = true }
         }
+        for u in [0.3, 0.65, 0.85, 1.15, 1.4, 1.85, 2.1] { add("POP \(u)", .turtle) { $0.stance = .squash; $0.balloons = u; $0.tuck = 1 } }
         for k in 0..<4 { add("SWAY \(k + 1)", .turtle) { $0.stance = .umbrella; $0.eyes = .happy; $0.phase = Double(k) * 1.57 } }
     }
     if only == "turn" {                // one page turn, frame by frame
