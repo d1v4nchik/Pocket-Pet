@@ -273,10 +273,10 @@ private let puffNecks: [Neckwear: ([String], [Character: Col], Int)] = [
         ".........",
         "...LLL...",
         "...GGG...",
-        "..GGGGG..",
-        "..GGGGG..",
+        "..GWGGG..",
         "..GGoGG..",
-    ], m(["L": .collar, "G": .gold]), 4),
+        "...GGG...",
+    ], m(["L": .collar, "G": .gold, "W": .white]), 4),
     .bandana: ([
         "BBBBBBBBBBB",
         ".BWBBBBBWB.",
@@ -288,34 +288,26 @@ private let puffNecks: [Neckwear: ([String], [Character: Col], Int)] = [
 ]
 
 private let puffSideNecks: [Neckwear: ([String], [Character: Col], Int)] = [
-    .scarf: ([
-        "RRRRRRRR",
-        "RRRRRRRR",
-        "ddRRRddd",
-        "..RSR...",
-        "..RSR...",
-        "..d.d...",
-    ], m(["R": .scarf, "S": .scarfStripe, "d": .berryDark]), 5),
     .bowtie: ([
         "XX...XX",
         "XXXDXXX",
         "XXXDXXX",
         "XX...XX",
-    ], m(["X": .ruby, "D": .bowDark]), 2),
+    ], ["X": .ruby, "D": .berryDark], 2),
     .bell: ([
-        "LLLLLLL",
-        "..GGG..",
-        ".GGGGG.",
-        ".GGGGG.",
-        ".GGoGG.",
-    ], m(["L": .collar, "G": .gold]), 3),
+        ".GGG.",
+        "GWGGG",
+        "GGGGG",
+        "GGKGG",
+        ".GGG.",
+    ], ["G": .gold, "W": .white, "K": .outline], 2),
     .bandana: ([
         "BBBBBBBBB",
         ".BWBBBWB.",
         "..BBBBB..",
         "...BWB...",
         "....B....",
-    ], m(["B": .bandana, "W": .white]), 4),
+    ], ["B": .bandana, "W": .white], 4),
 ]
 
 /// Its scarf side on, facing right, from 7 cells behind and 6 above the neck point under its chin.
@@ -370,12 +362,27 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
         c.sprite(a.neck.0 - 7, a.neck.1 - 3, puffFrontScarf, m(["R": .scarf, "d": .berryDark, "K": .berryDark]))
         return
     }
-    guard let (rows, map, half) = (a.upright ? puffNecks : puffSideNecks)[n] else { return }
+    if !a.upright {
+        guard let (rows, map, half) = puffSideNecks[n] else { return }
+        let strap: Col = n == .bell ? .collar : .bandana
+        if a.neck.1 + rows.count - 1 <= lowest {
+            pinOn(&c, a.neck.0 - half, a.neck.1 + (n == .bell ? 1 : 0), rows, map, strap: n == .bowtie ? nil : strap)
+        } else if n == .bowtie {
+            pinOn(&c, a.neck.0 - half, lowest - 2, Array(rows.prefix(2)) + rows.suffix(1), map)
+        } else {
+            // its chin is down by the floor: the bell or the bandana's point still hangs at the front, under its chin, tucked
+            // up against it and a little shorter, resting on the floor
+            let art = n == .bell ? [".GGG.", "GWGGG", "GGKGG", ".GGG."] : ["BBBBBBBBB", ".BWBBBWB.", "...BBB..."]
+            pinOn(&c, a.neck.0 - half + (n == .bell ? 2 : 0), lowest - art.count + 1, art, map, strap: strap)
+        }
+        return
+    }
+    guard let (rows, map, half) = puffNecks[n] else { return }
     let y = a.neck.1 - (a.upright && n == .bell ? 1 : 0)
     var fit = Array(rows.prefix(max(0, lowest - y + 1)))
     // cut short by the floor, the bell or the bandana would only show a sliver of itself: just the collar band, then
     if fit.count < rows.count && (n == .bell || n == .bandana) { fit = Array(fit.prefix(1)) }
-    c.sprite(a.neck.0 - half, y, fit, map)
+    if n == .bell { pinOn(&c, a.neck.0 - half, y, fit, map, strap: .collar) } else { c.sprite(a.neck.0 - half, y, fit, map) }
 }
 
 /// Its nightcap, asleep: snug on its wool, the tip flopping down beside its face. It has its own line (K) and a shadow under

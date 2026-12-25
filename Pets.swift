@@ -992,6 +992,10 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         ht = r0 - 6 + p.headDY
         if crouch { hx += 2; ht += 2 }
         if p.stance == .eat { hx = x1 - 2 + p.headDX; ht = g - 7 + p.headDY }
+        if p.stance == .eat && p.outfit.neck != .none {
+            ht -= 3                                             // its chin a little off the floor, so there's room for it
+            drawEatingNeck(&c, p.outfit.neck, hx, ht, wide: q.coat == .redPanda, flop: sp.quad.ears == .flop)
+        }
 
     case .sit where p.peek != nil && q.coat == .fox:
         return drawPeekingFox(&c, p, cx: cx, out: p.peek ?? 0)
@@ -3455,7 +3459,7 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         }
     }
     if p.blush { c.paint(.blush, .tongue) { _, _ in true } }
-    if !curled { ratNeckwear(&c, p.outfit.neck, art, ox, oy, lie: st == .lie) }     // (sitting: none, so no nod to follow)
+    if !curled { ratNeckwear(&c, p.outfit.neck, art, ox, oy, lie: st == .lie || st == .stretch) }     // (sitting: none, so no nod to follow)
     if p.prop == .laptop {                      // pulled in close, the keyboard under its paws
         var lap = Canvas(c.w, c.h); drawLaptop(&lap, lx: cx + 6, g: g)
         for y in 0..<c.h { for x in 0..<c.w where lap.get(x, y) != 0 && (c.get(x, y) == 0 || y >= g - 1) { c.set(x, y, Col(rawValue: lap.get(x, y))!) } }
@@ -3924,6 +3928,93 @@ private func roundLens(_ c: inout Canvas, _ x0: Int, _ px: Int, _ ey: Int) {
     c.rect(px, ey - 1, 2, 2, .eye); c.set(px, ey - 1, .white)
 }
 
+/// What hangs from a collar side on: a little bell with a shine and its clapper, and a bow with a dark knot.
+let sideBell = [".G.", "WGG", "GGG", ".K."], sideBow = ["XX.XX", "XXDXX", "XX.XX"]
+let bellMap: [Character: Col] = ["G": .gold, "W": .white, "K": .outline], bowMap: [Character: Col] = ["X": .ruby, "D": .berryDark]
+
+/// Draws a small thing worn over the coat with a line round it wherever it lies on the pet, so it stays clear on a coat
+/// of its own colour (a gold bell on the giraffe, a red bow on the parrot). Past the pet, the usual line goes on later.
+/// `strap`: the colour of what it hangs from, which it joins on to.
+func pinOn(_ c: inout Canvas, _ x: Int, _ y: Int, _ rows: [String], _ map: [Character: Col], strap: Col? = nil) {
+    let art = rows.map(Array.init), last = c.h - 2
+    func has(_ i: Int, _ j: Int) -> Bool { j >= 0 && j < art.count && i >= 0 && i < art[j].count && map[art[j][i]] != nil }
+    for j in -1...art.count where y + j <= last {
+        for i in -1...(art.map(\.count).max() ?? 0) {
+            if has(i, j) { c.set(x + i, y + j, map[art[j][i]]!); continue }
+            let under = c.get(x + i, y + j)
+            guard under != 0, has(i - 1, j) || has(i + 1, j) || has(i, j - 1) || has(i, j + 1) else { continue }
+            if under == strap?.rawValue { continue }
+            c.set(x + i, y + j, .outline)
+        }
+    }
+}
+
+/// Neckwear on a cat, a dog, the fox or the red panda stood or lying side on. Its face is towards you but its body runs
+/// off to the left, so what it wears goes round that neck: from the nape behind its head, down and forward to its
+/// chest, and stops there, with the bow, the bell or the bandana's point at the front of its chest.
+private func drawSideNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
+    let (nx, ny) = a.neck, floor = c.h - 2
+    func fur(_ x: Int, _ y: Int) -> Bool { let v = c.get(x, y); return v != 0 && v != Col.outline.rawValue }
+    var chest = nx - 3
+    while chest < nx + 4 && fur(chest + 1, min(floor, ny + 1)) { chest += 1 }
+    let nape = nx - 6
+    func lift(_ x: Int) -> Int { x <= nx - 5 ? -1 : 0 }
+    func band(_ k: Int, from: Int, to: Int, _ col: Col, loose: Bool = false) {
+        guard from <= to else { return }
+        for x in from...to where ny + lift(x) + k <= floor && (loose || fur(x, ny + lift(x) + k)) { c.set(x, ny + lift(x) + k, col) }
+    }
+    let room = floor - ny
+    switch n {
+    case .none: break
+    case .scarf:
+        // wound round, fuller than its neck at the nape and the chest, one end hanging down over its shoulder
+        band(0, from: nape, to: chest, .scarf); band(1, from: nape, to: chest + 1, .scarf, loose: true)
+        band(2, from: nape + 1, to: chest, .berryDark, loose: true)
+        if room >= 5 { pinOn(&c, nx - 4, ny + 2, ["RR", "RR", "SS", "RR"], ["R": .scarf, "S": .scarfStripe], strap: .scarf) }
+    case .bowtie:
+        band(0, from: nape, to: chest, .ruby)
+        pinOn(&c, chest - 3, ny + (room >= 3 ? 1 : 0), sideBow, bowMap)
+    case .bell:
+        band(0, from: nape, to: chest, .collar)
+        pinOn(&c, chest - 2, ny + 1, room >= 5 ? sideBell : Array(sideBell.dropFirst()), bellMap, strap: .collar)
+    case .bandana:
+        band(0, from: nape, to: chest, .bandana); band(1, from: nape, to: chest, .bandana)
+        pinOn(&c, chest - 4, ny + 2, room >= 4 ? ["BBWBB", ".BBB.", "..B.."] : ["BBWBB", ".BBB."], ["B": .bandana, "W": .white], strap: .bandana)
+    }
+}
+
+/// Neckwear on a cat, a dog, the fox or the red panda with its head down at its food, the way it sits on real ones: snug
+/// behind the ears and cheek, round under the jaw, and whatever hangs from it straight down from the throat, in front
+/// of the front legs. `hx`, `ht`: the top left of its head, which is drawn over this afterwards.
+private func drawEatingNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ ht: Int, wide: Bool, flop: Bool) {
+    let x0 = hx - (wide ? 1 : 0) - (flop ? 1 : 0), y0 = ht + (wide ? 1 : 0)
+    let floor = c.h - 2
+    // from the nape down behind the cheek and under the jaw: `thick` cells out from the head
+    func wrap(_ thick: Int, _ col: Col, _ under: Col) {
+        for k in 0..<thick {
+            let shade = k == thick - 1 ? under : col
+            for y in (y0 + k / 2)...(y0 + 5) { c.set(x0 - 1 - k, y, shade) }
+            c.set(x0 - k, y0 + 6, shade)
+            for x in (x0 + 1 - k)...(hx + 6 - k) where y0 + 7 + k <= floor { c.set(x, y0 + 7 + k, shade) }
+        }
+    }
+    switch n {
+    case .none: break
+    case .scarf:
+        wrap(3, .scarf, .berryDark); c.rect(x0 - 2, y0 + 5, 3, 3, .scarf)
+        pinOn(&c, x0 - 2, y0 + 7, ["RRR", "SSS", "RRR"], ["R": .scarf, "S": .scarfStripe], strap: .scarf)
+    case .bowtie:
+        wrap(1, .ruby, .ruby)
+        pinOn(&c, hx, y0 + 7, sideBow, bowMap)
+    case .bell:
+        wrap(1, .collar, .collar)
+        pinOn(&c, hx + 1, y0 + 7, sideBell, bellMap, strap: .collar)
+    case .bandana:
+        wrap(2, .bandana, .bandana); c.rect(x0 - 2, y0 + 4, 3, 3, .bandana)
+        pinOn(&c, x0 - 1, y0 + 7, ["BBBWBBB", ".BWBBB.", "..BBB.."], ["B": .bandana, "W": .white], strap: .bandana)
+    }
+}
+
 /// Neckwear on a pet whose face is towards you: always a band that goes right round the neck, from one edge of it to the
 /// other, with whatever hangs from it in the middle, under the chin.
 private func drawFrontNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors, prop: Prop) {
@@ -3961,7 +4052,8 @@ private func drawFrontNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors, prop:
         if room >= 2 { stamp(even ? ["XX..XX", "XXDDXX", "XX..XX"] : ["XX.XX", "XXDXX", "XX.XX"], mid - 2, ny, ["X": .ruby, "D": .bowDark]) }
     case .bell:
         strap(ny, .collar, .hatBand)
-        if room >= 2 { stamp(even ? ["GGGG", "GGGG", ".KK."] : ["GGG", "GGG", ".K."], mid - 1, ny + 1, ["G": .gold, "K": .outline]) }
+        if room >= 4 && !even && prop == .none { pinOn(&c, mid - 1, ny + 1, sideBell, bellMap, strap: .collar) }
+        else if room >= 2 { stamp(even ? ["GGGG", "GGGG", ".KK."] : ["GGG", "GGG", ".K."], mid - 1, ny + 1, ["G": .gold, "K": .outline]) }
     case .bandana:
         strap(ny, .bandana, .bandana)
         if room >= 1 { strap(ny + 1, .bandana, .bandana); put(mid - 2, ny + 1, .white) }
@@ -3996,10 +4088,10 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         c.rect(l - 2, ny + 2, 2, 3, .scarf); c.hline(l - 2, l - 1, ny + 3, .scarfStripe); c.hline(l - 2, l - 1, ny + 5, .berryDark)
     case .bowtie:
         c.hline(l, r, ny + 1, .ruby)
-        c.sprite(r - 1, ny, ["X.X", "XXX", "X.X"], ["X": .ruby])
+        pinOn(&c, r - 1, ny, sideBow, bowMap)
     case .bell:
         c.hline(l, r, ny, .collar)
-        c.rect(r - 1, ny + 1, 2, 2, .gold)
+        pinOn(&c, r, ny + 1, sideBell, bellMap, strap: .collar)
     case .bandana:
         // folded round the whole neck, its point hanging at the throat
         c.rect(l, ny, r - l + 1, 2, .bandana)
@@ -4288,6 +4380,10 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
     let quad = ![.goose, .parrot, .shark, .bat, .rat, .turtle, .giraffe].contains(sp) && !sp.isBird
     if sp == .fox && p.stance == .curl { p.outfit.neck = .none }        // curled up with its chin on its paws: no neck to see
     if quad && p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // curled up asleep: taken off
+    if quad && sp != .sheep && p.stance == .eat { p.outfit.neck = .none }      // drawn already, behind its head
+    if quad && sp != .sheep && [.stand, .walk, .crouch, .squash, .lie, .stretch, .leap, .fly].contains(p.stance) && p.prop == .none && p.outfit.neck != .none {
+        drawSideNeck(&c, p.outfit.neck, a); p.outfit.neck = .none   // its body runs off to the side: round that neck
+    }
     if quad && !a.profile && a.eyes.count == 2 && a.eyes[1].0 - a.eyes[0].0 == 5 && p.outfit.glasses != .none {   // made for its narrow face
         quadGlasses(&c, p, a); p.outfit.glasses = .none
     }
@@ -4367,17 +4463,20 @@ private func drawTortoiseNeck(_ c: inout Canvas, _ n: Neckwear, _ top: (Int, Int
     switch n {
     case .none: break
     case .scarf:
-        c.rect(x, y, 2, 4, .scarf)
-        c.set(x + 1, y + 1, .scarfStripe)
-        c.rect(x + 1, y + 4, 1, 2, .scarf)                                     // the end hanging under its chin
+        // wound twice round, with its end hanging down in front
+        c.rect(x - 1, y, 4, 4, .scarf)
+        for k in 0..<4 { c.set(x - 1, y + k, .berryDark) }
+        c.hline(x, x + 2, y + 1, .scarfStripe)
+        pinOn(&c, x + 1, y + 4, ["RR", "SS", "RR"], ["R": .scarf, "S": .scarfStripe], strap: .scarf)
     case .bowtie:
-        c.rect(x, y, 1, 4, .ruby)
-        c.sprite(x, y + 3, ["X.X", "XXX", "X.X"], ["X": .ruby])               // tied under its chin
+        c.rect(x, y, 2, 4, .ruby)
+        pinOn(&c, x - 1, y + 3, sideBow, bowMap)                               // tied under its chin
     case .bell:
-        c.rect(x, y, 1, 4, .collar)
-        c.rect(x, y + 4, 2, 2, .gold); c.set(x, y + 5, .outline)
+        c.rect(x, y, 2, 4, .collar)
+        pinOn(&c, x, y + 3, sideBell, bellMap, strap: .collar)
     case .bandana:
-        c.sprite(x, y, ["BB.", "BW.", "BB.", "BBB", "BWB", ".B."], ["B": .bandana, "W": .white])
+        c.rect(x, y, 2, 4, .bandana)
+        pinOn(&c, x - 1, y + 3, ["BBBBB", ".BWB.", "..B.."], ["B": .bandana, "W": .white], strap: .bandana)
     }
 }
 
@@ -4415,12 +4514,13 @@ private func ratNeckwear(_ c: inout Canvas, _ n: Neckwear, _ art: [String], _ ox
             }
         case .bandana:
             band(0...1) { _, _ in .bandana }
-            if hang { put(ex, ey, .bandana); put(ex + 1, ey, .bandana); put(ex, ey + 1, .bandana) }
+            if hang { pinOn(&c, ox + ex - 2, oy + ey - 1, ["BBBBB", ".BWB.", "..B.."], ["B": .bandana, "W": .white], strap: .bandana) }
+            else { pinOn(&c, ox + xs[xs.count - 1] - 1, oy + top + xs.count - 2, ["BBWB", ".BB."], ["B": .bandana, "W": .white], strap: .bandana) }
         case .bowtie, .bell:
             band(1...1) { _, _ in n == .bowtie ? .ruby : .collar }
             let (bx, by) = hang ? (ex, ey) : (xs[xs.count - 1] + 1, top + xs.count - 1)
             if n == .bowtie { c.sprite(ox + bx - 2, oy + by - 1, bow, ["X": .ruby, "D": .bowDark]) }
-            else { put(bx, by, .gold); put(bx + 1, by, .gold); put(bx, by + 1, .gold); put(bx + 1, by + 1, .gold) }
+            else { pinOn(&c, ox + bx - 1, oy + by - (hang ? 0 : 2), Array(sideBell.dropFirst()), bellMap, strap: .collar) }
         case .none: break
         }
         return
@@ -4447,7 +4547,7 @@ private func ratNeckwear(_ c: inout Canvas, _ n: Neckwear, _ art: [String], _ ox
         c.sprite(ox + r - 4, oy + ny - 1, bow, ["X": .ruby, "D": .bowDark])
     case .bell:
         band(0) { _ in .collar }
-        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] { put(r - 2 + dx, ny + 1 + dy, .gold) }
+        pinOn(&c, ox + r - 3, oy + ny + 1, Array(sideBell.dropFirst()), bellMap, strap: .collar)
     case .none: break
     }
 }
