@@ -6,21 +6,27 @@ import Foundation
 
 enum Season: String, CaseIterable {
     // holidays first: a holiday's look goes before the look of the season it falls in
-    case newYear, lunarNewYear, valentines, stPatricks, holi, easter, halloween, hanukkah, christmas
+    case newYear, eid, lunarNewYear, valentines, stPatricks, holi, easter, tanabata, midAutumn, diwali, dayOfTheDead, halloween
+    case hanukkah, christmas
     case winter, spring, summer, autumn
 
-    /// Seasons with a menu look of their own. The others are only dates until theirs is drawn; add each one here then.
-    static let menuLooks: Set<Season> = [.winter, .newYear, .lunarNewYear, .valentines, .holi, .hanukkah, .spring, .summer, .autumn]
+    /// Seasons with a menu look of their own: all but Christmas, which wears winter's.
+    static let menuLooks = Set(allCases).subtracting([.christmas])
 
     /// What it's called in Settings.
     var title: String {
         switch self {
         case .newYear: return "New Year's"
+        case .eid: return "Eid"
         case .lunarNewYear: return "Lunar New Year"
         case .valentines: return "Valentine's Day"
         case .stPatricks: return "St. Patrick's Day"
         case .holi: return "Holi"
         case .easter: return "Easter"
+        case .tanabata: return "Tanabata"
+        case .midAutumn: return "Mid-Autumn Festival"
+        case .diwali: return "Diwali"
+        case .dayOfTheDead: return "Day of the Dead"
         case .halloween: return "Halloween"
         case .hanukkah: return "Hanukkah"
         case .christmas: return "Christmas"
@@ -43,6 +49,7 @@ enum Season: String, CaseIterable {
         case .halloween: return meat ? (.candy, "Candy") : (.pumpkin, "Pumpkin")
         case .hanukkah: return meat ? (.latke, "Latke") : (.jellyDonut, "Jelly donut")
         case .christmas: return meat ? (.turkey, "Turkey") : (.gingerbread, "Gingerbread")
+        case .eid, .tanabata, .midAutumn, .diwali, .dayOfTheDead: return nil          // (no food of their own yet)
         case .winter, .spring, .summer, .autumn: return nil
         }
     }
@@ -50,30 +57,36 @@ enum Season: String, CaseIterable {
     /// The ones switched off in Settings. Only these are saved, so a new one starts switched on.
     static var off: Set<Season> = [] { didSet { goodUntil = .distantPast } }
 
-    /// The first and last day, for the one that starts in `year`.
-    func days(startingIn year: Int) -> (first: DateComponents, last: DateComponents) {
+    typealias Days = (first: DateComponents, last: DateComponents)
+
+    /// The first and last day, for each time it starts in `year`: once, but Eid comes twice or more.
+    func days(startingIn year: Int) -> [Days] {
         func day(_ m: Int, _ d: Int, _ y: Int = 0) -> DateComponents { DateComponents(year: year + y, month: m, day: d) }
         switch self {
-        case .winter: return (day(12, 1), day(3, 0, 1))              // through the last day of February
-        case .spring: return (day(3, 1), day(5, 31))
-        case .summer: return (day(6, 1), day(8, 31))
-        case .autumn: return (day(9, 1), day(11, 30))
-        case .christmas: return (day(12, 18), day(12, 26))
-        case .newYear: return (day(12, 31), day(1, 1, 1))
-        case .valentines: return (day(2, 10), day(2, 14))
-        case .stPatricks: return (day(3, 15), day(3, 17))
-        case .halloween: return (day(10, 24), day(10, 31))
-        case .lunarNewYear: return Self.around(Self.lunarNewYear(year), from: -1, to: 6)     // the eve and the first week
-        case .easter: return Self.around(Self.easter(year), from: -2, to: 1)                 // Good Friday to Easter Monday
-        case .holi: return Self.around(Self.holi(year), from: -1, to: 0)                     // the bonfire night and the day of colors
-        case .hanukkah: return Self.around(Self.hanukkah(year), from: -1, to: 7)             // it starts the evening before
+        case .winter: return [(day(12, 1), day(3, 0, 1))]            // through the last day of February
+        case .spring: return [(day(3, 1), day(5, 31))]
+        case .summer: return [(day(6, 1), day(8, 31))]
+        case .autumn: return [(day(9, 1), day(11, 30))]
+        case .christmas: return [(day(12, 18), day(12, 26))]
+        case .newYear: return [(day(12, 31), day(1, 1, 1))]
+        case .valentines: return [(day(2, 10), day(2, 14))]
+        case .stPatricks: return [(day(3, 15), day(3, 17))]
+        case .tanabata: return [(day(7, 5), day(7, 7))]
+        case .halloween: return [(day(10, 24), day(10, 31))]
+        case .dayOfTheDead: return [(day(11, 1), day(11, 2))]
+        case .lunarNewYear: return [Self.around(Self.lunarNewYear(year), from: -1, to: 6)]   // the eve and the first week
+        case .easter: return [Self.around(Self.easter(year), from: -2, to: 1)]               // Good Friday to Easter Monday
+        case .holi: return [Self.around(Self.holi(year), from: -1, to: 0)]                   // the bonfire night and the day of colors
+        case .hanukkah: return [Self.around(Self.hanukkah(year), from: -1, to: 7)]           // it starts the evening before
+        case .midAutumn: return [Self.around(Self.midAutumn(year), from: -1, to: 1)]
+        case .diwali: return [Self.around(Self.diwali(year), from: -1, to: 1)]               // around the night of the lamps
+        case .eid: return Self.eids(year).map { Self.around($0, from: 0, to: 2) }
         }
     }
 
     func isOn(_ date: Date) -> Bool {
         let c = Calendar(identifier: .gregorian), year = c.component(.year, from: date)
-        return [year - 1, year].contains { y in                      // the one that began last year may still be going
-            let d = days(startingIn: y)
+        return (days(startingIn: year - 1) + days(startingIn: year)).contains { d in      // last year's may still be going
             guard let first = c.date(from: d.first), let last = c.date(from: d.last),
                   let end = c.date(byAdding: .day, value: 1, to: last) else { return false }
             return date >= first && date < end
@@ -83,8 +96,7 @@ enum Season: String, CaseIterable {
     /// The days it's on this time around, or the next time.
     func dates(from now: Date) -> (first: Date, last: Date)? {
         let c = Calendar(identifier: .gregorian), year = c.component(.year, from: now), today = c.startOfDay(for: now)
-        for y in year - 1...year + 1 {
-            let d = days(startingIn: y)
+        for d in (year - 1...year + 1).flatMap({ days(startingIn: $0) }) {
             if let first = c.date(from: d.first), let last = c.date(from: d.last), last >= today { return (first, last) }
         }
         return nil
@@ -173,6 +185,35 @@ enum Season: String, CaseIterable {
               let first = g.date(byAdding: .day, value: 15, to: new), let next = g.date(byAdding: .day, value: 44, to: new)
         else { return DateComponents(year: year, month: 3, day: 15) }
         return g.dateComponents([.year, .month, .day], from: first < early ? next : first)
+    }
+
+    /// Mid-Autumn from 2026 on (travelchinaguide.com), and the night of Diwali in India (testbook.com, diwali-info.pages.dev),
+    /// as month * 100 + day.
+    private static let midAutumns = [925, 915, 1003, 922, 912, 1001, 919, 908, 927, 916, 1004, 924, 913, 1002, 920,
+                                     910, 929, 917, 1006]
+    private static let diwalis = [1108, 1029, 1017, 1105, 1026, 1114, 1102, 1022, 1110, 1030, 1019, 1107, 1027, 1017, 1104, 1025, 1112, 1101, 1020]
+
+    static func midAutumn(_ year: Int) -> DateComponents { listed(midAutumns, year) }
+    static func diwali(_ year: Int) -> DateComponents { listed(diwalis, year) }
+
+    /// A day from a list of 19 years that starts at 2026: after 19 years the moon is back at nearly the same dates.
+    private static func listed(_ days: [Int], _ year: Int) -> DateComponents {
+        let d = days[max(0, year - 2026) % days.count]
+        return DateComponents(year: year, month: d / 100, day: d % 100)
+    }
+
+    /// Eid al-Fitr (1 Shawwal) and Eid al-Adha (10 Dhu al-Hijjah) by Saudi Arabia's calendar. Seeing the moon can move
+    /// them a day. The Islamic year is about eleven days shorter, so now and then one of them comes twice.
+    static func eids(_ year: Int) -> [DateComponents] {
+        let g = Calendar(identifier: .gregorian)
+        var hijri = Calendar(identifier: .islamicUmmAlQura)
+        hijri.timeZone = g.timeZone
+        guard let start = g.date(from: DateComponents(year: year, month: 1, day: 1, hour: 12)) else { return [] }
+        let first = hijri.component(.year, from: start)
+        return (first...first + 1).flatMap { y in [(10, 1), (12, 10)].map { DateComponents(year: y, month: $0.0, day: $0.1, hour: 12) } }
+            .compactMap { hijri.date(from: $0) }
+            .map { g.dateComponents([.year, .month, .day], from: $0) }
+            .filter { $0.year == year }
     }
 
     /// Hanukkah's first day: 25 Kislev, the third month of the Hebrew calendar.

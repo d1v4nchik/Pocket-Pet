@@ -32,7 +32,8 @@ fi
 
 SOURCES=(main.swift PuffDress.swift Art.swift Pets.swift Giraffe.swift FoxPeek.swift GooseRest.swift Grass.swift Cozy.swift Countdown.swift Calls.swift TypingBox.swift NewYearMoments.swift Lantern.swift Balloons.swift Habits.swift MoreHabits.swift Pet.swift ItemArt.swift World.swift Google.swift MacCalendar.swift ICSCalendar.swift
          Cards.swift AppleEvents.swift Music.swift Notifications.swift Updater.swift UI.swift Sound.swift Sheet.swift Social.swift Scenes.swift Seasons.swift Look.swift Winter.swift NewYear.swift LunarNewYear.swift Valentines.swift
-         Holi.swift Hanukkah.swift Spring.swift Summer.swift Autumn.swift)
+         Holi.swift Hanukkah.swift Spring.swift Summer.swift Autumn.swift Eid.swift StPatricks.swift Easter.swift Tanabata.swift
+         MidAutumn.swift Diwali.swift DayOfTheDead.swift Halloween.swift)
 
 # Version and update settings live in small files next to this script (release.sh sets VERSION).
 VERSION="$(cat VERSION 2>/dev/null || echo 3.0)"

@@ -53,7 +53,9 @@ final class Look {
 
     /// Every look there is, by the season it's for.
     static let all: [Season: Look] = [.winter: .winter, .newYear: .newYear, .lunarNewYear: .lunarNewYear, .valentines: .valentines, .holi: .holi,
-                                      .hanukkah: .hanukkah, .spring: .spring, .summer: .summer, .autumn: .autumn]
+                                      .hanukkah: .hanukkah, .spring: .spring, .summer: .summer, .autumn: .autumn,
+                                      .eid: .eid, .stPatricks: .stPatricks, .easter: .easter, .tanabata: .tanabata, .midAutumn: .midAutumn,
+                                      .diwali: .diwali, .dayOfTheDead: .dayOfTheDead, .halloween: .halloween]
     /// The Seasonal looks switch in Settings.
     static var wanted = true
     /// What the menu, the cards and the settings window wear today; nil is the normal look.
@@ -153,6 +155,17 @@ struct PixelArt {
         for (j, row) in rows.enumerated() {
             for (i, c) in row.enumerated() { if let color = colors[c] { set(x + i, y + j, color) } }
         }
+    }
+
+    /// A line that hangs down between points `n` pixels apart.
+    static func sag(_ x: Int, every n: Int, from y: Double, by dip: Double) -> Int {
+        round(y + dip * sin(.pi * Double(x % n) / Double(n)))
+    }
+
+    /// A filled circle, colored by how far from its middle a pixel is.
+    mutating func disc(_ cx: Int, _ cy: Int, _ r: Double, _ color: (Int, Int) -> UInt32) {
+        let m = Int(r.rounded(.up))
+        for y in -m...m { for x in -m...m where hypot(Double(x), Double(y)) <= r + 0.25 { set(cx + x, cy + y, color(x, y)) } }
     }
 
     /// A plum or cherry blossom, seven pixels wide.
