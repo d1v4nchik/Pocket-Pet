@@ -7,6 +7,7 @@ enum Mode {
          idle, walk, typing, watching, listening, yawning, sleeping, waking, catnap,
          eating, refusing, ball, tired, butterfly, vocal, angry, petted, beg, zoomies, hunt, agenda,
          social,                                 // doing something with another pet (Social.swift)
+         call,                                   // you're on a call: crashing it, or its own meeting in a box (Calls.swift)
          party,                                  // New Year's Eve: the countdown and the cheer (Countdown.swift)
          study                                   // study mode: reading a book (thinking hard now and then, dozing off)
 }
@@ -37,7 +38,7 @@ enum FlyGoal { case wander, land }
 private let edgeAngle: [CGFloat] = [0, -.pi / 2, .pi, .pi / 2]
 
 private let groundModes: Set<Mode> = [.typing, .watching, .listening, .yawning, .sleeping, .waking, .catnap,
-                                      .tired, .beg, .zoomies, .hunt, .walk, .refusing, .agenda, .social, .study, .party]
+                                      .tired, .beg, .zoomies, .hunt, .walk, .refusing, .agenda, .social, .study, .party, .call]
 
 struct PetRecord: Codable {
     var id: String
@@ -202,6 +203,7 @@ final class Pet {
     var socialGoal: CGFloat?, socialSpeed: CGFloat = 36, socialRun = false
     var game: Game?, stage = 0, stageT = 0.0, stageLen = 0.0, gameT = 0.0, lastDT = 0.0, legs = 0, rounds = 1, plot = 0
     var seated = false, popT = 0.0
+    var callAct = CallAct()           // what it's up to while you're on a call
     var partyBursts = 0               // New Year's: how many handfuls of confetti it's thrown
     // ... staying up (when it next nods off, whether it's walking to a friend for that, a yawn it's caught), and
     // watching the sky (how fast it walks to its place, Pip behind Puff and on which side)
@@ -362,6 +364,7 @@ final class Pet {
         if stillness == 2 && !inAir && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
         if mode == .watching && moving { return 30 }      // the quick dash to its seat: smooth, and only for a second
         if mode == .social && running { return 30 }       // a chase: a few seconds of it, and it's fast
+        if mode == .call && !moving { return callFPS }
         if inAir || running { return family == .bat && inAir ? 30 : 20 }      // a bat's quick wing beats need more frames
         if moving { return 15 }                           // its pixels are 4 pt wide, so walking looks the same at 15
         switch mode {
@@ -685,6 +688,7 @@ final class Pet {
 
     func environmentChanged() {
         guard mode != .held else { return }
+        if mode == .call { callMoved(); return }
         if ceilingMode {
             guard edge != 2 || mode == .drift else { return }
             if family == .bat {
@@ -793,6 +797,7 @@ final class Pet {
             return
         }
         guard m != mode else { return }
+        if mode == .call && quitCall(for: m) { return }
         shuffleTo = nil; chasing = false
         let floorPlay = mode == .social && edgeWalker
         if mode == .social && family == .bat {                 // done visiting: off again, from wherever it's hovering
@@ -890,6 +895,8 @@ final class Pet {
     func think(_ dt: Double) {
         if t < scaredUntil && mode != .held { moving = false; return }     // too frightened to do anything else yet
         if world.partyClock.left < 15 && party(dt) { return }
+        if mode == .call { callThink(dt); return }
+        if world.call.on && joinCall() { return }
         if following { follow() }
         // "completely still": one calm pose (it still blinks) until you switch it off, put it to sleep or pick it up;
         // typing along, watching and listening still happen in place if Settings allows them
@@ -983,7 +990,7 @@ final class Pet {
                 act = isBird ? .stand : .sit; actT = 0; actDur = rnd(2, 4)
             }
         case .watching: watchThink(dt)
-        case .party: break                                // (looked after above)
+        case .party, .call: break                         // (looked after above)
         case .listening: listenThink(dt)
         case .yawning:
             if startledByMusic() { return }
@@ -1953,6 +1960,7 @@ final class Pet {
             if mode == .social, pal === h { endSocial() }        // and the scene ends with it
         }
         if family == .bat && mode == .social { hoverStep(dt); return }
+        if mode == .call { return }                              // (it looks after where it is itself)
         if hopV != 0 || hopY > 0 {
             // a crouch to gather itself (not when it's startled), then up, with time running slower towards the top so it
             // hangs there a moment: as high and as far as ever, only never rushed
@@ -2516,6 +2524,8 @@ final class Pet {
             say(["WHEE!"], 0.9); return
         case .eating:
             hearts(1); say(["NOM!"], 0.8); return
+        case .call:                                    // shh, you're on a call: hearts, no noise
+            hearts(2); return
         case .landing, .dizzy, .waking:
             spawnBang(); world.synth.play(species.vocal.sound); return
         default:
@@ -2570,9 +2580,15 @@ final class Pet {
 
     /// Catch clicks only over the pet itself; everywhere else they go to the app underneath.
     func updateHover() {
-        guard panel != nil, let r = hitRectScreen() else { return }
+        guard panel != nil else { return }
+        guard let r = hitRectScreen() else {              // out of sight (behind your call): nothing to click
+            mouseInside = false
+            if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
+            return
+        }
         // a little extra margin once inside, so the edge never flickers
         let inside = r.insetBy(dx: mouseInside ? -8 : -2, dy: mouseInside ? -8 : -2).contains(Pet.testMouse ?? NSEvent.mouseLocation)
+            && !(mode == .call && callAct.covering)      // sat in front of your call: every click is the call's
             && !booping                     // its nose is right by your cursor: your clicks still go where you're pointing
         mouseInside = inside
         let ignore = !(inside || dragging || downAt != nil || now() - (lastClick?.at ?? -10) < 0.7)
@@ -2646,6 +2662,7 @@ final class Pet {
                 p.eyes = .happy; p.mouth = .open; p.headDY = 0
             }
         case .party: partyPose(&p, blink: blink)
+        case .call: callPose(&p, blink: blink)
         case .watching:
             if moving { break }
             if world.cozyMovie {
@@ -3216,7 +3233,7 @@ final class Pet {
         }
     }
 
-    private func birdSleepHead(_ p: inout Pose, k: Double) {
+    func birdSleepHead(_ p: inout Pose, k: Double) {
         p.asleep = k >= 0.5                     // the shark lies down flat to sleep
         if species == .goose {
             p.headDX = Int((-1 * k).rounded()); p.headDY = 3 + Int(9 * k)
@@ -3431,6 +3448,7 @@ final class Pet {
             c = up
         }
         head = (mirrored ? 2 * cx - a.headX : a.headX, a.headTop - lift)
+        if mode == .call { boxUp(&c, a) }
         hitCells = c.bounds()
         if room > 0 || !cloudsLeft.isEmpty { drawHopClouds(&c, room: room) }
         if species == .sheep { drawGrass(&c, pose.graze, mirrored: mirrored) }
@@ -3443,6 +3461,7 @@ final class Pet {
         for pt in particles where !(pt.life < 0.25 && Int(pt.life * 30) % 2 == 0) { drawParticle(&c, pt) }
         c.outline()
         tuckIntoWool(&c)
+        if mode == .call { veilCall(&c) }
         canvas = c
     }
 

@@ -370,6 +370,10 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var soundingNow: [String] = []
     /// Apps keeping the screen awake (a video player, or a browser playing a clip), with their assertion's name.
     private var videoCandidates: [(pid: pid_t, name: String)] = []
+    /// You're on a call (Calls.swift): which apps have the microphone open, and which are connected to other people.
+    var call = CallWatch()
+    let mic = MicWatch()
+    private var micApps: [String] = [], peers: [pid_t] = []
     /// A video only counts once it's still there a moment later, so a blip (a sound that happened to play while a page
     /// held a muted clip, a hover preview) doesn't start the popcorn.
     private var pendingVideo: pid_t?, pendingVideoSince = 0.0
@@ -609,6 +613,10 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
         refreshNight()
         watchAssertions()
+        mic.start { [weak self] in
+            guard let self, !self.paused else { return }
+            self.nextAudioScan = 0; self.checkMedia(fresh: false)
+        }
         checkSystem()
     }
 
@@ -833,21 +841,26 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         var isNew = false
         if fresh || assertionsChanged || !assertionsWatched {
             assertionsChanged = false
-            let candidates = Self.screenAwakeApps()
+            let (candidates, connected) = Self.screenAwakeApps()
+            peers = connected
             isNew = candidates.contains { c in !videoCandidates.contains { $0.pid == c.pid } }
             if isNew || candidates.count != videoCandidates.count { musicLog("screen-awake holds: " + candidates.map { "\($0.pid) \($0.name)" }.joined(separator: ", ")) }
             videoCandidates = candidates
-            if candidates.isEmpty { soundingNow = [] }
+            if candidates.isEmpty && !mic.on { soundingNow = [] }
         }
+        if videoCandidates.isEmpty && !mic.on { micApps = [] }
         pickVideo()
         // a clip that just started keeping the screen awake: ask Core Audio now rather than on the next round, and
         // decide again the moment it answers
-        if isNew || (!videoCandidates.isEmpty && t > nextAudioScan) { scanAudio() }
+        if isNew || ((!videoCandidates.isEmpty || mic.on) && t > nextAudioScan) { scanAudio() }
         checkMusic()
+        followCall(callNow(holds: videoCandidates.map(\.pid), peers: peers, mics: micApps, sounds: soundingNow))
     }
 
     /// Video players hold a "keep the display awake" power assertion while playing: the apps holding one.
-    private static func screenAwakeApps() -> [(pid: pid_t, name: String)] {
+    /// `connected`: the ones with a live WebRTC connection, which is how browsers and chat apps do calls.
+    private static func screenAwakeApps() -> (awake: [(pid: pid_t, name: String)], connected: [pid_t]) {
+        var connected: [pid_t] = []
         var u: Unmanaged<CFDictionary>?
         var candidates: [(pid: pid_t, name: String)] = []
         if IOPMCopyAssertionsByProcess(&u) == kIOReturnSuccess, let dict = u?.takeRetainedValue() as NSDictionary? {
@@ -856,6 +869,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
                 guard let pid = (k as? NSNumber)?.int32Value, pid != getpid(), let arr = v as? [NSDictionary] else { continue }
                 for a in arr {
                     let t1 = a["AssertType"] as? String ?? "", t2 = a["AssertionTrueType"] as? String ?? ""
+                    if (a["AssertName"] as? String ?? "").lowercased().contains("webrtc") { connected.append((a["AssertionOnBehalfOfPID"] as? NSNumber)?.int32Value ?? pid) }
                     guard t1 == "PreventUserIdleDisplaySleep" || t2 == "PreventUserIdleDisplaySleep" || t1 == "NoDisplaySleepAssertion" else { continue }
                     let pname = (a["Process Name"] as? String ?? "").lowercased()
                     let aname = (a["AssertName"] as? String ?? "").lowercased()
@@ -864,7 +878,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
                 }
             }
         }
-        return candidates
+        return (candidates, connected)
     }
 
     /// Keeping the screen awake isn't enough on its own: browsers do it for a muted clip in a document, and so do some
@@ -880,6 +894,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
                 let bid = NSRunningApplication(processIdentifier: c.pid)?.bundleIdentifier ?? ""
                 guard !bid.isEmpty, !Self.callApps.contains(where: { bid.hasPrefix($0) }),
                       !["webrtc", "call", "meeting", "screen shar", "present", "camera"].contains(where: { c.name.contains($0) }) else { return false }
+                if call.pid == c.pid || micApps.contains(where: { $0.hasPrefix(bid) }) { return false }      // a call in a browser tab
                 let browser = DocBrowsers.all.contains { bid.hasPrefix($0) }
                 // a browser's sound is the whole browser's: the music site playing in another tab isn't the video
                 if browser && musicPlaying && tabWatcher.musicSite(in: DocBrowsers.all.first { bid.hasPrefix($0) } ?? bid) != nil { return false }
@@ -1034,18 +1049,20 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     /// Core Audio is asked off the main thread (a busy sound system can't freeze the app); the answer comes back here.
     /// It's a quick question, so it's asked every couple of seconds: music and videos are noticed as they start.
     private func scanAudio() {
-        guard !audioScanning, musicAppRunning == true || !videoCandidates.isEmpty else { return }
-        nextAudioScan = t + 2
+        guard !audioScanning, musicAppRunning == true || !videoCandidates.isEmpty || mic.on else { return }
+        nextAudioScan = t + (call.on ? 4 : 2)                    // (nobody's starting a film mid-call)
         audioScanning = true
+        let calls = mic.on || !videoCandidates.isEmpty
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let sounding = Self.soundingApps()
-            DispatchQueue.main.async { self?.heardAudio(sounding) }
+            let (sounding, mics) = Self.soundingApps(mics: calls)
+            DispatchQueue.main.async { self?.heardAudio(sounding, mics) }
         }
     }
 
-    private func heardAudio(_ sounding: [String]) {
+    private func heardAudio(_ sounding: [String], _ mics: [String]) {
         audioScanning = false
-        if !videoCandidates.isEmpty { soundingNow = sounding; pickVideo() }
+        micApps = mics
+        if !videoCandidates.isEmpty { soundingNow = sounding; pickVideo() } else if mic.on { soundingNow = sounding }
         guard musicAppRunning == true else { return }
         var h = musicPlayingIn(sounding)
         if let x = h, pausedPlayers.contains(x) { h = nil }      // the player itself says it's paused
@@ -1109,31 +1126,35 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var audioScanning = false
 
     /// Core Audio's list of processes playing sound right now (no permission needed), as bundle ids (app helpers too).
-    private static func soundingApps() -> [String] {
-        guard #available(macOS 14.2, *), anyDeviceRunning() else { return [] }
+    /// `mics`: also which ones have the microphone open.
+    private static func soundingApps(mics: Bool) -> (sounding: [String], mics: [String]) {
+        guard #available(macOS 14.2, *), anyDeviceRunning() else { return ([], []) }
         var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0
         let sys = AudioObjectID(kAudioObjectSystemObject)
-        guard AudioObjectGetPropertyDataSize(sys, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        guard AudioObjectGetPropertyDataSize(sys, &addr, 0, nil, &size) == noErr, size > 0 else { return ([], []) }
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(sys, &addr, 0, nil, &size, &ids) == noErr else { return [] }
-        var out: [String] = []
+        guard AudioObjectGetPropertyData(sys, &addr, 0, nil, &size, &ids) == noErr else { return ([], []) }
+        var out: [String] = [], open: [String] = []
         for id in ids {
-            var running: UInt32 = 0
-            var rsize = UInt32(MemoryLayout<UInt32>.size)
-            var raddr = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningOutput,
-                                                   mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-            guard AudioObjectGetPropertyData(id, &raddr, 0, nil, &rsize, &running) == noErr, running != 0 else { continue }
+            func running(_ which: AudioObjectPropertySelector) -> Bool {
+                var on: UInt32 = 0, rsize = UInt32(MemoryLayout<UInt32>.size)
+                var raddr = AudioObjectPropertyAddress(mSelector: which, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+                return AudioObjectGetPropertyData(id, &raddr, 0, nil, &rsize, &on) == noErr && on != 0
+            }
+            let sounding = running(kAudioProcessPropertyIsRunningOutput), listening = mics && running(kAudioProcessPropertyIsRunningInput)
+            guard sounding || listening else { continue }
             var bundle: Unmanaged<CFString>?
             var bsize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
             var baddr = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyBundleID,
                                                    mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
             guard AudioObjectGetPropertyData(id, &baddr, 0, nil, &bsize, &bundle) == noErr,
                   let b = bundle?.takeRetainedValue() as String? else { continue }
-            out.append(b)
+            if sounding { out.append(b) }
+            if listening { open.append(b) }
         }
-        return out
+        return (out, open)
     }
 
     /// Nothing can be playing while no sound device is running, and that takes a handful of questions to Core Audio,

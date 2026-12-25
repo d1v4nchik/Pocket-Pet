@@ -433,6 +433,7 @@ struct RootView: View {
         case .glide: return "floating down"
         case .party: return world.sky.kind == .sunrise ? "watching the sunrise" : "celebrating"
         case .fly: return "flying"
+        case .call: return "on a call with you"
         default:
             if pet.fullness < 25 { return "hungry" }
             if pet.energy < 25 { return "sleepy" }
