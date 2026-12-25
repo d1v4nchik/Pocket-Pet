@@ -354,6 +354,7 @@ final class Pet {
         if mode == .held || mode == .glide || mode == .drift || hopY > 0 { return 30 }
         if hopV != 0 { return 30 }                        // a quick crouch for a jump
         if t - landedAt < 0.17 { return 20 }              // just landed: its legs give a little
+        if climbing != 0 { return 30 }                    // half a second up onto a friend's back, or down again
         if neck != 0 { return 30 }                        // the giraffe's neck easing back
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
         if stillness == 2 && !inAir && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
@@ -387,8 +388,16 @@ final class Pet {
         case .idle where idleWag > 0: return 16              // a wag needs the frames, or it only jitters
         case .idle, .listening, .watching, .agenda, .beg: return 8
         case .typing: return 12
+        case .social where calmScene: return 10
         default: return 16
         }
+    }
+
+    /// Standing or sitting with a friend, doing nothing quicker than a lick or a blink (a wagging tail needs more).
+    private var calmScene: Bool {
+        guard species != .dalmatian, species != .fox, family != .bat, riding == nil else { return false }
+        if social == .act { return ![.hop, .mousing, .shakeOff, .habit].contains(act) }
+        return [.blink, .boop, .sniff, .listen, .peek, .groom, .groomed, .snub, .wary, .confused, .stare, .lean].contains(social)
     }
 
     // MARK: Window & geometry
@@ -625,7 +634,21 @@ final class Pet {
     }
 
     private struct Drawn: Equatable { var mode: Mode, act: IdleAct, facing: Int, edge: Int, inAir: Bool }
-    private var drawnLook: Drawn?, nextDraw = 0.0
+    private var lookNow: Drawn { Drawn(mode: mode, act: act, facing: facing, edge: edge, inAir: inAir) }
+    private var steppedLook: Drawn?, nextStep = 0.0, owed = 0.0, steppedRate = 0.0
+
+    /// The clock runs as fast as the liveliest pet needs; every other pet only moves on (and draws, and looks where the
+    /// mouse is) as often as it needs itself. Two in a scene together keep step with each other, and anything new that
+    /// happens to a pet shows right away.
+    func step(_ dt: Double) {
+        owed = min(0.3, owed + dt)
+        let rate = max(1, wantsFPS, mode == .social ? pal?.wantsFPS ?? 0 : 0), quicker = rate > steppedRate
+        let fresh = quicker || lookNow != steppedLook || edge != drawnEdge || resized || arriving || dragging
+        guard fresh || t >= nextStep - dt / 2 else { return }
+        update(quicker ? min(owed, max(dt, 1 / rate)) : owed)      // something quick just began: it starts from here, not from a while ago
+        owed = 0; steppedLook = lookNow; steppedRate = rate
+        nextStep = max(fresh ? t : nextStep, t - dt / 2) + 1 / rate
+    }
 
     func update(_ dt: Double) {
         modeT += dt; actT += dt
@@ -637,18 +660,11 @@ final class Pet {
         }
         if species == .giraffe { neckSettle(dt) } else if tall != 0 || aloft != 0 { neck = 0; aloft = 0; setTall(0) }
         updateParticles(dt)
-        // the clock runs as fast as the liveliest pet needs; the others only draw as often as they need themselves
-        // (anything new, or being moved to another edge, shows right away)
-        let look = Drawn(mode: mode, act: act, facing: facing, edge: edge, inAir: inAir)
-        if look != drawnLook || edge != drawnEdge || resized || t >= nextDraw - dt / 2 {
-            nextDraw = max(t - dt, look != drawnLook ? t : nextDraw) + 1 / max(1, wantsFPS)
-            drawnLook = look
-            let old = canvas.px
-            renderCanvas()
-            if canvas.px != old || edge != drawnEdge {
-                drawnEdge = edge
-                view.needsDisplay = true
-            }
+        let old = canvas.px
+        renderCanvas()
+        if canvas.px != old || edge != drawnEdge {
+            drawnEdge = edge
+            view.needsDisplay = true
         }
         place()
         updateMouse(dt)

@@ -640,7 +640,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         partyClock.look(t, on: seasonalLooks && Season.newYear.isOn)
         sky.update(dt, self)
         updateStats(dt)
-        if !hidden { for p in pets { p.update(dt) } }
+        if !hidden { for p in pets { p.step(dt) } }
         for it in items where !it.gone { it.update(dt, world: self) }
         items.removeAll { $0.gone }
         if t > nextButterfly {
@@ -709,7 +709,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         let busyItems = items.contains { !$0.resting }
         let want = hidden ? 1 : max(pets.map(\.wantsFPS).max() ?? 8, busyItems ? 20 : 0, sky.fps)
         if want > fps { schedule(want); lowSince = t }
-        else if want < fps { if t - lowSince > 1.5 { schedule(want) } }
+        else if want < fps { if t - lowSince > 0.5 { schedule(want) } }
         else { lowSince = t }
     }
 
