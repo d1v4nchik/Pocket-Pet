@@ -88,6 +88,7 @@ struct Pose {
     var foot = 0             // the parrot: a foot lifted off the ground (1), or right up to scratch its head (2)
     var wings = 0            // the bat, hanging on by its feet: one wing stretched out (1 or 2) or both (3)
     var fan = 0.0            // ... and how far up they're held, 0...1
+    var gape: Int? = nil     // the giraffe: how far its jaw is down: shut (0), lips parted (1), open (2), half a yawn (3), a yawn (4)
     var doze = false         // the giraffe: only nodding off, its head still up
     var rise = 0             // the tortoise: up high on straight legs (rows)
     var chew: Int? = nil     // the sheep and the giraffe chewing the cud: the jaw goes round, left (-1), middle, right (1)

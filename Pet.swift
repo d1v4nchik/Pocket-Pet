@@ -311,6 +311,7 @@ final class Pet {
     var shake = 0, lastDir = 0
     var clicks: [Double] = []
     private var lastClick: (at: Double, pt: CGPoint)?, pendingClick: DispatchWorkItem?
+    var jaw = 0.0, lastJawT = 0.0          // the giraffe: how far its jaw is down
     var strokeDist: CGFloat = 0, strokeIdle = 0.0, lastMouse = CGPoint.zero, petCooldown = 0.0
     var cursorMovedAt = -10.0, mouseInside = false
 
@@ -3542,6 +3543,7 @@ final class Pet {
             if dozing && pose.stance == .curl && modeT.truncatingRemainder(dividingBy: 5) > 3 { pose.headDY = 1 }        // its head sinks, then comes up again
             pose.stretch += Int((neck + aloft).rounded()) - Int(aloft.rounded());      // (its head holds still while its body goes down)
             pose.headDX += facing * Int(neckLean.rounded())
+            moveJaw(&pose)
         }
         var c = Canvas(cw, chh)
         let a = drawPet(&c, species, pose, cx: cx)

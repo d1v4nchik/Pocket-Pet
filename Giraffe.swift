@@ -20,6 +20,19 @@ private let giraffeHead = [
     "..SPPSSWW",
     "..SSS....",
 ]
+/// The same head in the middle of a big yawn: its nose tipped up, its jaw right down, its tongue inside (R mouth, T tongue).
+private let giraffeYawn = [
+    "..M.M.....",
+    "..Y.Y.....",
+    "..YSSY....",
+    ".YYYYYY.SW",
+    "YSYYYYYSWW",
+    "..YPYYYWWR",
+    "..SPPSRRR.",
+    "..SSSRRT..",
+    "..SSSRTT..",
+    "...SSWWW..",
+]
 /// Shoulders and body, from column 7, row 15.
 private let giraffeBody = [
     ".....SYYM",
@@ -32,7 +45,7 @@ private let giraffeBody = [
 ]
 /// The neck's coat from the head down (back, middle, front), over and over for as long as it is.
 private let giraffeNeck = ["SYY", "MMY", "MMY", "MYY", "SYY", "SYM", "SYM", "SYY"].map(Array.init)
-private let giraffeMap: [Character: Col] = ["Y": .body, "S": .bodyShade, "M": .mark, "W": .belly, "P": .blush, "K": .eye]
+private let giraffeMap: [Character: Col] = ["Y": .body, "S": .bodyShade, "M": .mark, "W": .belly, "P": .blush, "K": .eye, "R": .mouth, "T": .tongue]
 
 /// Rows of neck between its head and its shoulders when it isn't stretched.
 private let neckRows = 6
@@ -204,9 +217,9 @@ private func bentNeck(_ c: inout Canvas, from a: (Double, Double), to b: (Double
 }
 
 private func drawHead(_ c: inout Canvas, _ p: Pose, _ hx: Int, _ hy: Int) {
-    var art = giraffeHead.map(Array.init)
+    var art = (p.gape ?? 0 > 3 ? giraffeYawn : giraffeHead).map(Array.init)
     // a hat sits where its horns are; a bow or a flower goes beside them
-    if p.nightcap || ![.none, .bow, .flower].contains(p.outfit.hat) { art[0] = Array("........."); art[1] = art[0]; art[2] = art[0] }
+    if p.nightcap || ![.none, .bow, .flower].contains(p.outfit.hat) { art[0] = Array(repeating: ".", count: art[0].count); art[1] = art[0]; art[2] = art[0] }
     if p.earsFlat { art[4][0] = "."; art[5][0] = "Y"; art[5][1] = "S"; art[4][1] = "Y" }
     if p.eyes != .open { art[4][4] = "Y"; art[5][4] = "Y" }
     c.sprite(hx + 11, hy + 1, art.map { String($0) }, giraffeMap)
@@ -223,15 +236,33 @@ private func drawHead(_ c: inout Canvas, _ p: Pose, _ hx: Int, _ hy: Int) {
     case .dizzy: c.set(x - 1, y - 1, .eye); c.set(x + 1, y - 1, .eye); c.set(x, y, .eye); c.set(x - 1, y + 1, .eye); c.set(x + 1, y + 1, .eye)
     }
     if p.blush { c.set(hx + 13, hy + 7, .blush); c.set(hx + 16, hy + 7, .blush) }
-    // chewing the cud: its chin slides from side to side
-    if let k = p.chew, k != 0 { c.set(hx + (k > 0 ? 19 : 17), hy + 8, .belly); c.set(hx + 18, hy + 8, .belly) }
+    // chewing the cud: lips shut, its chin going round
+    if let k = p.chew, k != 0 { c.set(hx + 16, hy + 8, .bodyShade); c.hline(hx + 17, hx + (k > 0 ? 18 : 17), hy + 8, .belly) }
     switch p.mouth {
-    case .closed: break
-    case .open: c.hline(hx + 17, hx + 18, hy + 8, .mouth); c.hline(hx + 16, hx + 18, hy + 9, .belly)
+    case .closed: drawJaw(&c, hx, hy, p.gape ?? 0)     // still on its way shut
+    case .open: drawJaw(&c, hx, hy, p.gape ?? 2)
     case .tongue:                                      // a giraffe's tongue is long and purple
         if p.arm == .lick { c.set(hx + 20, hy + 7, .tongue); c.set(hx + 20, hy + 6, .tongue); c.set(hx + 20, hy + 5, .tongue); c.set(hx + 19, hy + 5, .tongue) }
-        else { c.rect(hx + 19, hy + 8, 1, 2, .tongue) }
+        else {                                         // slipping out between its lips, over the bottom one
+            let out = p.gape ?? 1
+            drawJaw(&c, hx, hy, min(1, out))
+            if out > 0 { c.rect(hx + 18, hy + 8, 1, 2, .tongue) }
+        }
     }
+}
+
+/// Its lower jaw, down from its cheek: lips just parted (1), open (2), or on the way to a yawn (3; `giraffeYawn` is 4). It turns on its hinge, so the
+/// chin goes back as it goes down, and the big upper lip hangs out over it.
+private func drawJaw(_ c: inout Canvas, _ hx: Int, _ hy: Int, _ gape: Int) {
+    guard (1...3).contains(gape) else { return }
+    let x = hx + 16, y = hy + 8
+    c.set(x, y, .bodyShade)
+    if gape == 1 { c.hline(x + 1, x + 2, y, .belly); return }
+    c.hline(x + 1, x + 2, y, .mouth)
+    c.set(x - 1, y + 1, .bodyShade)
+    if gape == 2 { c.hline(x, x + 1, y + 1, .belly); return }
+    c.set(x, y + 1, .mouth); c.set(x + 1, y + 1, .tongue)
+    c.set(x - 1, y + 2, .bodyShade); c.hline(x, x + 1, y + 2, .belly)
 }
 
 private func drawTail(_ c: inout Canvas, _ p: Pose, _ bx: Int, _ by: Int) {
@@ -325,6 +356,24 @@ private func giraffePhones(_ c: inout Canvas, _ p: Pose, _ hx: Int, _ hy: Int) {
 /// of it) and lowers its body from there, neck stretching longer and longer until its feet are on the floor. Then the
 /// neck draws its head back down. Every move eases in and out; nothing springs.
 extension Pet {
+    /// Its jaw never snaps open or shut: it swings down and eases back up, and a yawn (eyes shut) goes slower and wider.
+    func moveJaw(_ p: inout Pose) {
+        // eating, it takes a bite, then chews with its lips shut
+        if mode == .eating && p.stance == .eat {
+            let k = t - peckStart
+            p.mouth = k < 0.22 ? .open : .closed
+            if k >= 0.4 { p.chew = [1, 0, -1, 0][Int(k / 0.17) % 4] }
+        }
+        let yawn = p.mouth == .open && p.eyes == .closed && t >= blinkUntil
+        let to = p.mouth == .closed ? 0.0 : p.mouth == .tongue ? 1 : yawn ? 4 : 2
+        let dt = min(0.2, max(0, t - lastJawT)); lastJawT = t
+        if stillness == 2 { jaw = to }
+        else if jaw < to { jaw = min(to, jaw + dt * (yawn ? 5 : 9)) }
+        else { jaw = max(to, jaw - dt * 7) }
+        p.gape = Int(jaw.rounded())
+        if jaw > 2.5 { p.stretch += jaw > 3.5 ? 2 : 1 }      // its head goes up and back
+    }
+
     /// From its feet up to where it's held (the top of its head), in cells, when its neck is its usual length.
     private var grip: CGFloat { 22 }
     /// How far in front of its middle its head is, in points.
