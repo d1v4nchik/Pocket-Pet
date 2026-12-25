@@ -15,7 +15,7 @@ func balloonSpots(sway: Double) -> [(dx: Int, dy: Int)] {
 /// a burst, then scraps and a limp string dropping away.
 func drawBalloons(_ c: inout Canvas, x: Int, y: Int, sway: Double, since: [Double]) {
     let bunch = zip(balloonSpots(sway: sway), [Col.balloonBlue, .balloonYellow, .balloonRed]).map { (dx: $0.dx, dy: $0.dy, col: $1) }
-    for (b, u) in zip(bunch, since) where u < 0.14 { c.thick(x, y, x + b.dx, y + b.dy + 6, 1, .whisker) }        // the strings
+    for (b, u) in zip(bunch, since) where u < 0.14 { c.thick(x, y, x + b.dx, y + b.dy + 6, 1, .propLine) }        // the strings
     for (b, u) in zip(bunch, since) {
         let mx = x + b.dx, my = y + b.dy                                             // its middle
         if u < 0 {
@@ -55,7 +55,7 @@ func drawBalloons(_ c: inout Canvas, x: Int, y: Int, sway: Double, since: [Doubl
             }
             // the string goes slack from the top
             let keep = 1 - k / 0.36
-            c.thick(x, y, x + Int(Double(b.dx) * keep), y + Int(Double(b.dy + 6) * keep), 1, .whisker)
+            c.thick(x, y, x + Int(Double(b.dx) * keep), y + Int(Double(b.dy + 6) * keep), 1, .propLine)
         }
     }
     if since.contains(where: { $0 < balloonFade - 0.1 }) { c.hline(x - 1, x + 1, y - 1, .balloonRed) }          // the knot

@@ -3571,6 +3571,7 @@ final class Pet {
         }
         for pt in particles where !(pt.life < 0.25 && Int(pt.life * 30) % 2 == 0) { drawParticle(&c, pt) }
         c.outline()
+        c.finishLines()
         tuckIntoWool(&c)
         if mode == .call { veilCall(&c) }
         if comet && burning > 0 {                            // the glow goes behind it, with no border
@@ -3785,6 +3786,7 @@ final class Pet {
         if family == .dog && species != .giraffe { pose.mouth = .tongue }
         drawPet(&c, species, pose, cx: cx)
         c.outline()
+        c.finishLines()
         return c.trimmed(1).image(palette, scale: 6)
     }
 }

@@ -10,6 +10,8 @@ enum Col: UInt8, CaseIterable {
          body, bodyShade, bodyLight, belly, bellyShade, mark, markShade, mark2, accent,
          nose, eye, eyeHi, inner, blush, mouth, tongue,
          wing, wingDark, beak, beakDark, feet, ring, speculum,
+         propLine,               // the usual dark line, for clothes and props (a pet's own line matches its coat: Canvas.finishLines)
+         dotCap, dotCapSpot,     // the tortoise's nightcap: blue with yellow dots
          // effects & props
          heart, lapDark, lapLight, screen, popRed, popCream, popYellow,
          star, zzz, sweat, note, ink2,
@@ -47,7 +49,7 @@ enum Col: UInt8, CaseIterable {
 }
 
 private let baseHex: [Col: UInt32] = [
-    .outline: 0x2b2738, .white: 0xffffff,
+    .outline: 0x2b2738, .propLine: 0x2b2738, .dotCap: 0x4878f0, .dotCapSpot: 0xf0d848, .white: 0xffffff,
     .body: 0xffffff, .bodyShade: 0xe3dfe6, .bodyLight: 0xffffff, .belly: 0xfff8ee, .bellyShade: 0xefe4d6,
     .mark: 0x8a6a5a, .markShade: 0x6e5246, .mark2: 0x4a3f45, .accent: 0xd9a066,
     .nose: 0xf29aa6, .eye: 0x3b2d2f, .eyeHi: 0xffffff, .inner: 0xffb8c4, .blush: 0xffb3b8,
@@ -312,7 +314,7 @@ struct Canvas {
     /// The colours that get an outline round them: all but the thin lines, smears, steam, feathers, pompoms and confetti. (Looked
     /// up for every cell of every drawing, so it's made once.)
     private static let solidCells: [Bool] = {
-        let thin: Set<Col> = [.fluff, .fluffLight, .fluffDark, .whisker, .spin1, .spin2, .spin3, .smear, .smearFaint, .heartSoft, .steam,
+        let thin: Set<Col> = [.propLine, .fluff, .fluffLight, .fluffDark, .whisker, .spin1, .spin2, .spin3, .smear, .smearFaint, .heartSoft, .steam,
                               .plume, .plumeShade, .plumeStem, .plumeLine, .quill, .confGold, .confPink, .confBlue,
                               .confGreen, .grass, .grassLight, .grassDark, .grassLine]
         let thinCells = Set(thin.map(\.rawValue))
@@ -334,6 +336,25 @@ struct Canvas {
             }
         }
         px = out
+    }
+
+    /// Clothes and things: every colour that isn't the pet's own, and plain white (a pet's white fur is `body` or `belly`).
+    private static let propCells: [Bool] = (0...255).map { $0 == Int(Col.white.rawValue) || ($0 > Int(Col.propLine.rawValue) && $0 != Int(Col.whisker.rawValue)) }
+
+    /// The very last step for a drawing of a pet: lines that touch clothes or a prop go back to the usual dark one, so only
+    /// the pet itself has the line that matches its coat.
+    mutating func finishLines() {
+        let line = Col.outline.rawValue, thin = Col.whisker.rawValue, table = Canvas.propCells
+        guard let b = bounds() else { return }
+        for y in b.1...b.3 {
+            for x in b.0...b.2 {
+                let v = px[y * w + x]
+                guard v == line || v == thin else { continue }
+                if table[Int(get(x - 1, y))] || table[Int(get(x + 1, y))] || table[Int(get(x, y - 1))] || table[Int(get(x, y + 1))] {
+                    px[y * w + x] = Col.propLine.rawValue
+                }
+            }
+        }
     }
 
     /// (minX, minY, maxX, maxY) of drawn cells.

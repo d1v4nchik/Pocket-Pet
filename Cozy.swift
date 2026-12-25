@@ -372,7 +372,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         let (t, ta) = pet(q)
         a = ta
         let dog = sp == .dalmatian
-        let tip: Col = sp == .fox ? .white : sp == .siamese || sp == .calico ? .mark : .body
+        let tip: Col = sp == .fox ? .belly : sp == .siamese || sp == .calico ? .mark : .body
         let paw: Col = sp == .siamese ? .mark : .body
         var tail = piece(c, sp == .siamese ? .mark : .body, [(49, 41, 48), (50, 41, 47)])
         for (x, y) in [(47, 47), (48, 47), (47, 48), (48, 48), (46, 49), (47, 49), (48, 49), (46, 50), (47, 50)] { tail.set(x, y, tip) }

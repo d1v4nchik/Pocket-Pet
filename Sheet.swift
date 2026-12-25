@@ -24,6 +24,7 @@ func renderSheet(_ path: String, only: String? = nil) {
         let a = drawPet(&c, sp, p, cx: canvasW / 2)
         drawBlower(&c, sp, a, length: p.blower)
         c.outline()
+        c.finishLines()
         cells.append((name, c, makePalette(sp.colors)))
     }
 
@@ -180,6 +181,7 @@ func renderSheet(_ path: String, only: String? = nil) {
             var c = Canvas(canvasW, canvasH)
             let a = drawPet(&c, .redPanda, p, cx: canvasW / 2)
             c.outline()
+            c.finishLines()
             cells.append(("PICKER", c.cropped(a.headX - 7, a.headTop - (o.hat != .none ? 8 : 3), a.headX + 7, a.headTop + 9), makePalette(Species.redPanda.colors)))
         }
     }
@@ -601,6 +603,7 @@ func renderRow(_ path: String, _ pets: [(Species, (inout Pose) -> Void)]) {
         var c = Canvas(canvasW, canvasH)
         drawPet(&c, sp, p, cx: canvasW / 2)
         c.outline()
+        c.finishLines()
         return (c.trimmed(0), makePalette(sp.colors))
     }
     let k = 6, gap = 6, pad = 10
@@ -627,6 +630,7 @@ func renderHatRack(_ path: String, _ sp: Species) {
             var c = Canvas(canvasW, canvasH)
             drawPet(&c, sp, p, cx: canvasW / 2)
             c.outline()
+            c.finishLines()
             cells.append(c)
         }
     }

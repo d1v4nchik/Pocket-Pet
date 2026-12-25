@@ -2446,6 +2446,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             var c = Canvas(canvasW, canvasH)
             drawPet(&c, sp, p, cx: canvasW / 2)
             c.outline()
+            c.finishLines()
             return c.trimmed(1).image(makePalette(sp.colors), scale: 6)
         }
     }
@@ -2460,6 +2461,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             var c = Canvas(canvasW, canvasH)
             drawPet(&c, sp, p, cx: canvasW / 2)
             c.outline()
+            c.finishLines()
             return c.trimmed(1).image(makePalette(sp.colors), scale: 6)
         }
     }
@@ -2481,6 +2483,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         var c = Canvas(canvasW, canvasH)
         drawPet(&c, sp, p, cx: canvasW / 2)
         c.outline()
+        c.finishLines()
         let img = c.trimmed(1).image(menuPalette(makePalette(sp.colors)), scale: 6)
         imageCache[key] = img
         return img
@@ -2501,6 +2504,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         var c = Canvas(canvasW, canvasH)
         let a = drawPet(&c, sp, p, cx: canvasW / 2)
         c.outline()
+        c.finishLines()
         let up = roomForHat || sp == .bat ? 8 : 4       // the bat's ears stick up
         let crop = sp == .turtle ? c.cropped(a.headX - 8, a.headTop - 1, a.headX + 8, a.headTop + 13)      // its whole round face
             : sp == .shark ? c.cropped(a.headX - 10, a.headTop - (roomForHat ? 8 : 3), a.headX + 10, a.headTop + 13)   // fin to chin

@@ -332,58 +332,64 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// Its own colours. The line round it is a deep shade of its coat (whiskers too), like the giraffe's (the goose keeps the usual one); clothes and
+    /// things keep the usual dark line (Canvas.finishLines).
     var colors: [Col: UInt32] {
         switch self {
         case .goose:
             return [.body: 0xffffff, .bodyShade: 0xdfe3ea, .wing: 0xeef1f5, .wingDark: 0xa9b3c1]
         case .ginger:
-            return [.body: 0xffa04a, .bodyShade: 0xe0823a, .mark: 0xdd7a2c, .belly: 0xfff1d8, .nose: 0xff9db4, .inner: 0xff9db4]
+            return [.body: 0xffa04a, .bodyShade: 0xe0823a, .mark: 0xdd7a2c, .belly: 0xfff1d8, .nose: 0xff9db4, .inner: 0xff9db4,
+                    .outline: 0x80330c, .whisker: 0x80330c]
         case .siamese:
             return [.body: 0xf6eee2, .bodyShade: 0xe0d4c4, .mark: 0x6f5c58, .belly: 0xfffaf2, .eye: 0x5fa0e6,
-                    .nose: 0x5a4846, .inner: 0x8f7a76]
+                    .nose: 0x5a4846, .inner: 0x8f7a76, .outline: 0x5a3324, .whisker: 0x5a3324]
         case .tuxedo:       // a grey tabby with a cream blaze, chest and toes
             return [.body: 0x7e7168, .bodyShade: 0x6c6058, .mark: 0x5d5047, .belly: 0xd8d1b5, .eye: 0x392c24,
-                    .nose: 0xe0889a, .inner: 0xd8d1b5, .mouth: 0xc9677a, .tongue: 0xe0889a, .outline: 0x392c24, .whisker: 0x392c24]
+                    .nose: 0xe0889a, .inner: 0xd8d1b5, .mouth: 0xc9677a, .tongue: 0xe0889a, .outline: 0x3d2413, .whisker: 0x3d2413]
         case .fox:
             return [.body: 0xfd921e, .bodyShade: 0xe27c12, .mark: 0xfd921e, .mark2: 0x5b5257, .belly: 0xffffff,
-                    .markShade: 0x8e6768, .eye: 0x2b2738, .nose: 0x2b2738, .inner: 0xffffff]
+                    .markShade: 0x8e6768, .eye: 0x2b2738, .nose: 0x2b2738, .inner: 0xffffff,
+                    .outline: 0x7a2606, .whisker: 0x7a2606]
         case .redPanda:     // cute Pinterest red pandas: soft salmon fur, white face markings, chocolate legs, arms and tummy, dark red ear insides
             return [.body: 0xd68468, .bodyShade: 0xbf6e55, .bodyLight: 0xe29a80, .belly: 0xfaf6f0, .bellyShade: 0xe8ddd2,
                     .mark: 0x5c2f24, .markShade: 0x47231b, .mark2: 0xa8442e, .accent: 0x6e2418,
                     .eye: 0x1a1010, .eyeHi: 0xffffff, .nose: 0x1a1010, .inner: 0x852e1e, .mouth: 0x852e1e, .tongue: 0xe58a95,
-                    .blush: 0xf4a0a0, .outline: 0x1a1010, .whisker: 0x1a1010]
+                    .blush: 0xf4a0a0, .outline: 0x4e120e, .whisker: 0x4e120e]
         case .turtle:       // the reference picture's colours: olive skin, brown shell, a blue nightcap with yellow dots
             return [.body: 0xa8a848, .bodyShade: 0x607818, .bodyLight: 0xb4b456, .mark: 0xa87830, .markShade: 0xa86030,
                     .mark2: 0xc0a860, .accent: 0x784800, .inner: 0xc07848, .belly: 0xc0a848, .bellyShade: 0xa89038,
                     .wing: 0x4878f0, .wingDark: 0x3a62cc, .ring: 0xf0d848, .tongue: 0x900000, .mouth: 0x161616,
-                    .eye: 0x161616, .eyeHi: 0xffffff, .outline: 0x161616, .blush: 0xf09090]
+                    .eye: 0x161616, .eyeHi: 0xffffff, .outline: 0x3c420a, .blush: 0xf09090, .whisker: 0x3c420a]
         case .parrot:       // a scarlet macaw, the reference's colours: red, a pale face, yellow and blue wings, a blue-edged tail
             return [.body: 0xe15635, .bodyShade: 0x9c3435, .mark: 0xd42e30, .markShade: 0x783c44, .belly: 0xdac7b9,
                     .accent: 0xffdd3d, .mark2: 0xffc10c, .wing: 0x378ada, .wingDark: 0x275fac, .speculum: 0x67b1d8,
                     .ring: 0x23b14b, .beak: 0xfaf6ed, .beakDark: 0x434a52, .nose: 0xf0dcaa, .inner: 0xd2a665,
-                    .feet: 0x525d7d, .eye: 0x434a52, .outline: 0x351f12]
+                    .feet: 0x525d7d, .eye: 0x434a52, .outline: 0x6b0f1e, .whisker: 0x6b0f1e]
         case .shark:        // the reference's soft blues, cream lips, a rosy mouth and a peachy belly
             return [.body: 0x6496b8, .bodyShade: 0x4a74a0, .bodyLight: 0x8ab8d6, .belly: 0xf0ece2, .mouth: 0x9a5a64, .tongue: 0xe07a68,
-                    .mark: 0xe8c4b4, .blush: 0xf4a0a8, .outline: 0x3a4560, .eye: 0x3a4560]
+                    .mark: 0xe8c4b4, .blush: 0xf4a0a8, .outline: 0x1c3c6c, .eye: 0x3a4560, .whisker: 0x1c3c6c]
         case .rat:          // a white rat: snowy fur, pink ears, nose, paws and tail, dark shiny eyes
             return [.body: 0xfbf8f4, .bodyShade: 0xe6ddd8, .mark: 0xf7d9dc, .inner: 0xf3a3b0, .nose: 0xf07f95, .feet: 0xf4aab6,
-                    .accent: 0xf2b3bc, .eye: 0x2e2230, .blush: 0xffc4cb, .tongue: 0xff98aa, .whisker: 0xb4a8b2, .outline: 0x3a2f3c]
+                    .accent: 0xf2b3bc, .eye: 0x2e2230, .blush: 0xffc4cb, .tongue: 0xff98aa, .whisker: 0xb4a8b2, .outline: 0x7a3a50]
         case .sheep:        // a Valais Blacknose: creamy white wool with a warm shadow underneath, a black face, tan horns
             return [.body: 0xfffbf2, .bodyShade: 0xf1e2c8, .bodyLight: 0xffffff, .belly: 0xfffbf2, .bellyShade: 0xe2c89e,
                     .mark2: 0x4a3c40, .markShade: 0x3a2f33, .eye: 0x17111a, .eyeHi: 0xffffff, .inner: 0xb8a8b0,
                     .blush: 0xec8ea6, .mouth: 0x8a3b52, .tongue: 0xff8fa6, .accent: 0xe8d2a8, .feet: 0xc4a274,
-                    .outline: 0x3a2e32, .whisker: 0x3a2e32]
+                    .outline: 0x533322, .whisker: 0x533322]
         case .giraffe:      // the reference picture's colours: pale yellow with an orange-cream shade, orange patches, a dark red line
             return [.body: 0xfef492, .bodyShade: 0xffc965, .mark: 0xef762d, .belly: 0xffffff, .blush: 0xfc8e73, .eye: 0x720b0e,
                     .outline: 0x720b0e, .whisker: 0x720b0e, .mouth: 0x9c3a4a, .tongue: 0x8a6aa8]
         case .calico:
-            return [.body: 0xffffff, .bodyShade: 0xdfe0e8, .mark: 0xf4a24a, .mark2: 0x3b3645, .belly: 0xffffff]
+            return [.body: 0xffffff, .bodyShade: 0xdfe0e8, .mark: 0xf4a24a, .mark2: 0x3b3645, .belly: 0xffffff,
+                    .outline: 0x5e2a0e, .whisker: 0x5e2a0e]
         case .dalmatian:
-            return [.body: 0xffffff, .bodyShade: 0xe6e3ee, .mark: 0x3a3440, .belly: 0xffffff, .nose: 0x3a3440]
+            return [.body: 0xffffff, .bodyShade: 0xe6e3ee, .mark: 0x3a3440, .belly: 0xffffff, .nose: 0x3a3440,
+                    .outline: 0x3a305c, .whisker: 0x3a305c]
         case .bat:
             return [.body: 0x4f4166, .bodyShade: 0x3d3252, .wing: 0x6a5785, .wingDark: 0x392e4e, .belly: 0x6f5f88,
                     .witch: 0x2a2533,   // a dark witch hat, so it doesn't melt into the purple bat
-                    .inner: 0xf08aac, .mark: 0x241f2e, .eye: 0x241f2e, .eyeHi: 0xffffff, .nose: 0x241f2e, .outline: 0x18141f]
+                    .inner: 0xf08aac, .mark: 0x241f2e, .eye: 0x241f2e, .eyeHi: 0xffffff, .nose: 0x241f2e, .outline: 0x26104e, .whisker: 0x26104e]
         }
     }
 }
@@ -1734,12 +1740,12 @@ private func drawSittingTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
         // over to one side with its pompom
         for (y, row) in turtleSitting.prefix(5).enumerated() {
             for (x, ch) in row.enumerated() where ch != "." && y >= 1 {
-                c.set(ox + x, hy + y, own ? .cap : (x * 3 + y * 5) % 7 == 0 ? .ring : .wing)
+                c.set(ox + x, hy + y, own ? .cap : (x * 3 + y * 5) % 7 == 0 ? .dotCapSpot : .dotCap)
             }
         }
-        c.hline(ox + 8, ox + 10, hy, own ? .cap : .wing)                                             // the cap's rounded crown
+        c.hline(ox + 8, ox + 10, hy, own ? .cap : .dotCap)                                             // the cap's rounded crown
         for x in 4...15 { c.set(ox + x, hy + 5, own ? .capTrim : .white) }                               // the brim
-        c.set(ox + 16, hy + 5, own ? .cap : .wing); c.set(ox + 16, hy + 6, own ? .cap : .wing); c.set(ox + 17, hy + 6, own ? .cap : .wing)
+        c.set(ox + 16, hy + 5, own ? .cap : .dotCap); c.set(ox + 16, hy + 6, own ? .cap : .dotCap); c.set(ox + 17, hy + 6, own ? .cap : .dotCap)
         c.rect(ox + 16, hy + 7, 2, 2, own ? .capTrim : .white)                                           // the pompom
     }
     if p.blush { c.set(ox + 4, oy + 9, .blush); c.set(ox + 14, oy + 9, .blush) }
@@ -1779,7 +1785,7 @@ private func drawSittingTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
 private let turtleOwnCap = turtleColors.merging(["B": .cap, "Y": .cap, "W": .capTrim]) { $1 }
 
 private let turtleColors: [Character: Col] = ["G": .body, "D": .bodyShade, "M": .mark, "S": .markShade, "L": .mark2, "E": .accent,
-    "R": .inner, "P": .belly, "B": .wing, "Y": .ring, "W": .white, "T": .tongue, "K": .outline]
+    "R": .inner, "P": .belly, "B": .dotCap, "Y": .dotCapSpot, "W": .white, "T": .tongue, "K": .outline]
 
 /// Where its balloons are tied, on top of its shell.
 func turtleKnot(cx: Int, g: Int) -> (x: Int, y: Int) {
