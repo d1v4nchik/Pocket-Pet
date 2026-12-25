@@ -234,12 +234,12 @@ struct MusicCardView: View {
 
     var body: some View {
         let sp = player
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 11) {
-                Art(url: sp.song?.art, size: 46, key: sp.song?.id)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(sp.song?.name ?? "Playing in \(sp.appName)").font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text(sp.song?.artist ?? "").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 9) {
+                Art(url: sp.song?.art, size: 36, key: sp.song?.id)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(sp.song?.name ?? "Playing in \(sp.appName)").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Text(sp.song?.artist ?? "").font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Button {
@@ -248,8 +248,8 @@ struct MusicCardView: View {
                     else { query = ""; sp.clearResults() }
                     model.tick &+= 1
                 } label: {
-                    Image(systemName: searching ? "xmark" : "magnifyingglass").font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary).frame(width: 26, height: 26).contentShape(Rectangle())
+                    Image(systemName: searching ? "xmark" : "magnifyingglass").font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary).frame(width: 24, height: 24).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(searching ? "Close search" : "Search and play")
@@ -265,28 +265,25 @@ struct MusicCardView: View {
             // only ticks while playing, and only while the card is up
             TimelineView(.periodic(from: .now, by: sp.playing ? 1 : 3600)) { _ in
                 let dur = sp.song?.duration ?? 0, at = sp.elapsed
-                VStack(spacing: 3) {
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.primary.opacity(0.12))
-                            Capsule().fill(Look.today?.accent ?? Color.accentColor).frame(width: dur > 0 ? g.size.width * min(1, at / dur) : 0)
-                        }
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.12))
+                        Capsule().fill(Look.today?.accent ?? Color.accentColor).frame(width: dur > 0 ? g.size.width * min(1, at / dur) : 0)
                     }
-                    .frame(height: 3)
-                    HStack {
-                        Text(clock(at)); Spacer(); Text(clock(dur))
-                    }
-                    .font(.system(size: 9.5).monospacedDigit()).foregroundStyle(.secondary)
                 }
+                .frame(height: 3)
+                .padding(.vertical, 3).contentShape(Rectangle())        // easier to point at, for the times
+                .help(dur > 0 ? "\(clock(at)) of \(clock(dur))" : "")
+                .padding(.vertical, -3)
             }
             HStack(spacing: 0) {
-                if sp.full { button("shuffle", 12, on: sp.shuffle) { sp.setShuffle(!sp.shuffle) } }
+                if sp.full { button("shuffle", 10.5, on: sp.shuffle) { sp.setShuffle(!sp.shuffle) } }
                 Spacer()
-                button("backward.fill", 14) { sp.previous() }
-                button(sp.playing ? "pause.fill" : "play.fill", 20) { sp.playPause() }
-                button("forward.fill", 14) { sp.next() }
+                button("backward.fill", 12) { sp.previous() }
+                button(sp.playing ? "pause.fill" : "play.fill", 16) { sp.playPause() }
+                button("forward.fill", 12) { sp.next() }
                 Spacer()
-                if sp.full { button("repeat", 12, on: sp.repeating) { sp.setRepeat(!sp.repeating) } }
+                if sp.full { button("repeat", 10.5, on: sp.repeating) { sp.setRepeat(!sp.repeating) } }
             }
             // search and play, right here (when you open it)
             if searching || plainGlass {
@@ -344,8 +341,8 @@ struct MusicCardView: View {
             }
             }
         }
-        .padding(14)
-        .frame(width: 262)
+        .padding(.horizontal, 11).padding(.top, 10).padding(.bottom, 6)
+        .frame(width: 212)
         .card()
     }
 
@@ -355,7 +352,7 @@ struct MusicCardView: View {
         Button { action(); model.tick &+= 1 } label: {
             Image(systemName: symbol).font(.system(size: size))
                 .foregroundStyle(on == false ? .secondary : .primary)
-                .frame(width: 34, height: 30).contentShape(Rectangle())
+                .frame(width: 32, height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
