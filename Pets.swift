@@ -701,7 +701,7 @@ private func ringedTail(_ c: inout Canvas, _ pts: [(Double, Double)], _ w: Int, 
 /// Front-facing head, 9 wide. hx/ht = top-left of the head itself; ears sit above, floppy ears at the sides.
 private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ p: Pose) {
     let q = sp.quad
-    let dog = sp.family == .dog
+    let dog = sp.family == .dog, flat = p.earsFlat && sp.family == .cat && q.coat != .redPanda
     let earCol: Col = q.coat == .points ? .mark : .body
     let leftEar: Col = q.coat == .calico ? .mark2 : earCol
     let rightEar: Col = q.coat == .calico ? .mark : earCol
@@ -711,6 +711,13 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
             c.hline(hx - 1, hx, ht, leftEar); c.set(hx - 2, ht - 1, leftEar); c.set(hx - 1, ht - 1, leftEar)
             c.hline(hx + 8, hx + 9, ht, rightEar); c.set(hx + 10, ht - 1, rightEar); c.set(hx + 9, ht - 1, rightEar)
             c.set(hx - 1, ht, .inner); c.set(hx + 9, ht, .inner)
+        } else if flat {
+            // folded down to the sides, soft little triangles with the pink showing, on a rounder head
+            for (y, a, b) in [(0, -1, 1), (1, -3, 0), (2, -4, 0), (3, -3, -1)] {
+                c.hline(hx + a, hx + b, ht + y, leftEar); c.hline(hx + 8 - b, hx + 8 - a, ht + y, rightEar)
+            }
+            c.hline(hx - 2, hx - 1, ht + 2, .inner); c.hline(hx + 9, hx + 10, ht + 2, .inner)
+            c.hline(hx + 2, hx + 6, ht - 1, .body)
         } else if p.earsFlat {
             c.hline(hx - 2, hx + 1, ht + 1, leftEar); c.set(hx - 2, ht + 2, leftEar)
             c.hline(hx + 7, hx + 10, ht + 1, rightEar); c.set(hx + 10, ht + 2, rightEar)
@@ -746,7 +753,7 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
         for x in [hx + 3, hx + 5] { c.set(x, ht, .mark); c.set(x, ht + 1, .mark) }
         c.set(hx, ht + 3, .mark); c.set(hx + 8, ht + 3, .mark)
         c.set(hx + 4, ht + 2, .belly); c.set(hx + 4, ht + 3, .belly)
-        for y in [ht + 2, ht + 4] { c.hline(hx - 2, hx - 1, y, .whisker); c.hline(hx + 9, hx + 10, y, .whisker) }
+        for y in flat ? [ht + 4] : [ht + 2, ht + 4] { c.hline(hx - 2, hx - 1, y, .whisker); c.hline(hx + 9, hx + 10, y, .whisker) }
     case .fox:
         // white cheeks that flare out past the face, dark backs to the ears
         c.hline(hx - 1, hx + 1, ht + 4, .belly); c.hline(hx + 7, hx + 9, ht + 4, .belly)
@@ -807,13 +814,15 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
     switch p.mouth {
     case .closed:
         if !fox && q.coat != .redPanda { c.set(hx + 3, my, .bodyShade); c.set(hx + 5, my, .bodyShade) }
+    case .open where flat && p.eyes == .wide:              // a tiny open mouth: excited, not cross
+        c.set(hx + 3, my, .bodyShade); c.set(hx + 5, my, .bodyShade); c.set(hx + 4, my, .mouth); c.set(hx + 4, my + 1, .tongue)
     case .open:
         c.hline(hx + 3, hx + 5, my, .mouth); c.set(hx + 4, my + 1, .mouth)
     case .tongue:
         if dog { c.hline(hx + 3, hx + 5, my, .mouth); c.rect(hx + 4, my + 1, 1, 2, .tongue) }
         else { c.set(hx + 3, my, .mouth); c.set(hx + 5, my, .mouth); c.set(hx + 4, my + 1, .tongue) }
     }
-    if p.blush { c.set(hx + 1, ht + 4, .blush); c.set(hx + 7, ht + 4, .blush) }
+    if p.blush || (flat && p.eyes == .wide) { c.set(hx + 1, ht + 4, .blush); c.set(hx + 7, ht + 4, .blush) }
 }
 
 private func quadAnchors(_ hx: Int, _ ht: Int) -> Anchors {

@@ -922,11 +922,11 @@ extension Pet {
         // right down in the wool, never perched on its hat (it starts out behind that, and shoves it off)
         let back = perchedOn == .back && social != .ride
         let behind = social == .ride ? CGFloat(h.hatPlay?.pipBack ?? 0) * CGFloat(h.facing) : 0
-        let wool = back && h.species == .sheep, shell = back && h.species == .turtle, cat = (wool || shell) && family == .cat
-        let topX = cat ? h.x - CGFloat(h.facing) * (wool ? 6 : 4) * h.s : back ? h.backX : h.x + (CGFloat(h.head.x - cx) - behind) * h.s
+        let wool = back && h.species == .sheep, cat = wool && family == .cat
+        let topX = cat ? h.x - CGFloat(h.facing) * 6 * h.s : back ? h.backX : h.x + (CGFloat(h.head.x - cx) - behind) * h.s
         // on a fleece it sinks in, a touch too far at first and then back up; its lower half's in the wool (`tuckIntoWool`)
         let settle = CGFloat(clamp(landedUp / 0.35, 0, 1)), sunk = (cat ? 4 : 2) * settle + (settle < 1 ? 2 * sin(.pi * settle) : 0)
-        let topY = back ? h.backTop - s - (wool || cat ? sunk.rounded() * h.s : 0) : (CGFloat(chh - 1 - h.head.y) - 2) * h.s          // nestled into the bangs a little
+        let topY = back ? h.backTop - s - (wool ? sunk.rounded() * h.s : 0) : (CGFloat(chh - 1 - h.head.y) - 2) * h.s          // nestled into the bangs a little
         let k = CGFloat(rideHop)
         x = rideStart + (topX - rideStart) * k
         y = h.y
@@ -934,11 +934,10 @@ extension Pet {
         hopV = 0; leapV = 0; edge = 0
     }
 
-    /// On a tortoise's shell the cat drapes itself over the dome.
     /// Sat on Puff's back: whatever of it is down in the fleece doesn't show, so the wool comes up round it in soft tufts
     /// (and its head's behind Puff's curls, not stuck on top of them).
     func tuckIntoWool(_ c: inout Canvas) {
-        guard let h = riding, h.species == .sheep || (h.species == .turtle && family == .cat), perchedOn == .back, social != .ride, rideHop >= 1 else { return }
+        guard let h = riding, h.species == .sheep, perchedOn == .back, social != .ride, rideHop >= 1 else { return }
         let fleece = h.canvas, tufts = [1, 2, 2, 1, 2, 3, 3, 2]
         for col in 0..<c.w {
             let hc = h.cx + Int(((x + CGFloat(col - cx) * s - h.x) / h.s).rounded())
@@ -946,11 +945,9 @@ extension Pet {
             var top = fleece.h - 8                                     // up the fleece from its middle to the top of it here
             guard fleece.px[top * fleece.w + hc] != 0 else { continue }
             while top > 0 && fleece.px[(top - 1) * fleece.w + hc] != 0 { top -= 1 }
-            let hard = h.species == .turtle, deep = hard ? 4 : (hc - h.cx) * h.facing > -3 ? 1 : tufts[hc % tufts.count]              // its curls stay whole
+            let deep = (hc - h.cx) * h.facing > -3 ? 1 : tufts[hc % tufts.count]              // its curls stay whole
             let line = h.hopY + CGFloat(fleece.h - 1 - top - deep) * h.s
             for row in 0..<c.h where hopY + CGFloat(c.h - 1 - row) * s <= line + 0.5 { c.px[row * c.w + col] = 0 }
-            // on the shell its tummy ends in a line of its own, bent round the dome
-            if hard, let foot = (0..<c.h).last(where: { c.px[$0 * c.w + col] != 0 }) { c.px[foot * c.w + col] = Col.outline.rawValue }
         }
     }
 
@@ -1115,7 +1112,7 @@ extension Pet {
         switch social {
         case .act:
             idlePose(&p)
-            if family == .cat, let h = riding, h.species == .sheep || h.species == .turtle, perchedOn == .back {
+            if family == .cat, let h = riding, h.species == .sheep, perchedOn == .back {
                 if climbing != 0 { p.stance = .leap; p.eyes = .open; p.tailUp = true; p.mouth = .closed }
                 else {
                     p.stance = .lie; p.nest = true; p.tailUp = false; p.bob = 0; p.arm = .rest

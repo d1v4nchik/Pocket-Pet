@@ -492,8 +492,7 @@ extension Pet {
 
         // Cats and the rest
         case (.ginger, .turtle):      // a warm shell in the sun: the cat gets on and lies down
-            // (from behind, like onto Puff, and the tortoise carries it off for a slow little ride)
-            return .beats([Beat(.to(1, 30, .sniff), .act(.lie), 1), Beat(.off(5, 26, .sit), .away(.stand), 1.4), Beat(.be(.wiggle), .keep, 1), Beat(.perch(.back, .lie), .keep, 2.6), Beat(.keep, .off(12, 7, .stand), 3, answers: "HMM.", love: true),
+            return .beats([Beat(.to(1, 30, .sniff), .act(.lie), 1), Beat(.perch(.back, .stand), .act(.stand), 0.8), Beat(.act(.lie), .act(.stand), 3), Beat(.act(.lie), .off(12, 7, .stand), 2.5, answers: "HMM.", love: true),
                            Beat(.down, .act(.stand), 0.8), Beat(.act(.stretch), .act(.lie), 1.8)])
         case (.siamese, .turtle):     // tells the tortoise all about its day; the tortoise nods along
             return .beats([Beat(.be(.speak), .act(.nod), 1.8, says: "MEOW MEOW!"), Beat(.be(.speak), .act(.nod), 1.8, says: "MROW MEOW!"), Beat(.be(.speak), .act(.nod), 1.8, says: "MEOWWW?"),
