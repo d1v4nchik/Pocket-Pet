@@ -189,59 +189,104 @@ var popcornAt: (x: Int, y: Int)?
 
 /// Puts a pet's own styles over the usual ones it's drawn with.
 func dressGear(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ g: Gear, popcorn: (x: Int, y: Int)?) {
-    if g.phones != .classic && p.phones { stylePhones(&c, g.phones, sp, topped: p.outfit.hat == .none && !p.nightcap) }
+    if g.phones != .classic && p.phones { stylePhones(&c, g.phones, sp, topped: p.outfit.hat == .none && !p.nightcap, curled: p.stance == .curl, above: sp == .shark && (p.stance == .fly || p.stance == .leap)) }
     if g.cap != .classic { styleCap(&c, g.cap) }
     if g.laptop != .classic && p.prop == .laptop { styleLaptop(&c, g.laptop) }
     if let at = popcorn, let snack = g.snack, let art = snack.picture { swapSnack(&c, snack, art, at) }
 }
 
-private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: Bool) {
-    let band = Col.phones.rawValue, pad = Col.phonesPad.rawValue
-    var bandCells: [(x: Int, y: Int)] = [], pads: [(x: Int, y: Int)] = []
+private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: Bool, curled: Bool = false, above: Bool = false) {
+    let bandCol = Col.phones.rawValue, padCol = Col.phonesPad.rawValue
+    var band: [(x: Int, y: Int)] = [], pads: [(x: Int, y: Int)] = []
     for y in 0..<c.h { for x in 0..<c.w {
         let v = c.px[y * c.w + x]
-        if v == band { bandCells.append((x, y)) } else if v == pad { pads.append((x, y)) }
+        if v == bandCol { band.append((x, y)) } else if v == padCol { pads.append((x, y)) }
     } }
-    for p in bandCells { c.set(p.x, p.y, s.band) }
-    for p in pads { c.set(p.x, p.y, s.pad) }
-    if s == .fluffy { pompoms(&c, pads) }
-    let grand = [.redPanda, .bat, .giraffe].contains(sp)       // big ears or horns of its own standing up beside the band
+    guard let l = pads.map({ $0.x }).min(), let r = pads.map({ $0.x }).max(), let t = pads.map({ $0.y }).min() else { return }
+    // a white band would vanish on white fur, and the bear's cream pads on Noodle's yellow
+    let pale = s == .sprout && [.goose, .rat, .sheep, .dalmatian, .siamese].contains(sp)
+    let look = pale ? Col.mint : s.band, pad = s == .bear && sp == .giraffe ? Col.cookieDark : s.pad
+    for p in pads { c.set(p.x, p.y, pad) }
+    if sp == .redPanda && !curled && !band.isEmpty {      // over the front of its big ears, from pad to pad
+        for x in (l + 2)..<(r - 1) where c.get(x, t) != 0 && !band.contains(where: { $0.x == x && $0.y == t }) { band.append((x, t)) }
+    }
+    for p in band { c.set(p.x, p.y, look) }
+    if above { phonesFromAbove(&c, s, pads); return }
+    if s == .fluffy { pompoms(&c, sp, l, r, t) }
+    guard topped, let top = band.map({ $0.y }).min() else { return }
+    if s == .fluffy { earsUp(&c, sp, band.map { $0.x }, top) }
+    guard let art = s.topper else { return }
+    let grand = [.redPanda, .bat].contains(sp) && !curled      // big ears of its own standing up beside the band
     if grand && (s == .cat || s == .bear) { return }
-    guard topped, let top = bandCells.map({ $0.y }).min() else { return }
-    if s == .fluffy { earsUp(&c, sp, bandCells.map { $0.x }, top) }
-    guard let t = s.topper else { return }
-    let row = bandCells.filter { $0.y <= top + 1 }.map { $0.x }, l = row.min()!, r = row.max()!, w = t.rows[0].count
-    let y = top - t.rows.count
-    if !t.pair { c.sprite((l + r + 1) / 2 - w / 2, y + 1, t.rows, t.map) }           // growing out of the band
-    else if r - l >= 2 * w && !grand {
-        // its own ears are tucked in under the band
-        let keep: Set<UInt8> = [Col.handle.rawValue, Col.umbA.rawValue, Col.umbB.rawValue]        // its umbrella
-        for yy in max(0, top - 4)..<top { for x in l...r where !keep.contains(c.get(x, yy)) { c.set(x, yy, .clear) } }
-        c.sprite(l, y, t.rows, t.map); c.sprite(r - w + 1, y, t.rows.map { String($0.reversed()) }, t.map)
-    } else { c.sprite((l + r + 1) / 2 - w / 2, y, t.rows, t.map) }     // side on, only the near one
+    let wide = r - l > 14                                       // a high arch: what stands on it goes a little down its sides
+    let row = band.filter { $0.y <= top + (wide ? 2 : 1) }.map { $0.x }, w = art.rows[0].count
+    let (from, to) = (row.min()!, row.max()!), mid = (from + to + 1) / 2, y = top - art.rows.count
+    if !art.pair { c.sprite(mid - w / 2, y + 1, art.rows, art.map) }           // growing out of the band
+    else if grand {                                            // the frog's eyes in front of its ears, with green lids to show up on them
+        let eye = ["LLLL", "LWWL", "LWKL"], map = art.map.merging(["L": .leaf]) { a, _ in a }
+        c.sprite(l + 2, y - 1, eye, map); c.sprite(r - 5, y - 1, eye.map { String($0.reversed()) }, map)
+    }
+    else if to - from >= 2 * w {
+        // a cat's or fox's own ears are tucked in under the band
+        if tuckedEars.contains(sp) {
+            let keep: Set<UInt8> = [Col.handle.rawValue, Col.umbA.rawValue, Col.umbB.rawValue]        // its umbrella
+            for yy in max(0, top - 4)..<top { for x in from...to where !keep.contains(c.get(x, yy)) { c.set(x, yy, .clear) } }
+        }
+        for (x, rows) in [(from, art.rows), (to - w + 1, art.rows.map { String($0.reversed()) })] {
+            let foot = band.filter { $0.x >= x && $0.x < x + w }.map { $0.y }
+            let high = foot.min() ?? top
+            c.sprite(x, high - rows.count, rows, art.map)
+            for xx in x..<(x + w) { for yy in high..<max(high, foot.max() ?? high) where c.get(xx, yy) == 0 { c.set(xx, yy, look) } }    // no gap under it
+        }
+    } else { c.sprite(mid - w / 2, y, art.rows, art.map) }     // side on, only the near one
 }
+
+private let tuckedEars: [Species] = [.ginger, .siamese, .tuxedo, .calico, .fox]
 
 /// A cat's or fox's own ears standing up over a thin band, not tucked in under it.
 private func earsUp(_ c: inout Canvas, _ sp: Species, _ band: [Int], _ top: Int) {
-    guard [.ginger, .siamese, .tuxedo, .calico, .fox].contains(sp), let l = band.min(), let r = band.max(), r - l >= 8 else { return }
+    guard tuckedEars.contains(sp), let l = band.min(), let r = band.max(), r - l >= 8 else { return }
     let tips = (l...r).filter { c.get($0, top - 1) != 0 }
+    guard let far = tips.last, let fur = Col(rawValue: c.get(far, top - 1)) else { return }        // (its back can be behind the near one)
     for (x, tip, rows) in [(l + 1, tips.first, ["E..", "EE.", "EIE"]), (r - 3, tips.last, ["..E", ".EE", "EIE"])] {
-        guard let tip, let fur = Col(rawValue: c.get(tip, top - 1)) else { continue }
-        c.set(tip, top - 1, .clear); c.sprite(x, top - 3, rows, ["E": fur, "I": .inner])
+        if let tip, c.get(tip, top - 1) == fur.rawValue { c.set(tip, top - 1, .clear) }
+        c.sprite(x, top - 3, rows, ["E": fur, "I": .inner])
     }
 }
 
-/// Fluffy earmuffs: a pompom over each pad, out to the side so its face stays clear, smaller on a small head seen from the
-/// front. They have a ragged line of their own in a darker pink instead of the hard dark one, which makes them look soft.
-private func pompoms(_ c: inout Canvas, _ pads: [(x: Int, y: Int)]) {
-    guard let l = pads.map({ $0.x }).min(), let r = pads.map({ $0.x }).max(), let t = pads.map({ $0.y }).min() else { return }
-    let small = (6..<15).contains(r - l)
-    let puff = small ? [".dhd.", "dhhmd", "hhhmm", "dhmmd", ".dmd."]
-                     : ["..dd.d.", ".dhhmdd", "dhhhmm.", "dhhmmmd", ".hmmmmd", "ddmmmd.", "..d.dd."]
-    let map: [Character: Col] = ["d": .fluffDark, "h": .fluffLight, "m": .fluff], w = puff.count, y = t - (small ? 1 : 2)
+private let fluff: [Character: Col] = ["d": .fluffDark, "h": .fluffLight, "m": .fluff]
+private let littlePuff = [".dhd.", "dhhmd", "hhhmm", "dhmmd", ".dmd."]
+
+/// Fluffy earmuffs: a pompom over each pad, big only on the big round heads seen from the front, so its face stays clear.
+/// They have a ragged line of their own in a darker pink instead of the hard dark one, which makes them look soft.
+private func pompoms(_ c: inout Canvas, _ sp: Species, _ l: Int, _ r: Int, _ t: Int) {
+    let big = ["..dd.d.", ".dhhmdd", "dhhhmm.", "dhhmmmd", ".hmmmmd", "ddmmmd.", "..d.dd."]
+    let puff = r - l > 14 ? big : littlePuff, w = puff.count, y = t - (w == 7 ? 2 : 1), out = sp == .bat ? 1 : 0
     if r - l > 5 {
-        c.sprite(l + 3 - w, y, puff.map { String($0.reversed()) }, map); c.sprite(r - 2, y, puff, map)
-    } else { c.sprite(l - w / 2 + 1, y, puff, map) }          // side on: only the near one
+        c.sprite(l + 3 - w - out, y, puff.map { String($0.reversed()) }, fluff); c.sprite(r - 2 + out, y, puff, fluff)
+    } else { c.sprite((l + r) / 2 - 2, y, puff, fluff) }      // side on: only the near one
+}
+
+/// Bubbles swimming, seen from above: the band lies across its head, a pad at each end, and what stands on it is seen from
+/// the top.
+private func phonesFromAbove(_ c: inout Canvas, _ s: Phones, _ pads: [(x: Int, y: Int)]) {
+    func middle(_ p: [(x: Int, y: Int)]) -> (x: Double, y: Double) {
+        (Double(p.reduce(0) { $0 + $1.x }) / Double(p.count), Double(p.reduce(0) { $0 + $1.y }) / Double(p.count))
+    }
+    let m = middle(pads)
+    let across = pads.map { abs(Double($0.x) - m.x) }.max()! > pads.map { abs(Double($0.y) - m.y) }.max()!        // swimming up or down
+    func first(_ p: (x: Int, y: Int)) -> Bool { across ? Double(p.x) < m.x : Double(p.y) < m.y }
+    let ends = [pads.filter(first), pads.filter { !first($0) }].filter { !$0.isEmpty }.map(middle)
+    guard ends.count == 2 else { return }
+    func at(_ k: Double) -> (Int, Int) { (Int((ends[0].x + (ends[1].x - ends[0].x) * k).rounded()), Int((ends[0].y + (ends[1].y - ends[0].y) * k).rounded())) }
+    switch s {
+    case .classic: break
+    case .fluffy: for k in [0.0, 1.0] { let (x, y) = at(k); c.sprite(x - 2, y - 2, littlePuff, fluff) }
+    case .sprout: let (x, y) = at(0.5); c.sprite(x - 1, y - 2, ["LL.", "LLL", ".DD", "LLL", "LL."], ["L": .leaf, "D": .leafDark])
+    case .cat, .bear, .frog:
+        let (out, inner): (Col, Col) = s == .cat ? (.catBand, .bowPink) : s == .bear ? (.cookieDark, .bread) : (.page, .lens)
+        for k in [0.28, 0.72] { let (x, y) = at(k); c.rect(x - 1, y - 1, 3, 2, out); c.set(x, y - (k < 0.5 ? 1 : 0), inner) }
+    }
 }
 
 private func styleLaptop(_ c: inout Canvas, _ s: Laptop) {

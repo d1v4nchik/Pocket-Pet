@@ -288,7 +288,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         for y in 5..<46 {
             for x in 0..<64 {
                 let v = t.get(x, y)
-                guard v != 0, !book.contains(v), y < 42 || (x >= 25 && x <= 39) else { continue }
+                guard v != 0, y < 38 || !book.contains(v), y < 42 || (x >= 25 && x <= 39) else { continue }
                 if v == line && ((y >= 43 && !(29...35).contains(x)) || (y == 45 && !(31...33).contains(x))) { continue }
                 h.px[(y - 5) * 64 + x] = v
             }
@@ -315,8 +315,10 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         var h = Canvas(64, 52)
         for y in 0...28 { for x in 0..<64 where t.get(x, y) != 0 { h.px[(y + drop) * 64 + x] = t.get(x, y) } }
         if p.outfit.hat == .none && !p.nightcap {                             // the tip of its tail, held up behind its head
-            for y in 0..<(19 + drop) { for x in 30...33 { h.px[y * 64 + x] = 0 } }
-            h.hline(30, 33, 19 + drop, .outline)
+            // (headphones: only what's above them and the bits of tail, the band runs on across its head)
+            let tail: Set<UInt8> = [Col.feet.rawValue, Col.accent.rawValue]
+            for y in 0..<(19 + drop) { for x in 30...33 where !p.phones || tail.contains(h.px[y * 64 + x]) { h.px[y * 64 + x] = 0 } }
+            if !p.phones { h.hline(30, 33, 19 + drop, .outline) }
         }
         c.paste(h) { _, _ in true }
         drawMug(&c, 31, 44 - up, own, small: true)

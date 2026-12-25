@@ -3505,14 +3505,14 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         }
         if let x0 = inner.map({ $0.0 }).min(), let x1 = inner.map({ $0.0 }).max(),
            let y0 = inner.map({ $0.1 }).min(), let y1 = inner.map({ $0.1 }).max() {
-            let ux = (x0 + x1) / 2, uy = (y0 + y1) / 2
+            let ux = (x0 + x1) / 2 + 2, uy = (y0 + y1) / 2          // in on its head, not hanging off the back with its ear
             let hat = (p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower) || p.nightcap
-            if !hat, let (hx, hy) = rf("h") {
+            if !hat {
                 // seen side on, the band goes straight up from the cup and over the top of its head (across it, away
                 // from you), so it shows as a short upright strap rising from the cup, rounding over its crown
-                let top = oy + hy - 1
-                for yy in stride(from: top, to: uy - 2, by: 1) { c.set(ux + 1, yy, .phones) }
-                c.set(ux + 2, top - 1, .phones); c.set(ux + 3, top - 1, .phones)
+                let crown = (ux + 1...ux + 3).map { x in (max(0, uy - 9)..<uy).first { c.get(x, $0) != 0 } ?? uy - 2 }
+                for (i, y) in crown.enumerated() { c.set(ux + 1 + i, y, .phones) }
+                for yy in stride(from: crown[0], to: uy - 2, by: 1) { c.set(ux + 1, yy, .phones) }
             }
             c.sprite(ux - 2, uy - 2, [".KKK.", "KPPPK", "KPPPK", "KPPPK", ".KKK."], ["K": .phones, "P": .phonesPad])
         }
@@ -3725,6 +3725,8 @@ private func sheepPhones(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top
     guard p.phones else { return }
     for y in (fy + 2)...(fy + 3) { for x in [fx - 2, fx - 1, fx + 13, fx + 14] {          // its ears tucked right under the cups
         let v = c.get(x, y); if v == Col.mark2.rawValue || v == Col.markShade.rawValue { c.set(x, y, .body) } } }
+    // its wool fills out the arch, so the band lies on it all the way over
+    for y in top...(fy + 1) { for x in (fx - (y == top ? 1 : 2))...(fx + (y == top ? 13 : 14)) where c.get(x, y) == 0 { c.set(x, y, .body) } }
     for y in (top + 1)...(fy + 1) { c.set(fx - 3, y, .phones); c.set(fx + 15, y, .phones) }
     c.set(fx - 2, top, .phones); c.set(fx + 14, top, .phones)
     c.hline(fx - 1, fx + 13, top - 1, .phones)
@@ -4156,7 +4158,9 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             }
             c.rect(hx - half - 2, top - 1, 2, 3, .phonesPad); c.rect(hx + half + 1, top - 1, 2, 3, .phonesPad)
         } else {
-            if band { c.hline(hx - half - 1, hx + half + 1, top - 2, .phones) }
+            // (down on its head where no ears of its own lift it)
+            let low = band && !(hx - half...hx).contains { c.get($0, top - 1) != 0 && c.get($0, top - 1) != Col.outline.rawValue }
+            if band { c.hline(hx - half - 1, hx + half + 1, top - (low ? 1 : 2), .phones) }
             c.rect(hx - half - 1, top - (band ? 1 : 0), 1, band ? 2 : 1, .phones); c.rect(hx + half + 1, top - (band ? 1 : 0), 1, band ? 2 : 1, .phones)
             c.rect(hx - half - 2, top + 1, 2, 3, .phonesPad); c.rect(hx + half + 1, top + 1, 2, 3, .phonesPad)
         }
