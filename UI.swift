@@ -141,7 +141,7 @@ struct Tile: View {
 
 /// Small pixel pictures in one color, for buttons.
 enum Glyph {
-    case snowflake, sound, gravity, pets, drop, paw, gear
+    case snowflake, sound, gravity, pets, drop, paw, gear, palette
     var rows: [String] {
         switch self {
         case .snowflake: return [".....#.#.....",
@@ -213,6 +213,16 @@ enum Glyph {
                             "..#######..",
                             ".#..###..#.",
                             "....###...."]
+        case .palette: return ["...#####....",
+                               ".####..###..",
+                               ".#..#..####.",
+                               "##..#####..#",
+                               "#########..#",
+                               "#..#########",
+                               "#..#####....",
+                               "#######.....",
+                               ".######.....",
+                               "...#####...."]
         }
     }
 }
@@ -1069,6 +1079,8 @@ struct RootView: View {
                 line
                 switchRow(.snowflake, "Seasonal looks", "The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year. Pick which ones in More settings › Holidays",
                           world.seasonalLooks) { world.seasonalLooks.toggle(); world.save() }
+                line
+                switchRow(.palette, "Colourful icons", "The foods, toys, buttons and pets in this menu in their own colours. Off: gray", world.colorIcons) { world.colorIcons.toggle(); world.save() }
                 line
                 switchRow(.pets, "Several pets", "Up to five on your desktop together. Pick them in the Pets tab", world.multiPets) { world.setMultiPets(!world.multiPets) }
             }

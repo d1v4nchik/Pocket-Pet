@@ -311,7 +311,7 @@ func renderSheet(_ path: String, only: String? = nil) {
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
 }
 
-/// Renders the control panel to a PNG (for checking the UI): `PocketPet --panel out.png <tab> [dark] [--season winter|none]`
+/// Renders the control panel to a PNG (for checking the UI): `PocketPet --panel out.png <tab> [dark] [color] [--season winter|none]`
 @MainActor func renderPanel(_ path: String, tab: Int) {
     plainGlass = true
     let w = World()
@@ -332,6 +332,7 @@ func renderSheet(_ path: String, only: String? = nil) {
     if tab == 2 || tab == 20 { w.ui.tab = 2; w.player.preview(connected: tab == 20) }
     w.hidden = false                // windows were never shown; this just keeps the menu's header normal
     w.seasonalLooks = true
+    w.colorIcons = CommandLine.arguments.contains("color")
     w.pet.mode = .idle
     w.pet.renderCanvas()
     // on a white panel over the same backdrop as the cards, so it reads on light and dark pages alike

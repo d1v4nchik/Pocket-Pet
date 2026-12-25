@@ -404,6 +404,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var showName = false
     /// The menu and the cards dress up by themselves for the seasons (see Seasons.swift); off keeps the normal menu all year.
     var seasonalLooks = true { didSet { Look.wanted = seasonalLooks } }
+    /// The menu's foods, toys, buttons and pets in their own colors instead of gray.
+    var colorIcons = false { didSet { if colorIcons != oldValue { imageCache.removeAll() } } }
     /// One season or holiday on or off; with a holiday off, the look of the season around it shows instead.
     func setSeason(_ s: Season, _ on: Bool) {
         if on { Season.off.remove(s) } else { Season.off.insert(s) }
@@ -2091,6 +2093,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         followSpeed = d.object(forKey: "followSpeed") as? Int ?? 1
         showName = d.bool(forKey: "showName")
         seasonalLooks = d.object(forKey: "seasonalLooks") as? Bool ?? true
+        colorIcons = d.bool(forKey: "colorIcons")
         Season.off = Set((d.stringArray(forKey: "seasonsOff") ?? []).compactMap(Season.init(rawValue:)))
         Item.doubleClickRemoves = d.object(forKey: "doubleClickRemoves") as? Bool ?? true
         volumes = d.dictionary(forKey: "volumes") as? [String: Double] ?? [:]
@@ -2156,6 +2159,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         d.set(followFor, forKey: "followFor"); d.set(followSpeed, forKey: "followSpeed")
         d.set(showName, forKey: "showName")
         d.set(seasonalLooks, forKey: "seasonalLooks")
+        d.set(colorIcons, forKey: "colorIcons")
         d.set(Season.off.map(\.rawValue).sorted(), forKey: "seasonsOff")
         d.set(Item.doubleClickRemoves, forKey: "doubleClickRemoves")
         d.set(volumes, forKey: "volumes")
@@ -2287,12 +2291,14 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         return img
     }
 
-    // MARK: Pictures for the panel (in grayscale, to match the black-and-white panel)
+    // MARK: Pictures for the panel (in grayscale, to match the black-and-white panel, unless you turn on Colourful icons)
+
+    private func menuPalette(_ pal: [CGColor]) -> [CGColor] { colorIcons ? pal : grayPalette(pal) }
 
     func iconImage(_ ic: Icon) -> NSImage {
         let key = "icon-\(ic)"
         if let i = imageCache[key] { return i }
-        let img = iconCanvas(ic).trimmed(0).image(grayPalette(basePalette), scale: 8)
+        let img = iconCanvas(ic).trimmed(0).image(menuPalette(basePalette), scale: 8)
         imageCache[key] = img
         return img
     }
@@ -2307,7 +2313,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     func itemImage(_ k: ItemKind) -> NSImage {
         let key = "item-\(k)"
         if let i = imageCache[key] { return i }
-        let pal = grayPalette(k == .butterfly ? makePalette(butterflyPalettes[0]) : basePalette)   // lavender, edged darker, reads well in gray
+        let pal = menuPalette(k == .butterfly ? makePalette(butterflyPalettes[0]) : basePalette)   // lavender, edged darker, reads well in gray
         let img = itemCanvas(k, bites: 0, frame: 0).trimmed(0).image(pal, scale: 8)
         imageCache[key] = img
         return img
@@ -2321,7 +2327,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         drawAccessory(&c, o)
         guard c.bounds() != nil else { return nil }
         c.outline()
-        let img = c.trimmed(1).image(grayPalette(basePalette), scale: 8)
+        let img = c.trimmed(1).image(menuPalette(basePalette), scale: 8)
         imageCache[key] = img
         return img
     }
@@ -2331,8 +2337,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     func cupImage(_ own: Cozy, top: Bool = false) -> NSImage {
         cached("cup-\(own.cup.rawValue)-\(own.topping.rawValue)-\(top)") { cupPicture(own, top: top).image(basePalette, scale: 8) }
     }
-    /// The gray cup on the closet's button.
-    var cupIcon: NSImage { cached("cup-icon") { cupPicture(Cozy()).image(grayPalette(basePalette), scale: 8) } }
+    /// The plain cup on the closet's button.
+    var cupIcon: NSImage { cached("cup-icon") { cupPicture(Cozy()).image(menuPalette(basePalette), scale: 8) } }
     /// The pet under its blanket with its cup.
     func cozyImage(_ sp: Species, _ o: Outfit) -> NSImage {
         let own = o.cozy ?? Cozy()
@@ -2363,7 +2369,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         var c = Canvas(canvasW, canvasH)
         drawPet(&c, sp, p, cx: canvasW / 2)
         c.outline()
-        let img = c.trimmed(1).image(grayPalette(makePalette(sp.colors)), scale: 6)
+        let img = c.trimmed(1).image(menuPalette(makePalette(sp.colors)), scale: 6)
         imageCache[key] = img
         return img
     }
@@ -2393,7 +2399,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             : a.profile
             ? c.cropped(a.headX - 4, a.headTop - up, a.headX + 8, a.headTop + 7)
             : c.cropped(a.headX - 7, a.headTop - up, a.headX + 7, a.headTop + 9)
-        let img = crop.trimmed(0).image(grayPalette(makePalette(sp.colors)), scale: Int(Self.faceScale))
+        let img = crop.trimmed(0).image(menuPalette(makePalette(sp.colors)), scale: Int(Self.faceScale))
         imageCache[key] = img
         return img
     }
