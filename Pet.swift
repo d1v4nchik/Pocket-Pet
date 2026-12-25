@@ -170,6 +170,7 @@ final class Pet {
     /// Puff hopping down: the little clouds it lands on (where the next one forms, when it touched down on the
     /// current one, and the ones it has left that are drifting away in puffs)
     var cloudX: CGFloat = 0, cloudLandT = -10.0, cloudsLeft: [(x: CGFloat, y: CGFloat, t0: Double)] = []
+    var grass: [GrassPatch] = []    // Puff's, while it grazes (Grass.swift)
     var moving = false, running = false, walkT = 0.0, flapT = 0.0
 
     // brain
@@ -3302,9 +3303,9 @@ final class Pet {
             case .mousing: mousingPose(&p)
             case .shakeOff: shakePose(&p)
             case .graze:                                      // head down, nibbling, up to chew
-                let k = actT.truncatingRemainder(dividingBy: 3.2)
+                let k = actT.truncatingRemainder(dividingBy: Pet.grazeCycle)
                 p.stance = .eat; p.eyes = .half; p.mouth = .closed
-                p.tilt = k < 2.3 ? -0.28 : 0; p.planted = true
+                p.tilt = k < Pet.grazeDown && actT > 0.3 ? -0.28 : 0; p.planted = true          // (once the grass is up)
                 p.chew = [0, 1, 0, -1][Int(actT / 0.25) % 4]
             case .cud:                                        // round and round, a stop to swallow, then on with the next
                 let k = actT.truncatingRemainder(dividingBy: 9)
@@ -3430,6 +3431,7 @@ final class Pet {
         head = (mirrored ? 2 * cx - a.headX : a.headX, a.headTop - lift)
         hitCells = c.bounds()
         if room > 0 || !cloudsLeft.isEmpty { drawHopClouds(&c, room: room) }
+        if species == .sheep { drawGrass(&c, a, mirrored: mirrored) }
         if mode == .dizzy {
             for i in 0..<3 {
                 let ang = mt * 5 + Double(i) * 2.1
