@@ -102,13 +102,44 @@ if args.contains("--play-count-test") {
     }
     exit(0)
 }
+if args.contains("--crowd-cost") {
+    // what a full desktop costs: the processor time ten minutes of five pets take, then of every pet there is, playing
+    // for three minutes and then left alone (nothing's shown; your settings are put back after)
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        let d = UserDefaults.standard
+        let keys = ["multiPets", "companions", "pet", "gravity", "restingPets", "playTogether", "studying", "goCrazy", "stillness"]
+        let saved = keys.map { ($0, d.object(forKey: $0)) }
+        defer { for (k, v) in saved { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } } }
+        for everyone in [false, true] {
+            let w = World()
+            w.hidden = true
+            w.load()
+            w.setGravity(true); w.setGoCrazy(true)
+            w.playTogether = true; w.stillness = 0
+            if w.studying { w.toggleStudy() }
+            w.sendOthersHome()
+            w.changeSpecies(to: .sheep)
+            for sp in everyone ? Species.lineup : [.giraffe, .rat, .fox, .goose] where sp != .sheep { w.toggleCompanion(sp) }
+            let from = clock(), dt = 1.0 / 30
+            w.lastPlay = w.t
+            for _ in 0..<Int(600 / dt) {
+                w.t += dt; w.idleSecs = 5
+                for q in w.pets { q.fullness = 90; q.energy = 90; q.happiness = 80; q.step(dt) }
+            }
+            let secs = Double(clock() - from) / Double(CLOCKS_PER_SEC)
+            print("\(w.pets.count) pets: \(String(format: "%.1f", secs)) s of processor time in 600 s, \(String(format: "%.2f", secs / 6))%")
+        }
+    }
+    exit(0)
+}
 if args.contains("--crowd-test") {
     // a crowd of pets with a butterfly, a ball, music, typing, a video and a nap: how long any two rest on top of each
     // other, and how often one flips round or starts and stops in a flicker (your settings are put back after)
     _ = NSApplication.shared
     MainActor.assumeIsolated {
         let d = UserDefaults.standard
-        let keys = ["multiPets", "companions", "pet", "gravity", "restingPets", "playTogether", "studying"]
+        let keys = ["multiPets", "companions", "pet", "gravity", "restingPets", "playTogether", "studying", "goCrazy"]
         let saved = keys.map { ($0, d.object(forKey: $0)) }
         defer { for (k, v) in saved { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } } }
         let w = World()
@@ -120,7 +151,8 @@ if args.contains("--crowd-test") {
         if w.studying { w.toggleStudy() }
         for c in w.companions { w.toggleCompanion(c.species) }
         w.changeSpecies(to: .sheep)
-        for sp in [Species.giraffe, .rat, .fox, .ginger, .goose] { w.toggleCompanion(sp) }
+        w.goCrazy = args.contains("all")                      // `--crowd-test all`: every pet there is
+        for sp in w.goCrazy ? Species.lineup.filter({ $0 != .sheep }) : [.giraffe, .rat, .fox, .ginger, .goose] { w.toggleCompanion(sp) }
         print("pets: \(w.pets.map { $0.species.rawValue })")
         let dt = 1.0 / 30
         func play(_ name: String, _ secs: Double, _ each: () -> Void) {

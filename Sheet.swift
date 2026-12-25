@@ -333,6 +333,12 @@ func renderSheet(_ path: String, only: String? = nil) {
             Pet(world: w, record: PetRecord(id: $0.rawValue, species: $0, name: $0.defaultName, outfit: Outfit(), fullness: 80, happiness: 80, energy: 80, x: 0))
         }
     }
+    if tab == 44 {                                                                         // 44: every pet out (not saved)
+        w.ui.tab = 0; w.multiPets = true; w.goCrazy = true
+        w.companions = Species.lineup.filter { $0 != w.pet.species }.map {
+            Pet(world: w, record: PetRecord(id: $0.rawValue, species: $0, name: $0.defaultName, outfit: Outfit(), fullness: 80, happiness: 80, energy: 80, x: 0))
+        }
+    }
     if tab == 2 || tab == 20 { w.ui.tab = 2; w.player.preview(connected: tab == 20) }
     w.hidden = false                // windows were never shown; this just keeps the menu's header normal
     w.seasonalLooks = true

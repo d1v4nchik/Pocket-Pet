@@ -219,6 +219,8 @@ extension Pet {
         guard !inPlace, t > nextRoomCheck else { return nil }
         nextRoomCheck = t + 0.5
         guard let o = crowding(tight: tight), let d = trackGap(to: o) else { return nil }
+        // the floor's full: a step aside now and then, not one after another looking for room there isn't
+        if world.crowd > 1 && freeStep(0, taken: petsAlong()) == nil { nextRoomCheck = t + rnd(10, 20) }
         let side: CGFloat = abs(d) < 1 ? (petIndex % 2 == 0 ? -1 : 1) : d > 0 ? -1 : 1
         let spot = roomy((wallMode ? p : x) + d + side * (bodyHalf + o.bodyHalf + 6 * world.scale))
         // (no room left but in front of what you're typing: it stays close to the other pet instead)
@@ -352,8 +354,8 @@ extension Pet {
     }
 
     private func begun(_ f: Pet) {
-        nextSocial = t + rnd(40, 90)
-        f.nextSocial = t + rnd(30, 60)
+        nextSocial = t + rnd(40, 90) * world.crowd
+        f.nextSocial = t + rnd(30, 60) * world.crowd
     }
 
     /// Joins (or switches to) a moment with a friend.

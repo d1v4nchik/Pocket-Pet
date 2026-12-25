@@ -455,7 +455,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     let popover = NSPopover()
     let ui = UIModel()
     weak var popoverPet: Pet?
-    /// Several pets at once (a setting): your pet, plus up to four companions picked in the Pets tab.
+    /// Several pets at once (a setting): your pet, plus up to four companions picked in the Pets tab (or everyone: `goCrazy`).
     var multiPets = false
     var playTogether = true              // several pets visit each other, play tag and nap together
     /// Several pets: nap, wake, stay put, freeze and study apply to all of them (on), or just the one you're looking after.
@@ -466,7 +466,13 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var together: Bool { modesTogether || companions.isEmpty }
     var companions: [Pet] = []
     var pets: [Pet] { [pet] + companions }
-    static let maxCompanions = 4
+    /// Go crazy (Advanced Settings): no limit, any of the pets or all of them. Off, five is the most.
+    var goCrazy = false
+    static let usualCompanions = 4
+    var maxCompanions: Int { goCrazy ? Species.lineup.count : Self.usualCompanions }
+    /// More than five out: each rests longer between things, so a full desktop isn't that much harder on the battery.
+    var crowd: Double { max(1, (Double(pets.count) / 5).squareRoot()) }
+    private var onTheirWay: Set<Species> = []        // everyone's coming: the ones who haven't dropped in yet
     /// Pets you sent home: their names, outfits and moods, for when they come back.
     var resting: [PetRecord] = []
     private var uiTimer: Timer?
@@ -1905,17 +1911,20 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     /// Several pets at once: tapping a pet in the Pets tab brings it along, or sends it home.
     func toggleCompanion(_ sp: Species) {
+        onTheirWay.remove(sp)
         if let c = companions.first(where: { $0.species == sp }) {
             c.say(["BYE!"], 1)
             c.panel.orderOut(nil); c.bubble.hide(); c.nameTag.hide()
             companions.removeAll { $0 === c }
             resting.removeAll { $0.species == sp }; resting.append(c.record)      // its name and outfit wait for it
-        } else if sp != pet.species && companions.count < Self.maxCompanions {
+        } else if sp != pet.species && companions.count < maxCompanions {
             // back again: with the name and outfit it had
             var r = resting.first { $0.species == sp }
                 ?? PetRecord(id: UUID().uuidString, species: sp, name: sp.defaultName, outfit: Outfit(), fullness: 80, happiness: 85, energy: 90, x: 0)
             resting.removeAll { $0.species == sp }
-            r.x = Double(pet.x) + Double.random(in: -160...160)
+            // near your pet, or anywhere along the floor once there's a crowd
+            let a = area(near: CGPoint(x: pet.x, y: pet.y))
+            r.x = companions.count < Self.usualCompanions ? Double(pet.x) + Double.random(in: -160...160) : Double.random(in: Double(a.minX)...Double(a.maxX))
             let c = Pet(world: self, record: r)
             companions.append(c)
             if !hidden { c.spawnIn() } else { c.panel.orderOut(nil) }
@@ -1923,10 +1932,38 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         save()
     }
 
+    /// On: as many pets as you like. Off: back to five at most; the others go home and keep their names and outfits.
+    func setGoCrazy(_ on: Bool) {
+        goCrazy = on
+        if on { setMultiPets(true) }
+        else { onTheirWay = []; for c in companions.dropFirst(Self.usualCompanions) { toggleCompanion(c.species) } }
+        save()
+    }
+
+    /// Every pet there is, dropping in one after another.
+    func bringEveryone() {
+        let missing = Species.lineup.filter { sp in !pets.contains { $0.species == sp } }
+        onTheirWay = Set(missing)
+        for (i, sp) in missing.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.3) { [weak self] in
+                guard let self, self.multiPets, self.onTheirWay.contains(sp) else { return }
+                self.toggleCompanion(sp)
+                self.ui.refresh()
+            }
+        }
+    }
+
+    /// Just your main pet stays.
+    func sendOthersHome() {
+        onTheirWay = []
+        for c in companions { toggleCompanion(c.species) }
+    }
+
     /// Off: the other pets go home, but they're remembered (names, outfits, moods) and come back when it's on again.
     func setMultiPets(_ on: Bool) {
         guard on != multiPets else { return }
         if !on {
+            onTheirWay = []
             save()                                           // remember who was out, then send them home
             for c in companions { c.panel.orderOut(nil); c.bubble.hide(); c.nameTag.hide() }
             companions = []
@@ -1934,7 +1971,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         } else {
             multiPets = true
             if let data = defaults.data(forKey: "companions"), let recs = try? JSONDecoder().decode([PetRecord].self, from: data) {
-                companions = recs.filter { $0.species != pet.species }.prefix(Self.maxCompanions).map { Pet(world: self, record: $0) }
+                companions = recs.filter { $0.species != pet.species }.prefix(maxCompanions).map { Pet(world: self, record: $0) }
                 for c in companions { if !hidden { c.spawnIn() } else { c.panel.orderOut(nil) } }
             }
         }
@@ -2183,9 +2220,10 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
         pet = Pet(world: self, record: r)
         multiPets = d.bool(forKey: "multiPets")
+        goCrazy = d.bool(forKey: "goCrazy")
         playTogether = d.object(forKey: "playTogether") as? Bool ?? true
         if multiPets, let data = d.data(forKey: "companions"), let recs = try? JSONDecoder().decode([PetRecord].self, from: data) {
-            companions = recs.prefix(Self.maxCompanions).map { Pet(world: self, record: $0) }
+            companions = recs.prefix(maxCompanions).map { Pet(world: self, record: $0) }
         }
         if let data = d.data(forKey: "restingPets"), let recs = try? JSONDecoder().decode([PetRecord].self, from: data) { resting = recs }
     }
@@ -2205,6 +2243,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         d.set(showName, forKey: "showName")
         d.set(seasonalLooks, forKey: "seasonalLooks")
         d.set(colorIcons, forKey: "colorIcons")
+        d.set(goCrazy, forKey: "goCrazy")
         d.set(Season.off.map(\.rawValue).sorted(), forKey: "seasonsOff")
         d.set(Item.doubleClickRemoves, forKey: "doubleClickRemoves")
         d.set(volumes, forKey: "volumes")
@@ -2304,7 +2343,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         // names typed but not confirmed with Return still count
         if ui.editing { rename(focusedPet, ui.draft) }
         for (id, n) in ui.names { if let p = pets.first(where: { $0.id == id }) { rename(p, n) } }
-        ui.editing = false; ui.names = [:]; ui.renaming = nil; ui.choosing = false
+        ui.editing = false; ui.names = [:]; ui.renaming = nil; ui.choosing = false; ui.minePage = nil
         ui.tab = 0; ui.closetPart = 0              // the menu always opens on Pets again, whatever tab you left it on
     }
 

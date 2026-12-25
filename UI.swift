@@ -15,6 +15,7 @@ final class UIModel: ObservableObject {
     @Published var choosing = false                    // the Pets tab shows every pet (its + was pressed), not just the ones out
     @Published var lineup: [Species] = []              // their order there: yours first. Fixed while it's open, so no pet jumps when you click it
     @Published var page = 0                            // which five of them are showing
+    @Published var minePage: Int?                      // more than five out: which five of yours are showing (nil: the ones with the pet the menu is about)
     @Published var pointed: String?                    // the pet under the cursor in the Pets tab, which shows its x
     @Published var focus: String?
     @Published var mbLink = ""                         // a ManageBac calendar link being pasted in                      // several pets: which one the menu is looking after (nil: your main pet)
@@ -419,9 +420,19 @@ struct RootView: View {
                 Spacer()
                 if several && !world.hidden {
                     // pick which pet to feed, play with and dress up
-                    ForEach(world.pets, id: \.id) { p in
-                        Tile(face: world.faceImage(p.species), help: "Look after \(p.name)", selected: p === pet, size: 26) {
-                            smoothly { lookAfter(world, p, insteadOf: pet) }
+                    let all = world.pets
+                    if all.count > World.usualCompanions + 1 {           // too many for the line: one at a time, with arrows
+                        let at = all.firstIndex { $0 === pet } ?? 0
+                        HStack(spacing: 2) {
+                            arrow("chevron.left", "Look after another pet", height: 26) { lookAfter(world, all[(at + all.count - 1) % all.count], insteadOf: pet); m.minePage = nil }
+                            Tile(face: world.faceImage(pet.species), help: "Looking after \(pet.name)", selected: true, size: 26) {}
+                            arrow("chevron.right", "Look after another pet", height: 26) { lookAfter(world, all[(at + 1) % all.count], insteadOf: pet); m.minePage = nil }
+                        }
+                    } else {
+                        ForEach(all, id: \.id) { p in
+                            Tile(face: world.faceImage(p.species), help: "Look after \(p.name)", selected: p === pet, size: 26) {
+                                smoothly { lookAfter(world, p, insteadOf: pet) }
+                            }
                         }
                     }
                 }
@@ -765,48 +776,32 @@ struct RootView: View {
     /// Click a pet to look after it, its name to rename it, right-click for the rest. In a seasonal look the art (snow, say)
     /// lies only on the pet you're looking after: they're all yours here, so it would mark nothing on every one.
     func myPets(_ world: World, _ main: Pet, _ pet: Pet) -> some View {
-        let several = world.pets.count > 1
-        // up to four pets and the + stand in the columns of five; with five pets they all move up a little
-        let size: CGFloat = world.pets.count > 4 ? 42 : 46, gap: CGFloat = world.pets.count > 4 ? 6 : 14
+        // up to four pets and the + stand in the columns of five; with five pets they all move up a little,
+        // and with more (Go crazy) it's still one row, with arrows
+        let count = world.pets.count, crowd = count > World.usualCompanions + 1
+        let size: CGFloat = count == 5 ? 42 : 46, gap: CGFloat = crowd ? 4 : count == 5 ? 6 : 14
+        let pages = (count + 5) / 5, at = world.pets.firstIndex { $0 === pet } ?? 0
+        let page = min(m.minePage ?? at / 5, pages - 1), from = max(0, min(page * 5, count - 4))      // the + is the last one
         return VStack(alignment: .leading, spacing: 8) {
-            GlassGroup {
-                HStack(alignment: .top, spacing: gap) {
-                    ForEach(world.pets, id: \.id) { p in
-                        VStack(spacing: 4) {
-                            Tile(face: world.faceImage(p.species),
-                                 help: several && p === main ? "\(p.name) the \(p.species.title): your main pet" : "\(p.name) the \(p.species.title)",
-                                 selected: p === pet, size: size,
-                                 snow: p === pet ? Species.allCases.firstIndex(of: p.species) : nil) {
-                                smoothly { lookAfter(world, p, insteadOf: pet) }
+            if crowd {
+                HStack(alignment: .top, spacing: 4) {
+                    arrow("chevron.left", "More of your pets", height: size) { smoothly { m.minePage = (page + pages - 1) % pages } }
+                    windowOfFive(from) {
+                        HStack(alignment: .top, spacing: gap) {
+                            ForEach(Array(world.pets.enumerated()), id: \.element.id) { i, p in
+                                let showing = i >= from && i < from + 5
+                                myPet(world, main, pet, p, size).allowsHitTesting(showing).accessibilityHidden(!showing)
                             }
-                            .overlay(alignment: .bottomTrailing) {          // the season's art lies along the top
-                                if several && m.pointed == p.id { homeButton(world, p) }
-                            }
-                            Button { startRenaming(world, p) } label: {
-                                Text(p.name).font(.system(size: 11, weight: p === pet ? .semibold : .regular))
-                                    .foregroundStyle(p === pet ? .primary : .secondary)
-                                    .lineLimit(1).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
-                                    .frame(width: size).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .help("Rename \(p.name)")
-                        }
-                        .onHover { over in
-                            if over { m.pointed = p.id } else if m.pointed == p.id { m.pointed = nil }
-                        }
-                        .contextMenu {
-                            Button("Rename \(p.name)") { startRenaming(world, p) }
-                            if p !== main { Button("Make \(p.name) my main pet") { world.makeMain(p); m.refresh() } }
-                            else if several { Button("\(p.name) is your main pet") {}.disabled(true) }
-                            if several { Button("Send \(p.name) home") { smoothly { sendHome(world, p) } } }
+                            addPet(world, size).allowsHitTesting(from + 5 > count).accessibilityHidden(from + 5 <= count)
                         }
                     }
-                    VStack(spacing: 4) {
-                        Tile(symbol: "plus", help: world.multiPets ? "Bring out more pets, or send some home" : "Pick another pet", size: size) {
-                            m.lineup = lineup(world); m.page = 0; m.choosing = true
-                        }
-                        Text(world.multiPets ? "Add" : "Change").font(.system(size: 11)).foregroundStyle(.secondary)
-                            .lineLimit(1).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true).frame(width: size)
+                    arrow("chevron.right", "More of your pets", height: size) { smoothly { m.minePage = (page + 1) % pages } }
+                }
+            } else {
+                GlassGroup {
+                    HStack(alignment: .top, spacing: gap) {
+                        ForEach(world.pets, id: \.id) { p in myPet(world, main, pet, p, size) }
+                        addPet(world, size)
                     }
                 }
             }
@@ -821,6 +816,60 @@ struct RootView: View {
                     .onChange(of: naming) { focused in if !focused && m.renaming == p.id { finishRenaming(world, p) } }
             }
         }
+    }
+
+    /// One of your pets, with its name under it.
+    func myPet(_ world: World, _ main: Pet, _ pet: Pet, _ p: Pet, _ size: CGFloat) -> some View {
+        let several = world.pets.count > 1
+        return VStack(spacing: 4) {
+            Tile(face: world.faceImage(p.species),
+                 help: several && p === main ? "\(p.name) the \(p.species.title): your main pet" : "\(p.name) the \(p.species.title)",
+                 selected: p === pet, size: size,
+                 snow: p === pet ? Species.allCases.firstIndex(of: p.species) : nil) {
+                smoothly { lookAfter(world, p, insteadOf: pet) }
+            }
+            .overlay(alignment: .bottomTrailing) {          // the season's art lies along the top
+                if several && m.pointed == p.id { homeButton(world, p) }
+            }
+            Button { startRenaming(world, p) } label: {
+                Text(p.name).font(.system(size: 11, weight: p === pet ? .semibold : .regular))
+                    .foregroundStyle(p === pet ? .primary : .secondary)
+                    .lineLimit(1).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                    .frame(width: size).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Rename \(p.name)")
+        }
+        .onHover { over in
+            if over { m.pointed = p.id } else if m.pointed == p.id { m.pointed = nil }
+        }
+        .contextMenu {
+            Button("Rename \(p.name)") { startRenaming(world, p) }
+            if p !== main { Button("Make \(p.name) my main pet") { world.makeMain(p); m.refresh() } }
+            else if several { Button("\(p.name) is your main pet") {}.disabled(true) }
+            if several { Button("Send \(p.name) home") { smoothly { sendHome(world, p) } } }
+        }
+    }
+
+    /// The + after your pets.
+    func addPet(_ world: World, _ size: CGFloat) -> some View {
+        VStack(spacing: 4) {
+            Tile(symbol: "plus", help: world.multiPets ? "Bring out more pets, or send some home" : "Pick another pet", size: size) {
+                m.lineup = lineup(world); m.page = 0; m.choosing = true
+            }
+            Text(world.multiPets ? "Add" : "Change").font(.system(size: 11)).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true).frame(width: size)
+        }
+    }
+
+    /// One long row behind a window five pets wide; the arrows beside it slide it along.
+    func windowOfFive<C: View>(_ from: Int, @ViewBuilder _ row: @escaping () -> C) -> some View {
+        GlassGroup(content: row)
+            .offset(x: CGFloat(from) * -50)
+            .frame(width: 246, alignment: .leading)
+            .padding(.horizontal, 3).padding(.vertical, 8)          // room for the art around a tile
+            .clipped()
+            .padding(.horizontal, -3).padding(.vertical, -8)
     }
 
     /// The small x on the pet under the cursor: one click and it goes home.
@@ -861,12 +910,11 @@ struct RootView: View {
         let all = m.lineup.isEmpty ? lineup(world) : m.lineup
         let pages = (all.count + 4) / 5, page = min(m.page, pages - 1)
         let from = max(0, min(page * 5, all.count - 5))          // the last page is full too: it repeats a few
-        let full = world.multiPets && world.companions.count >= World.maxCompanions
+        let full = world.multiPets && !world.goCrazy && world.companions.count >= world.maxCompanions
         return VStack(spacing: 9) {
             HStack(spacing: 4) {
                 arrow("chevron.left", "More pets", height: 46) { smoothly { m.page = (page + pages - 1) % pages } }
-                // one long row behind a window five pets wide; the arrows slide it along
-                GlassGroup {
+                windowOfFive(from) {
                     HStack(spacing: 4) {
                         ForEach(Array(all.enumerated()), id: \.element) { i, sp in
                             let showing = i >= from && i < from + 5
@@ -874,11 +922,6 @@ struct RootView: View {
                         }
                     }
                 }
-                .offset(x: CGFloat(from) * -50)
-                .frame(width: 246, alignment: .leading)
-                .padding(.horizontal, 3).padding(.vertical, 8)          // room for the art around a tile
-                .clipped()
-                .padding(.horizontal, -3).padding(.vertical, -8)
                 arrow("chevron.right", "More pets", height: 46) { smoothly { m.page = (page + 1) % pages } }
             }
             HStack(spacing: 5) {
@@ -886,7 +929,7 @@ struct RootView: View {
                     Circle().fill(i == page ? accent : look?.empty ?? Color.primary.opacity(0.14)).frame(width: 5, height: 5)
                         .accessibilityHidden(true)
                 }
-                if full { hint("5 is the most").padding(.leading, 6) }
+                if full { hint("5 is the most").padding(.leading, 6).help("Want more? Press Go crazy in More settings") }
                 Spacer(minLength: 0)
                 Button("Done") { m.choosing = false }.buttonStyle(Pill()).fixedSize()
             }
@@ -1128,7 +1171,7 @@ struct RootView: View {
                 switchRow(.snowflake, "Seasonal looks", "The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year. Pick which ones in More settings › Holidays",
                           world.seasonalLooks) { world.seasonalLooks.toggle(); world.save() }
                 line
-                switchRow(.pets, "Several pets", "Up to five on your desktop together. Pick them in the Pets tab", world.multiPets) { world.setMultiPets(!world.multiPets) }
+                switchRow(.pets, "Several pets", world.goCrazy ? "As many as you like on your desktop together. Pick them in the Pets tab" : "Up to five on your desktop together. Pick them in the Pets tab", world.multiPets) { world.setMultiPets(!world.multiPets) }
             }
             card {
                 settingRow(.drop, "Water") {
@@ -1584,6 +1627,30 @@ struct RootView: View {
         }
     }
 
+    /// One button that takes the limit off, then every pet there is to pick from.
+    @ViewBuilder
+    func goCrazySection(_ world: World) -> some View {
+        Section("Go crazy") {
+            if world.goCrazy && world.multiPets {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 46, maximum: 46), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
+                    ForEach(Species.lineup) { petChoice(world, world.pet, $0) }
+                }
+                .padding(.vertical, 4)
+                HStack {
+                    Button("Everyone") { world.bringEveryone() }.disabled(world.pets.count == Species.lineup.count)
+                    Button("Just \(world.pet.name)") { smoothly { world.sendOthersHome(); m.refresh() } }.disabled(world.pets.count == 1)
+                    Spacer()
+                    Button("Back to normal") { smoothly { world.setGoCrazy(false); m.refresh() } }
+                        .help("Five pets at most. The others go home and keep their names and outfits")
+                }
+                caption("\(world.pets.count) of \(Species.lineup.count) out. Click a pet to bring it out or send it home. The more there are, the more battery they use.")
+            } else {
+                Button("Go crazy") { smoothly { world.setGoCrazy(true); m.refresh() } }
+                caption("No limit on how many pets are out: pick any of them, or all \(Species.lineup.count) at once.")
+            }
+        }
+    }
+
     @ViewBuilder
     func generalPane(_ world: World) -> some View {
         // the same basics as the menu's Settings
@@ -1601,9 +1668,10 @@ struct RootView: View {
                 Toggle("They play together", isOn: Binding(get: { world.playTogether }, set: { world.playTogether = $0; save(world) }))
                 Toggle("Nap and modes for all of them", isOn: Binding(get: { world.modesTogether }, set: { world.modesTogether = $0; m.refresh() }))
                     .help("On: nap, stay put, freeze and study apply to all your pets. Off: just to the one you're looking after")
-                caption("Pick extra pets in the menu's Pets tab: up to five on your desktop together. Playing together, they visit each other to say hi, play tag, and curl up next to a friend that's napping.")
+                caption("Pick extra pets in the menu's Pets tab: up to five on your desktop together\(world.goCrazy ? ", or everyone now that you've gone crazy" : ""). Playing together, they visit each other to say hi, play tag, and curl up next to a friend that's napping.")
             }
         }
+        goCrazySection(world)
         Section("Menu") {
             Toggle("Colourful icons", isOn: Binding(get: { world.colorIcons }, set: { world.colorIcons = $0; save(world) }))
             caption("The foods, toys, buttons and pets in the menu in their own colours. Off: gray.")

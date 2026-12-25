@@ -1225,6 +1225,7 @@ final class Pet {
 
     func nextAct() {
         actT = 0
+        defer { if mode == .idle && [.sit, .lie, .stand].contains(act) { actDur *= world.crowd } }
         if staysUp() || startHabit() { return }
         let r = Double.random(in: 0..<1)
         if ceilingMode {
@@ -2263,7 +2264,7 @@ final class Pet {
         // gravity off it may be up a wall or on the ceiling: it climbs down to a friend on the bottom edge
         guard world.playTogether, !world.companions.isEmpty, t > nextSocial, !inPlace, !following, !inAir,
               (edge == 0 && onFloor) || edgeWalker, fullness > 20 else { return false }
-        nextSocial = t + rnd(30, 75)
+        nextSocial = t + rnd(30, 75) * world.crowd
         let myArea = area()
         let friends = world.pets.filter { $0 !== self && ($0.freeToPlay || $0.isAsleep) && !$0.inAir && $0.edge == 0 && $0.onFloor
                                           && (abs($0.y - y) < 40 || (edgeWalker && $0.area() == myArea)) }

@@ -295,7 +295,7 @@ extension Pet {
     func batVisits() -> Bool {
         guard family == .bat, world.playTogether, !world.fullscreenUp, !world.companions.isEmpty, t > nextSocial, !inPlace, !following,
               fullness > 20, stillness < 2 else { return false }
-        nextSocial = t + rnd(30, 75)
+        nextSocial = t + rnd(30, 75) * world.crowd
         let mine = area()
         let friends = world.pets.filter { o in
             o !== self && o.area() == mine && o.pal == nil && o.visiting == nil
