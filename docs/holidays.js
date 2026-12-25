@@ -3,9 +3,11 @@
 // To look at one on any day, add its name to the address: ?holiday=halloween (or ?holiday=none).
 const Holiday = (() => {
   // ---- the days ----
-  // Lunar New Year and Holi from 2026 on, as month * 100 + day
+  // the ones that follow the moon, from 2026 on, as month * 100 + day
   const LUNAR = [217, 206, 126, 213, 203, 123, 211, 131, 219, 208, 128, 215, 204, 124, 212, 201, 122, 210, 130, 217, 206, 126, 214, 202, 123];
   const HOLI = [304, 322, 311, 301, 320, 309];
+  const MID_AUTUMN = [925, 915, 1003, 922, 912, 1001, 919, 908, 927, 916, 1004, 924, 913, 1002, 920];
+  const DIWALI = [1108, 1029, 1017, 1105, 1026, 1114, 1102, 1022, 1110, 1030, 1019, 1107, 1027, 1017, 1104, 1025, 1112, 1101];
   const listed = (list, year) => { const d = list[year - 2026]; return d && [Math.floor(d / 100), d % 100]; };
   function easter(year) {                               // Easter Sunday, by the Gregorian rule
     const f = Math.floor, a = year % 19, b = f(year / 100), c = year % 100;
@@ -21,25 +23,36 @@ const Holiday = (() => {
       if (text.includes('Kislev') && /\b25\b/.test(text)) return [d.getMonth() + 1, d.getDate()];
     }
   }
-  // the first and last day of the one that starts in `year`; a day can run over the end of its month
-  const around = (day, from, to) => day && [[day[0], day[1] + from], [day[0], day[1] + to]];
-  const DAYS = {
-    newYear: () => [[12, 31], [12, 32]],
+  function eids(year) {                                 // Eid al-Fitr and Eid al-Adha; the sighting can move them by a day
+    const islamic = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { month: 'numeric', day: 'numeric' }), found = [];
+    for (let n = 1; n <= 366; n++) {
+      const d = new Date(year, 0, n, 12), part = Object.fromEntries(islamic.formatToParts(d).map(p => [p.type, +p.value]));
+      if (d.getFullYear() === year && (part.month === 10 && part.day === 1 || part.month === 12 && part.day === 10)) found.push([d.getMonth() + 1, d.getDate()]);
+    }
+    return found;
+  }
+  // the first and last day, for each time one starts in `year`; a day can run over the end of its month
+  const around = (day, from, to) => day ? [[[day[0], day[1] + from], [day[0], day[1] + to]]] : [];
+  const DAYS = {                                        // when two meet, the earlier one here goes first
+    newYear: () => around([12, 31], 0, 1),
+    eid: y => eids(y).flatMap(day => around(day, 0, 2)),
     lunarNewYear: y => around(listed(LUNAR, y), -1, 6),
-    valentines: () => [[2, 10], [2, 14]],
-    stPatricks: () => [[3, 15], [3, 17]],
+    valentines: () => around([2, 14], -4, 0),
+    stPatricks: () => around([3, 17], -2, 0),
     holi: y => around(listed(HOLI, y), -1, 0),
     easter: y => around(easter(y), -2, 1),
-    halloween: () => [[10, 24], [10, 31]],
+    tanabata: () => around([7, 7], -2, 0),
+    midAutumn: y => around(listed(MID_AUTUMN, y), -1, 1),
+    diwali: y => around(listed(DIWALI, y), -1, 1),
+    dayOfTheDead: () => around([11, 1], 0, 1),
+    halloween: () => around([10, 31], -7, 0),
     hanukkah: y => around(hanukkah(y), -1, 7),
-    christmas: () => [[12, 18], [12, 26]],
+    christmas: () => around([12, 25], -7, 1),
   };
-  function on(date) {                                   // earlier ones in DAYS go first when two meet
-    const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()), year = day.getFullYear();
-    return Object.keys(DAYS).find(name => [year - 1, year].some(y => {
-      const days = DAYS[name](y);
-      return days && day >= new Date(y, days[0][0] - 1, days[0][1]) && day <= new Date(y, days[1][0] - 1, days[1][1]);
-    }));
+  function on(date) {
+    const year = date.getFullYear(), day = new Date(year, date.getMonth(), date.getDate());
+    return Object.keys(DAYS).find(name => [year - 1, year].some(y => DAYS[name](y).some(([first, last]) =>
+      day >= new Date(y, first[0] - 1, first[1]) && day <= new Date(y, last[0] - 1, last[1]))));
   }
 
   // ---- brushes: R(color, x, y, width, height) paints one block ----
@@ -99,16 +112,40 @@ const Holiday = (() => {
       if (inside(p, q)) R(!inside(p + 2, q + 2) ? '#dd4a78' : !inside(p - 2, q - 2) ? '#ff9dba' : '#f56b93', x + p, y - r * 2 - 3 + q);
     }
   }
+  function bamboo(R, x, y, h) {
+    for (let j = 0; j < h; j++) { const joint = j % 9 === 8; R(joint ? '#4f9862' : '#a0d8a4', x, y - j); R(joint ? '#4f9862' : '#6cb47c', x + 1, y - j, 2, 1); }
+    for (const [s, at] of [[1, h - 3], [-1, h - 9], [1, h - 18]]) for (let i = 0; i < 8; i++) { R('#a0d8a4', x + 1 + s * (i + 1), y - at + i / 2); R('#6cb47c', x + 1 + s * (i + 1), y - at + 1 + i / 2); }
+  }
+  // a wish: a strip of colored paper on a thread
+  function wish(R, x, y, i, from) {
+    const paper = ['#ef6b62', '#ffd35c', '#fff', '#a486e8', '#66c48a'][i % 5];
+    R('#dfe6ff', x, from, 1, y - from); R(paper, x - 2, y, 5, 12);
+    for (const j of [3, 5, 8]) R(i % 5 === 1 || i % 5 === 2 ? '#c08a30' : '#fff', x - 1, y + j, 3, 1);
+  }
+  function lamp(R, x, y, k) {                           // a clay lamp with a flame
+    for (let j = 0; j < 5 * k; j++) { const m = Math.round(8 * k - j * 1.3); R(j ? '#b4532a' : '#f7b65a', x - m, y - Math.round(5 * k) + j, m * 2 + 1); if (j) R('#d8743a', x - m, y - Math.round(5 * k) + j, Math.round(m * .7)); }
+    for (let i = -Math.round(4 * k); i <= 4 * k; i += 3) R('#ffe08a', x + i, y - Math.round(2.5 * k));
+    const top = y - Math.round(5 * k), h = Math.round(9 * k);
+    for (let j = 0; j < h; j++) { const m = Math.sin(Math.PI * Math.min(1, (j + 1) / (h + 1)) ** 1.7) * 2.6 * k; R('#ff9a2e', x - Math.round(m), top - h + j, Math.round(m) * 2 + 1); if (m > 1.4) R('#ffdc5a', x - Math.round(m * .6), top - h + j, Math.round(m * .6) * 2 + 1); if (m > 2 && j > h * .55) R('#fffbe0', x - Math.round(m * .25), top - h + j, Math.round(m * .25) * 2 + 1); }
+  }
   function present(R, x, y, w, h, color, ribbon) {
     R(color, x, y - h, w, h); R('rgba(40, 20, 40, .18)', x, y - h + 3, w, 1); R(ribbon, x + (w >> 1) - 1, y - h, 2, h);
     R(ribbon, x + (w >> 1) - 4, y - h - 2, 3, 2); R(ribbon, x + (w >> 1) + 1, y - h - 2, 3, 2);
   }
 
+  function marigold(R, x, y, r, [color, light, dark]) { disc(R, x, y, r, (a, b) => Math.hypot(a, b) < 1 ? dark : (Math.abs(a) + Math.abs(b)) % 2 ? color : light); }
+  const ORANGE = ['#ff9a1f', '#ffb83d', '#e87410'], YELLOW = ['#ffd13d', '#ffe47a', '#f0a81c'];
+  const flame = (R, x, y) => stamp(R, x - 2, y - 7, ['..o..', '..o..', '.oyo.', 'oyyyo', 'oywyo', '.oyo.', '..k..'], { o: '#ff9a2e', y: '#ffdc5a', w: '#fffbe0', k: '#5a2a1a' });
+  function crescent(R, cx, cy, r, color) {
+    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (Math.hypot(x, y) <= r + .3 && Math.hypot(x - r * .5, y + r * .25) > r * .82) R(color, cx + x, cy + y);
+  }
+
   // ---- the holidays ----
   // sky (five bands, top to bottom), hills [far, near, rim], ground [color, rim], specks (what lies in the grass),
   // page: the site's own colors; menu: the look the app's menu wears that day, only where the app has one.
-  // top(R, w, hangs) hangs things from the top edge, back(R, w, y) stands behind the hills, plant(R, x, y) replaces the
-  // trees and scene(R, x, y) is the one big thing on the ground.
+  // river(R, w, y) runs across the sky, top(R, w, hangs) hangs things from the top edge, back(R, w, y) stands behind the
+  // hills, plant(R, x, y) replaces the trees, scene(R, x, y) is the one big thing on the ground and front(R, w, y) lies
+  // in the grass.
   const EGGS = [['#ff9fc0', '#ffd3e1'], ['#8fd0f5', '#d0edff'], ['#ffd86b', '#fff0b8'], ['#a8e08a', '#d9f5c8'], ['#c0a4f5', '#e4d6ff']];
   const LOOKS = {
     christmas: {
@@ -327,6 +364,119 @@ const Holiday = (() => {
           stamp(R, cx - 1, cy - 11, ['.o.', 'oyo', 'oyo', '.o.'], { o: '#ff9a2e', y: '#ffe27a' });
         }
         stamp(R, x - 46, y - 13, ['.....k.....', '.....k.....', '.....k.....', '.bbbbbbbbb.', '.bBBBBBBBb.', '.bBBwwwBBb.', '.bBBBBwBBb.', '.bBBwBwBBb.', '.bBBwBwBBb.', '.bBBBBBBBb.', '..bbbbbbb..', '...bbbbb...', '.....b.....'], { k: dark, b: '#3f73d8', B: '#6f9af0', w: '#fff' });
+      },
+    },
+    eid: {
+      hello: 'Eid Mubarak',
+      sky: ['#bfe0dc', '#cfe8df', '#dfefe0', '#eef3dd', '#fbf1d6'], clouds: ['#fffdf6', '#e4eee2'],
+      hills: ['#c4dfd2', '#a3cdbf', '#8dbcae'], ground: ['#78ab9c', '#a3cdbf'], specks: ['#f3d68a', '#fff', '#c8e4d6'],
+      page: { pink: '#13706a', 'pink-d': '#0d5752', paper: '#f7f5ea', select: '#d6ebe4', dock: '#e6f1ea', hill: '#a3cdbf', 'far-hill': '#cfe5da' },
+      top(R, w, hangs) {
+        for (let x = 0; x < w; x++) { const u = x % 16 - 7.5, h = Math.round(1 + 5 * (1 - Math.abs(u) / 7.5) ** .6); R('#ecca74', x, 0, 1, h); R('#cf9d38', x, h); }
+        hangs.forEach((x, i) => {
+          R('#cf9d38', x, 5, 1, i % 2 ? 4 : 5);
+          if (i % 2) stamp(R, x - 4, 9, ['....g....', '...g.g...', '....g....', '...ggg...', '..ggggg..', '.gyyYyyg.', '.gyYwYyg.', '.gyYwYyg.', '.gyyYyyg.', '..gyyyg..', '...ggg...', '....g....'], { g: '#c08d2c', y: '#ffb84a', Y: '#ffe08a', w: '#fffbe0' });
+          else crescent(R, x, 15, 5, '#dba63a');
+        });
+      },
+      plant: roundTree(['#5fa58d', '#8cc5ab', '#478b75'], '#7a5f4a'),
+      scene(R, x, y) {                                  // a mosque at sunrise
+        const wall = '#f4ead0', shade = '#dccda6', dome = '#3f9a91', light = '#74bfb3', gold = '#d8a53c', door = '#2f7a74';
+        const cap = (cx, base, r) => {
+          for (let j = 0; j <= r * 1.1; j++) { const m = Math.round((r + .6) * Math.sqrt(1 - (j / (r * 1.1)) ** 2)); R(dome, cx - m, base - j, m * 2 + 1); R(light, cx - m + 1, base - j, Math.round(m * .5)); }
+          const tip = Math.round(base - r * 1.1); R(gold, cx, tip - 5, 1, 5);
+        };
+        for (const s of [-34, 34]) {
+          R(wall, x + s - 2, y - 44, 5, 44); R(shade, x + s + 2, y - 44, 1, 44); R(shade, x + s - 3, y - 30, 7, 2); R(shade, x + s - 3, y - 44, 7, 2); cap(x + s, y - 45, 3);
+        }
+        R(wall, x - 25, y - 19, 51, 19); R(shade, x - 25, y - 19, 51, 1); R(wall, x - 14, y - 26, 29, 8); R(shade, x - 14, y - 26, 29, 1);
+        cap(x - 20, y - 20, 5); cap(x + 20, y - 20, 5); cap(x, y - 27, 13); crescent(R, x, y - 48, 3, gold);
+        for (const [a, h, half] of [[0, 15, 4], [-13, 11, 2], [13, 11, 2], [-21, 11, 2], [21, 11, 2]]) { R(door, x + a - half, y - h + half, half * 2 + 1, h - half); for (let i = 0; i < half; i++) R(door, x + a - i, y - h + i, i * 2 + 1); }
+      },
+    },
+    tanabata: {
+      hello: 'Happy Tanabata',
+      sky: ['#1d2560', '#28317a', '#37408f', '#4a52a3', '#646ab6'], stars: ['#fff3c4', '#cfdcff'],
+      hills: ['#6d78bd', '#828fcd', '#9aa6dc'], ground: ['#6f7dc0', '#9aa6dc'], specks: ['#ffd76a', '#b9c6f5', '#f3a9c2'],
+      page: { pink: '#4450b0', 'pink-d': '#343f94', paper: '#f3f4fc', select: '#dfe3fa', dock: '#e6e9fb', hill: '#aab8ea', 'far-hill': '#d3daf6' },
+      river(R, w, y) {                                  // the Milky Way, across the sky
+        let n = 11; const roll = () => (n = n * 16807 % 2147483647) / 2147483647;
+        for (let i = 0; i < w * 1.6; i++) { const x = roll() * w, off = (roll() + roll() + roll() - 1.5) * 26; R(['#7f8ad2', '#a9b4ee', '#5c66b4', '#fff'][i % 9 ? i % 3 : 3], x, y * .62 - x / w * y * .42 + off + 6 * Math.sin(x / 40), 1 + i % 2); }
+      },
+      top(R, w, hangs) {
+        const y = x => Math.round(3 + 1.5 * Math.sin(x / 40));
+        for (let x = 0; x < w; x++) { R('#8fd39c', x, y(x)); R('#5fa872', x, y(x) + 1); if (x % 26 === 13) R('#4a8f5f', x, y(x) - 1, 1, 4); }
+        for (let x = 14; x < w; x += 26) for (const s of [1, -1]) for (let i = 0; i < 8; i++) { R('#8fd39c', x + s * i, y(x) + 2 + i * .6); if (i > 1 && i < 6) R('#5fa872', x + s * i, y(x) + 3 + i * .6); }
+        hangs.forEach((x, i) => wish(R, x, i % 2 ? 14 : 10, i, 4));
+      },
+      plant(R, x, y) { bamboo(R, x - 5, y, 26); bamboo(R, x + 3, y, 34); },
+      scene(R, x, y) {                                  // bamboo with wishes tied to it
+        for (const [a, h] of [[-22, 42], [-8, 55], [7, 50], [21, 38]]) bamboo(R, x + a, y, h);
+        [[-30, 34], [-16, 46], [-2, 38], [13, 45], [27, 32], [-22, 22], [18, 24]].forEach(([a, h], i) => wish(R, x + a, y - h + 3, i, y - h));
+      },
+    },
+    midAutumn: {
+      hello: 'Happy Mid-Autumn Festival',
+      sky: ['#1c2c55', '#253968', '#31487b', '#43598b', '#5b6f9b'], stars: ['#fff0c0', '#b9c8ea'],
+      hills: ['#5c7098', '#6d82a8', '#8597ba'], ground: ['#56698f', '#8597ba'], specks: ['#f5b03c', '#ffd98a', '#8fa3c8'],
+      page: { pink: '#a35a0c', 'pink-d': '#834605', paper: '#f8f4ea', select: '#f6e6c3', dock: '#e8ecf4', hill: '#a9b9d6', 'far-hill': '#d2dbea' },
+      top(R, w, hangs) {                                // an osmanthus branch with paper lanterns
+        const y = x => Math.round(3 + 1.5 * Math.sin(x / 17));
+        for (let x = 0; x < w; x++) R('#93765f', x, y(x), 1, 2);
+        for (let x = 6, i = 0; x < w; x += 17, i++) { stamp(R, x - 3, y(x) + (i % 2 ? 1 : -3), ['..aa.', '.aaab', 'aaabb', 'abb..'], { a: '#74b494', b: '#549a78' }); R('#ffc85a', x + 4, y(x) + 2, 2, 1); R('#ffc85a', x + 4, y(x) + 3); }
+        hangs.forEach((x, i) => {
+          const top = i % 2 ? 14 : 10, [c, dark, light] = i % 2 ? ['#ffa35c', '#e07a38', '#ffd0a0'] : ['#ffc043', '#e8952a', '#fff0b0'];
+          R('#93765f', x, y(x), 1, top - y(x)); disc(R, x, top + 5, 5, (a, b) => Math.abs(a) === 3 ? dark : a < -1 && b < 0 ? light : c);
+          R('#8a5a2a', x - 2, top, 5, 1); R('#8a5a2a', x - 2, top + 10, 5, 1); R(dark, x, top + 11, 1, 3);
+        });
+      },
+      plant: roundTree(['#4f8a78', '#74b494', '#3b7062'], '#6b5240'),
+      scene(R, x, y) {                                  // the moon, and the rabbit that lives on it
+        disc(R, x, y - 29, 31, (a, b) => Math.hypot(a, b) > 29.4 || Math.hypot(a + 15, b + 14) < 6 || Math.hypot(a - 14, b + 16) < 4.4 || Math.hypot(a - 20, b - 2) < 3.4 || Math.hypot(a + 21, b - 5) < 3.4 ? '#f7dc98' : '#fff0bd');
+        const rabbit = ['.w...w..', '.w..ww..', '.wp.wp..', '.wwwww..', 'wkwwwkw.', 'wwwpwww.', '.wwwww..', '.wwwwww.', 'wwwwwwww', 'wwwwwwww', '.ww..www'];
+        const big = (a, b, inks) => rabbit.forEach((row, j) => [...row].forEach((c, i) => { if (inks[c]) R(inks[c], x - 8 + a + i * 2, y - 23 + b + j * 2, 2, 2); }));
+        for (const [a, b] of [[1, 0], [-1, 0], [0, -1]]) big(a, b, { w: '#b58c5e', p: '#b58c5e', k: '#b58c5e' });
+        big(0, 0, { w: '#fffefa', p: '#ffb3c0', k: '#3a2a3a' });
+      },
+    },
+    diwali: {
+      hello: 'Happy Diwali',
+      sky: ['#331247', '#451a57', '#5b2466', '#773372', '#97477c'], stars: ['#ffe08a', '#e7a9d6'],
+      hills: ['#84417a', '#9b4f86', '#b8669a'], ground: ['#7d376f', '#b8669a'], specks: ['#ff9a1f', '#ffd13d', '#ff7fb0'],
+      page: { pink: '#b0246f', 'pink-d': '#8d1857', paper: '#fcf3ec', select: '#fbdfd0', dock: '#f7e6ef', hill: '#d597bb', 'far-hill': '#f0cfe0' },
+      top(R, w, hangs) {
+        for (let x = 2, i = 0; x < w + 2; x += 5, i++) marigold(R, x, sag(x, 53, 1, 7), 2, i % 2 ? ORANGE : YELLOW);
+        hangs.forEach((x, i) => { for (let k = 0; k < (i % 2 ? 3 : 4); k++) marigold(R, x, sag(x, 53, 1, 7) + 4 + k * 5, 2, k % 2 ? ORANGE : YELLOW); });
+      },
+      plant: roundTree(['#5d4a7d', '#7d639a', '#48386a'], '#40264f'),
+      scene(R, x, y) {                                  // three lamps in their own light
+        for (let b = -40; b < 0; b++) for (let a = -46; a <= 46; a++) { const d = Math.hypot(a, (b + 14) * 1.4); if (d < 36 && (d < 26 || (a + b) % 2 === 0)) R('#a8567f', x + a, y + b); }
+        lamp(R, x - 29, y, 1.3); lamp(R, x + 29, y, 1.3); lamp(R, x, y, 2);
+      },
+      front(R, w, y) { for (const at of [.07, .18, .3, .7, .82, .93]) lamp(R, Math.round(at * w), y + 17, 1); },
+    },
+    dayOfTheDead: {
+      hello: 'Feliz Día de Muertos',
+      sky: ['#ffc9a3', '#ffd3ae', '#ffddbb', '#ffe7c9', '#fff0d9'], clouds: ['#fff8ec', '#ffd9b8'],
+      hills: ['#f9b99a', '#ee9a8d', '#dd8488'], ground: ['#c96a80', '#ee9a8d'], specks: ['#ffb52e', '#ffd13d', '#ff7a2e'],
+      page: { pink: '#b82a72', 'pink-d': '#961c5a', paper: '#fdf4e8', select: '#fbdcd2', dock: '#fdeadf', hill: '#ee9a8d', 'far-hill': '#fad0b9' },
+      top(R, w) {                                       // paper banners with a pattern cut out of them
+        const cut = ['.........................', '.........................', '......#....#....#........', '.....###..###..###.......', '......#....#....#........', '.........................', '...#...#...#...#...#.....'];
+        R('#a8788a', 0, 0, w, 1);
+        for (let i = 0, x = 1; x < w; i++, x += 26) for (let j = 0; j < 14; j++) for (let k = 0; k < 25; k++) if (!(j > 11 && (k + 1) % 5 < j - 10) && cut[j - 2]?.[k + 1] !== '#') R(['#ef5f95', '#ffab3d', '#3fb3c1', '#a272dc'][i % 4], x + k, 1 + j);
+      },
+      plant(R, x, y) {                                  // tall marigolds
+        for (const [a, h, r] of [[-6, 15, 4], [0, 22, 5], [6, 13, 4]]) { R('#4f8a52', x + a, y - h, 1, h); R('#6fab68', x + a + 1, y - h + 7, 3, 1); R('#6fab68', x + a - 3, y - h + 10, 3, 1); marigold(R, x + a, y - h, r, a ? ORANGE : YELLOW); }
+      },
+      scene(R, x, y) {                                  // an altar: a sugar skull, candles and marigolds
+        R('#a3265f', x - 36, y - 10, 73, 10); R('#c43d78', x - 36, y - 10, 73, 2); R('#b2306a', x - 24, y - 20, 49, 10); R('#d2508a', x - 24, y - 20, 49, 2);
+        for (let i = -36; i < 36; i += 6) R('#ffc95e', x + i + 2, y - 6, 2, 2);
+        const skull = ['..wwwwwww..', '.wwwwpwwww.', 'wwwwpypwwww', 'wwwwwpwwwww', 'wwbbwwwbbww', 'wbkkbwbkkbw', 'wwbbwkwbbww', 'wwwwwwwwwww', '.wrwwwwwrw.', '..wkwkwkw..', '..wwwwwww..'];
+        const inks = { w: '#fffdf8', p: '#ff6fa2', y: '#ffd13d', b: '#45b6c6', k: '#3a2038', r: '#ff9a2e' };
+        skull.forEach((row, j) => [...row].forEach((c, i) => { if (inks[c]) R(inks[c], x - 11 + i * 2, y - 42 + j * 2, 2, 2); }));
+        for (const [a, base, h] of [[-19, 20, 12], [18, 20, 12], [-31, 10, 10], [30, 10, 10]]) { R('#ffe3ee', x + a - 2, y - base - h, 4, h); R('#e8a8c4', x + a + 1, y - base - h, 1, h); flame(R, x + a, y - base - h); }
+        for (let i = -34, n = 0; i <= 34; i += 7, n++) marigold(R, x + i, y - 1, 3, n % 2 ? YELLOW : ORANGE);
+        for (const i of [-22, -13, 13, 22]) marigold(R, x + i, y - 11, 2, YELLOW);
       },
     },
   };

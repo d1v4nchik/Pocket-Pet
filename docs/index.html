@@ -356,6 +356,7 @@
     let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     look.sky.forEach((c, i) => R(c, 0, i * (g - 28) / 5, w, h));
     if (look.stars) for (let i = 0; i < w / 6; i++) R(look.stars[i % 2], rnd() * w, 12 + rnd() * (g - 70));
+    look.river?.(R, w, g - 28);
     if (look.moon) Holiday.disc(R, Math.round(w * .59), 34, 15, look.moon);
     if (look.clouds) [[.1, .13, .8], [.8, .12, 1.1], [.5, .42, .8], [.95, .4, .7]].forEach(([x, y, k]) => cloud(R, x * w, y * h, k, look.clouds));
     look.back?.(R, w, g - 26);
@@ -372,6 +373,7 @@
       const x = rnd() * w, y = g + 5 + rnd() * 14;
       R(look.specks[i % look.specks.length], x, y, 2, 2); if (look.stems) R(look.stems, x, y + 2, 1, 2);
     }
+    look.front?.(R, w, g);
     look.top?.(R, w, (w < 175 ? [.12, .3, .7, .88] : [.05, .09, .31, .35, .62, .66, .91, .95]).map(x => Math.round(x * w)));
   }
   function dressMenu() {                             // two screen pixels to one here, like the app's own menu
