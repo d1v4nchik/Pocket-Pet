@@ -4317,6 +4317,14 @@ func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     return a
 }
 
+/// The usual headphones on the tortoise's olive skin, side on: a dark ring round the cup and a stronger pink make them stand out.
+private func turtleUsualPhones(_ c: inout Canvas) {
+    let pads = (0..<c.px.count).filter { c.px[$0] == Col.phonesPad.rawValue }
+    let keep: Set<UInt8> = [0, Col.phonesPad.rawValue, Col.eye.rawValue, Col.eyeHi.rawValue]
+    for i in pads { for j in [i - 1, i + 1, i - c.w, i + c.w] where c.px.indices.contains(j) && !keep.contains(c.px[j]) { c.px[j] = Col.phones.rawValue } }
+    for i in pads { c.px[i] = Col.lensPink.rawValue }
+}
+
 /// The pet with its extras, its headphones, snack and nightcap in their usual looks.
 private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     if p.prop == .cocoa { return drawCozy(&c, sp, p, cx: cx) }
@@ -4413,6 +4421,7 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
         p.outfit.neck = .none
     }
     drawExtras(&c, p, a)
+    if sp == .turtle && p.phones && (p.outfit.gear?.phones ?? .classic) == .classic { turtleUsualPhones(&c) }
     if p.peek != nil { finishPeekingFox(&c, cx: cx) }
     return a
 }
