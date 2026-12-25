@@ -142,7 +142,8 @@ const Holiday = (() => {
 
   // ---- the holidays ----
   // sky (five bands, top to bottom), hills [far, near, rim], ground [color, rim], specks (what lies in the grass),
-  // page: the site's own colors; menu: the look the app's menu wears that day, only where the app has one.
+  // page: the site's own colors; menu: the look the app's menu wears that day, and art is its row in
+  // img/menu-looks.png, the app's own drawings (the others draw theirs here).
   // river(R, w, y) runs across the sky, top(R, w, hangs) hangs things from the top edge, back(R, w, y) stands behind the
   // hills, plant(R, x, y) replaces the trees, scene(R, x, y) is the one big thing on the ground and front(R, w, y) lies
   // in the grass.
@@ -257,9 +258,10 @@ const Holiday = (() => {
       sky: ['#b9e6d0', '#c6ecd6', '#d3f1dd', '#e0f6e6', '#ecfaee'], clouds: ['#fff', '#e0f3e8'],
       hills: ['#a8dca6', '#84cc8a', '#6fbc78'], ground: ['#56a866', '#7cc983'], specks: ['#a5e3a0', '#8ad58c', '#ffe48a'],
       page: { pink: '#1f7a43', 'pink-d': '#176235', paper: '#f1f6ea', select: '#d5efd4', dock: '#e2f3df', hill: '#84cc8a', 'far-hill': '#b9e2b5' },
+      menu: { art: 0, sky: '#e9f8e6, #f6fbe8 55%, #d6f0c6', ink: '#163b26', dim: '#557a62', ac: '#1b8543', tint: 'rgba(255, 255, 255, .66)' },
       top(R, w) {
         string(R, w, 53, 1, 5, '#4f9f5e'); string(R, w, 53, 2, 5, '#4f9f5e');
-        for (let x = 2; x < w; x += 15) stamp(R, x, sag(x + 3, 53, 1, 5) - 1, ['.aa.aa.', 'aabaaba', 'aaaaaaa', '.aaaaa.', 'aaaaaaa', 'aabcaba', '.aacaa.'], { a: '#48ab60', b: '#8bdb99', c: '#357f49' });
+        for (let x = 2; x < w; x += 18) stamp(R, x, sag(x + 4, 53, 1, 5) - 1, ['..aa.aa..', '..abaaa..', '..aaaaa..', '.aa.a.aa.', 'abaacaaaa', 'aaaacaaaa', '.aa.c.aa.', '....c....', '...cc....'], { a: '#48ab60', b: '#8bdb99', c: '#357f49' });
       },
       plant: roundTree(['#4f9f63', '#7cc48a', '#3a8250'], '#6b5240'),
       scene(R, x, y) {                                  // a rainbow that ends in a pot of gold
@@ -291,6 +293,7 @@ const Holiday = (() => {
       sky: ['#cfdcfa', '#dae1fb', '#e6e7fc', '#f1edfb', '#faf3f8'], clouds: ['#fff', '#e8e6f7'],
       hills: ['#c4e8b6', '#a5dc98', '#8dce84'], ground: ['#79c078', '#a3dc98'], specks: ['#fff', '#ffc4d8', '#ffe28a', '#cdb8f7'],
       page: { pink: '#7350bf', 'pink-d': '#5d3fa1', paper: '#f7f4fb', select: '#e6dcf9', dock: '#ece8fa', hill: '#a5dc98', 'far-hill': '#cdebc2' },
+      menu: { art: 1, sky: '#f3edff, #fff7fb 52%, #e7f8dc', ink: '#3a2f5c', dim: '#78709a', ac: '#7d5bd6', tint: 'rgba(255, 255, 255, .66)' },
       top(R, w) {
         string(R, w, 53, 1, 5, '#b9a6e4');
         for (let x = 3, i = 0; x < w; x += 13, i++) for (let k = 0; k < 9; k++) R(EGGS[i % 5][k < 2 ? 1 : 0], x + (k >> 1), sag(x + 4, 53, 1, 5) + 1 + k, 9 - (k >> 1) * 2);
@@ -313,6 +316,7 @@ const Holiday = (() => {
       sky: ['#5b4488', '#775397', '#a0669b', '#cf8291', '#f0a982'],
       hills: ['#8d5f92', '#79528a', '#6a467d'], ground: ['#5a3b70', '#7d5794'], specks: ['#f0a04a', '#7d5794', '#8d67a5'],
       page: { pink: '#b84a08', 'pink-d': '#973b04', paper: '#f7f0ec', select: '#f9dfca', dock: '#f1e6f2', hill: '#a884ba', 'far-hill': '#d8c0dc' },
+      menu: { art: 7, sky: '#e9def6, #f8e4dd 58%, #ffd3a3', ink: '#35204a', dim: '#77607f', ac: '#d9620b', tint: 'rgba(255, 255, 255, .6)' },
       moon: '#ffe9b4',
       top(R, w) {
         for (const [ox, s] of [[0, 1], [w - 1, -1]]) {  // a web in each corner: threads, and the rings between them
@@ -371,6 +375,7 @@ const Holiday = (() => {
       sky: ['#bfe0dc', '#cfe8df', '#dfefe0', '#eef3dd', '#fbf1d6'], clouds: ['#fffdf6', '#e4eee2'],
       hills: ['#c4dfd2', '#a3cdbf', '#8dbcae'], ground: ['#78ab9c', '#a3cdbf'], specks: ['#f3d68a', '#fff', '#c8e4d6'],
       page: { pink: '#13706a', 'pink-d': '#0d5752', paper: '#f7f5ea', select: '#d6ebe4', dock: '#e6f1ea', hill: '#a3cdbf', 'far-hill': '#cfe5da' },
+      menu: { art: 2, sky: '#e6f3f1, #f4f3e4 55%, #f9e4b9', ink: '#173b43', dim: '#55767a', ac: '#0f7a74', tint: 'rgba(255, 255, 255, .66)' },
       top(R, w, hangs) {
         for (let x = 0; x < w; x++) { const u = x % 16 - 7.5, h = Math.round(1 + 5 * (1 - Math.abs(u) / 7.5) ** .6); R('#ecca74', x, 0, 1, h); R('#cf9d38', x, h); }
         hangs.forEach((x, i) => {
@@ -399,6 +404,7 @@ const Holiday = (() => {
       sky: ['#1d2560', '#28317a', '#37408f', '#4a52a3', '#646ab6'], stars: ['#fff3c4', '#cfdcff'],
       hills: ['#6d78bd', '#828fcd', '#9aa6dc'], ground: ['#6f7dc0', '#9aa6dc'], specks: ['#ffd76a', '#b9c6f5', '#f3a9c2'],
       page: { pink: '#4450b0', 'pink-d': '#343f94', paper: '#f3f4fc', select: '#dfe3fa', dock: '#e6e9fb', hill: '#aab8ea', 'far-hill': '#d3daf6' },
+      menu: { art: 3, sky: '#dce8fb, #efe9fb 55%, #fbe6ee', ink: '#25305c', dim: '#66709a', ac: '#4a60c4', tint: 'rgba(255, 255, 255, .66)' },
       river(R, w, y) {                                  // the Milky Way, across the sky
         let n = 11; const roll = () => (n = n * 16807 % 2147483647) / 2147483647;
         for (let i = 0; i < w * 1.6; i++) { const x = roll() * w, off = (roll() + roll() + roll() - 1.5) * 26; R(['#7f8ad2', '#a9b4ee', '#5c66b4', '#fff'][i % 9 ? i % 3 : 3], x, y * .62 - x / w * y * .42 + off + 6 * Math.sin(x / 40), 1 + i % 2); }
@@ -420,6 +426,7 @@ const Holiday = (() => {
       sky: ['#1c2c55', '#253968', '#31487b', '#43598b', '#5b6f9b'], stars: ['#fff0c0', '#b9c8ea'],
       hills: ['#5c7098', '#6d82a8', '#8597ba'], ground: ['#56698f', '#8597ba'], specks: ['#f5b03c', '#ffd98a', '#8fa3c8'],
       page: { pink: '#a35a0c', 'pink-d': '#834605', paper: '#f8f4ea', select: '#f6e6c3', dock: '#e8ecf4', hill: '#a9b9d6', 'far-hill': '#d2dbea' },
+      menu: { art: 4, sky: '#e4ebf4, #f8f0dc 55%, #ffe2a6', ink: '#2f3350', dim: '#6f7086', ac: '#a9690f', tint: 'rgba(255, 255, 255, .66)' },
       top(R, w, hangs) {                                // an osmanthus branch with paper lanterns
         const y = x => Math.round(3 + 1.5 * Math.sin(x / 17));
         for (let x = 0; x < w; x++) R('#93765f', x, y(x), 1, 2);
@@ -431,12 +438,11 @@ const Holiday = (() => {
         });
       },
       plant: roundTree(['#4f8a78', '#74b494', '#3b7062'], '#6b5240'),
-      scene(R, x, y) {                                  // the moon, and the rabbit that lives on it
+      scene(R, x, y) {                                  // the full moon and a plate of mooncakes
         disc(R, x, y - 29, 31, (a, b) => Math.hypot(a, b) > 29.4 || Math.hypot(a + 15, b + 14) < 6 || Math.hypot(a - 14, b + 16) < 4.4 || Math.hypot(a - 20, b - 2) < 3.4 || Math.hypot(a + 21, b - 5) < 3.4 ? '#f7dc98' : '#fff0bd');
-        const rabbit = ['.w...w..', '.w..ww..', '.wp.wp..', '.wwwww..', 'wkwwwkw.', 'wwwpwww.', '.wwwww..', '.wwwwww.', 'wwwwwwww', 'wwwwwwww', '.ww..www'];
-        const big = (a, b, inks) => rabbit.forEach((row, j) => [...row].forEach((c, i) => { if (inks[c]) R(inks[c], x - 8 + a + i * 2, y - 23 + b + j * 2, 2, 2); }));
-        for (const [a, b] of [[1, 0], [-1, 0], [0, -1]]) big(a, b, { w: '#b58c5e', p: '#b58c5e', k: '#b58c5e' });
-        big(0, 0, { w: '#fffefa', p: '#ffb3c0', k: '#3a2a3a' });
+        const cake = ['..lllllllll..', '.llalalalall.', 'allllalalllla', 'aaadaadaadaad', 'aaadaadaadaad', '.ddddddddddd.'], inks = { l: '#f0b871', a: '#d9934a', d: '#b06f30' };
+        for (const [a, b] of [[-14, 15], [14, 15], [0, 27]]) cake.forEach((row, j) => [...row].forEach((c, i) => { if (inks[c]) R(inks[c], x - 13 + a + i * 2, y - b + j * 2, 2, 2); }));
+        R('#7fa6c8', x - 30, y - 3, 61, 2); R('#5f88ae', x - 22, y - 1, 45, 2);
       },
     },
     diwali: {
@@ -444,6 +450,7 @@ const Holiday = (() => {
       sky: ['#331247', '#451a57', '#5b2466', '#773372', '#97477c'], stars: ['#ffe08a', '#e7a9d6'],
       hills: ['#84417a', '#9b4f86', '#b8669a'], ground: ['#7d376f', '#b8669a'], specks: ['#ff9a1f', '#ffd13d', '#ff7fb0'],
       page: { pink: '#b0246f', 'pink-d': '#8d1857', paper: '#fcf3ec', select: '#fbdfd0', dock: '#f7e6ef', hill: '#d597bb', 'far-hill': '#f0cfe0' },
+      menu: { art: 5, sky: '#fff3dd, #ffe9d8 55%, #ffd0b0', ink: '#4a1a3c', dim: '#8a5a70', ac: '#b92a78', tint: 'rgba(255, 255, 255, .66)' },
       top(R, w, hangs) {
         for (let x = 2, i = 0; x < w + 2; x += 5, i++) marigold(R, x, sag(x, 53, 1, 7), 2, i % 2 ? ORANGE : YELLOW);
         hangs.forEach((x, i) => { for (let k = 0; k < (i % 2 ? 3 : 4); k++) marigold(R, x, sag(x, 53, 1, 7) + 4 + k * 5, 2, k % 2 ? ORANGE : YELLOW); });
@@ -460,6 +467,7 @@ const Holiday = (() => {
       sky: ['#ffc9a3', '#ffd3ae', '#ffddbb', '#ffe7c9', '#fff0d9'], clouds: ['#fff8ec', '#ffd9b8'],
       hills: ['#f9b99a', '#ee9a8d', '#dd8488'], ground: ['#c96a80', '#ee9a8d'], specks: ['#ffb52e', '#ffd13d', '#ff7a2e'],
       page: { pink: '#b82a72', 'pink-d': '#961c5a', paper: '#fdf4e8', select: '#fbdcd2', dock: '#fdeadf', hill: '#ee9a8d', 'far-hill': '#fad0b9' },
+      menu: { art: 6, sky: '#fff4e3, #ffecdc 55%, #ffd3b4', ink: '#43203f', dim: '#87607a', ac: '#cf2a74', tint: 'rgba(255, 255, 255, .66)' },
       top(R, w) {                                       // paper banners with a pattern cut out of them
         const cut = ['.........................', '.........................', '......#....#....#........', '.....###..###..###.......', '......#....#....#........', '.........................', '...#...#...#...#...#.....'];
         R('#a8788a', 0, 0, w, 1);

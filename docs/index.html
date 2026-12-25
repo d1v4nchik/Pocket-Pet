@@ -85,7 +85,8 @@
   .px { flex: none; width: 44px; height: 44px; background: url(img/menu.png) 0 0 / 660px 88px; image-rendering: pixelated; }
   .panel { padding: 20px; display: grid; gap: 16px; }
   /* on a holiday the menu wears the same look as in the app: something along the top and a small scene at its foot */
-  .dressed { --tint: var(--menu-tint); --dim: var(--menu-dim); position: relative; overflow: hidden; padding-top: 46px; padding-bottom: var(--menu-room, 92px); color: var(--menu-ink); background: linear-gradient(var(--menu-sky)); }
+  .dressed { --tint: var(--menu-tint); --dim: var(--menu-dim); position: relative; overflow: hidden; color: var(--menu-ink); background: linear-gradient(var(--menu-sky)); }
+  .panel.dressed { padding-top: 46px; padding-bottom: var(--menu-room, 92px); }
   .dressed > canvas { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
   .dressed > :not(canvas) { position: relative; z-index: 1; }
   .dressed .tabs b { color: inherit; }
@@ -154,6 +155,7 @@
     .closet .in { overflow-x: auto; } .closet img { width: 736px; max-width: none; }
     .cmd { flex-direction: column; align-items: stretch; } .note { padding: 24px; }
   }
+  @media (max-width: 380px) { .meters i { width: 7px; } .faces { gap: 3px; } .cards .faces button { width: 46px; height: 46px; } .acts div { width: 32px; } }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .heart, .corn { animation: none; } }
 </style>
 </head>
@@ -382,6 +384,12 @@
     panel.classList.add('dressed');
     const el = panel.querySelector('canvas') ?? panel.appendChild(document.createElement('canvas'));
     const w = Math.ceil(panel.clientWidth / 2), h = Math.ceil(panel.clientHeight / 2), R = painter(el, w, h);
+    if (look.menu.art !== undefined) {               // 21 rows for the top edge, then 39 for the foot, kept to the right
+      const art = new Image(), g = el.getContext('2d');
+      art.onload = () => { g.drawImage(art, 0, look.menu.art * 60, 191, 21, w - 191, 0, 191, 21); g.drawImage(art, 0, look.menu.art * 60 + 21, 191, 39, w - 191, h - 39, 191, 39); };
+      art.src = 'img/menu-looks.png';
+      return;
+    }
     const [far, near, rim] = look.menu.hills ?? look.hills;
     if (look.back) look.back(R, w, h - 5, true);
     else for (let x = 0; x < w; x++) R(far, x, h - 11 - 3 * Math.sin(x / 26), 1, 20);
