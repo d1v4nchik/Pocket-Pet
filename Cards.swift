@@ -434,26 +434,95 @@ struct AskView: View {
     }
 }
 
-/// The signs for a pet's cardboard box, one of them up already if the box is out.
+/// What you're up to, on a wheel: a slice for each mode, the one that's on filled in. The middle ends that one (or, with
+/// nothing on, just closes the wheel).
 struct BoxPicker: View {
     let world: World
     let now: BoxMode?
     var pick: (BoxMode?) -> Void = { _ in }
+    @State private var hovered: BoxMode?
+    @State private var open = false
+    private let look = Look.today
+    @Environment(\.colorScheme) private var scheme
+
+    static let size: CGFloat = 188, hole: CGFloat = 25
+
     var body: some View {
-        VStack(spacing: 9) {
-            HStack(spacing: 8) {
-                ForEach(BoxMode.allCases, id: \.self) { m in
-                    VStack(spacing: 4) {
-                        Tile(img: world.iconImage(m.icon), help: m.title, selected: m == now, size: 40) { pick(m) }
-                        Text(m.title).font(.system(size: 10.5)).foregroundStyle(.secondary)
-                    }
-                    .frame(width: 52)
-                }
-            }
-            if now != nil { Button("Put the box away") { pick(nil) }.buttonStyle(Pill()) }
+        ZStack {
+            ForEach(Array(BoxMode.allCases.enumerated()), id: \.element) { i, m in slice(i, m) }
+            middle
         }
-        .padding(.horizontal, 11).padding(.vertical, 11)
-        .card()
+        .frame(width: Self.size, height: Self.size)
+        .background { plate }
+        .scaleEffect(open ? 1 : 0.7)
+        .onAppear { smoothly { open = true } }
+    }
+
+    private func slice(_ i: Int, _ m: BoxMode) -> some View {
+        let shape = WheelSlice(index: i, count: BoxMode.allCases.count, hole: Self.hole + 4)
+        let accent = look?.accent ?? Color.accentColor
+        let fill = m == now ? accent.opacity(0.28) : (look?.ink ?? Color.primary).opacity(hovered == m ? 0.14 : 0.06)
+        let turn = shape.middle, reach = Self.size * 0.33
+        return Button { pick(m) } label: {
+            ZStack {
+                shape.fill(fill)
+                shape.stroke(accent.opacity(m == now ? 1 : 0), lineWidth: 1.5)
+                VStack(spacing: 3) {
+                    Pixel(img: world.iconImage(m.icon)).frame(width: 28, height: 28)
+                    Text(m.title).font(.system(size: 10.5, weight: .medium)).foregroundStyle(look?.ink ?? Color.primary)
+                }
+                .offset(x: cos(turn) * reach, y: sin(turn) * reach)
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 ? m : hovered == m ? nil : hovered }
+        .help(m.title)
+        .accessibilityLabel(m.title)
+    }
+
+    private var middle: some View {
+        let text = now == nil ? "Close" : "Done"
+        return Button { pick(nil) } label: {
+            Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(look?.ink ?? Color.primary)
+                .frame(width: Self.hole * 2, height: Self.hole * 2)
+                .background(Circle().fill((look?.ink ?? Color.primary).opacity(0.08)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(text)
+        .accessibilityLabel(text)
+    }
+
+    /// The same material (or holiday sky) as the other cards, but round.
+    @ViewBuilder private var plate: some View {
+        Group {
+            if let look { Color.clear.background(look.gradient(scheme == .dark)).clipShape(Circle()) }
+            else if plainGlass { Circle().fill(Color(nsColor: .windowBackgroundColor)) }
+            else { PopoverMaterial(cornerRadius: Self.size / 2).clipShape(Circle()) }
+        }
+        .overlay(Circle().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75))
+        .shadow(color: .black.opacity(plainGlass ? 0 : 0.28), radius: 12, x: 0, y: 5)
+    }
+}
+
+/// One slice of a ring, the first one at the top and the rest clockwise, with an even gap between neighbors.
+struct WheelSlice: Shape {
+    let index: Int, count: Int
+    var hole: CGFloat
+    var gap: CGFloat = 4
+    var middle: CGFloat { (CGFloat(index) / CGFloat(count)) * 2 * .pi - .pi / 2 }
+
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY), outer = min(rect.width, rect.height) / 2 - 5, half = .pi / CGFloat(count)
+        // the gap is as wide at the hole as at the rim, so the two arcs stop at different angles
+        let a = half - asin(gap / 2 / outer), b = half - asin(gap / 2 / hole)
+        var p = Path()
+        p.addArc(center: c, radius: outer, startAngle: .radians(Double(middle - a)), endAngle: .radians(Double(middle + a)), clockwise: false)
+        p.addArc(center: c, radius: hole, startAngle: .radians(Double(middle + b)), endAngle: .radians(Double(middle - b)), clockwise: true)
+        p.closeSubpath()
+        return p
     }
 }
 

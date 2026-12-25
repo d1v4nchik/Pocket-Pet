@@ -229,7 +229,7 @@ extension Pet {
         let settling: Bool
         switch mode {
         case .typing, .listening, .study, .yawning: settling = true
-        case .watching: settling = world.videoFrame == nil            // with a video on screen they have seats
+        case .watching: settling = world.seatBy == nil            // with a video on screen they have seats
         case .ball: settling = !chasing && world.ballChaser() !== self
         default: settling = false
         }

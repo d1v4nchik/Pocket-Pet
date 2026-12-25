@@ -433,7 +433,7 @@ struct RootView: View {
         case .glide: return "floating down"
         case .party: return world.sky.kind == .sunrise ? "watching the sunrise" : "celebrating"
         case .fly: return "flying"
-        case .call: return pet.callAct.scene == .box ? pet.callAct.sign.mood : "on a call with you"
+        case .call: return pet.callAct.scene == .box ? (pet.callAct.sign == .leaving ? "minding your spot" : "in a meeting") : "on a call with you"
         default:
             if pet.fullness < 25 { return "hungry" }
             if pet.energy < 25 { return "sleepy" }
@@ -470,8 +470,8 @@ struct RootView: View {
                     : ["Roams around. Click: stay put", "Stays put but still grooms. Click: hold completely still",
                        "Holds completely still. Click: read with you (study mode)"][still],
                  selected: still > 0 || reading ? true : nil, size: 27) { world.cycleStillness(for: pet); m.refresh() }
-            Tile(img: world.iconImage(.box), help: "Its box: pick a sign (meeting, movie, studying, leaving)",
-                 selected: pet.boxWanted != nil ? true : nil, size: 27) { world.fromMenu { world.showBoxPicker(for: pet) } }
+            Tile(img: world.iconImage(.box), help: "What are you up to? Meeting, movie, studying or leaving",
+                 selected: world.modeNow(of: pet) != nil ? true : nil, size: 27) { world.fromMenu { world.showBoxPicker(for: pet) } }
         } }
     }
 

@@ -203,7 +203,7 @@ final class Pet {
     var socialGoal: CGFloat?, socialSpeed: CGFloat = 36, socialRun = false
     var game: Game?, stage = 0, stageT = 0.0, stageLen = 0.0, gameT = 0.0, lastDT = 0.0, legs = 0, rounds = 1, plot = 0
     var seated = false, popT = 0.0
-    var boxWanted: BoxMode?, boxForCall = false      // the sign you picked for its box, and whether that's only for this call
+    var boxWanted: BoxMode?, boxForCall = false      // you picked its box, or that you're leaving, and whether that's only for this call
     var callAct = CallAct()           // what it's up to while you're on a call
     var partyBursts = 0               // New Year's: how many handfuls of confetti it's thrown
     // ... staying up (when it next nods off, whether it's walking to a friend for that, a yawn it's caught), and
@@ -276,7 +276,7 @@ final class Pet {
         guard inPlace else { return true }
         switch m {
         case .typing: return world.stillTyping
-        case .watching: return world.stillWatching
+        case .watching: return world.stillWatching || world.movieNight
         case .listening: return world.stillMusic
         default: return true
         }
@@ -1652,7 +1652,7 @@ final class Pet {
             setMode(.idle)
             return
         }
-        if let f = world.videoFrame {
+        if let f = world.seatBy {
             let r = world.xRange(margin)
             // near the bottom corner of the video nearest to it (chosen once, so it doesn't change its mind), on the first
             // free spot from there: not on another pet that's watching, nor on one that's asleep. It keeps its seat, and

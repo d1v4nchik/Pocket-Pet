@@ -422,7 +422,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         studying.toggle()
         lastPlay = t
         if studying {
-            for p in pets where !p.inAir && p.mode != .held { p.forcedNap = false; p.begin(.study) }
+            movieNight = false
+            for p in pets where !p.inAir && p.mode != .held && p.mode != .call { p.forcedNap = false; p.begin(.study) }
             pet.say(["STUDY TIME!"], 1.8)
         } else {
             for p in pets where p.mode == .study { p.setMode(.idle); if p.family == .bat && p.edge == 0 { p.swoop(home: true) } }     // the bat flies back up
@@ -467,7 +468,12 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     var typingNow: Bool { recentKeys.count >= 3 }
     var typingRecently: Bool { t - lastKeyT < 4 }
-    var videoPlaying: Bool { videoPID != nil }
+    var videoPlaying: Bool { videoPID != nil || movieNight }
+    /// You picked Movie yourself, for one the app can't tell is playing: they watch until you pick something else (or, if
+    /// it's forgotten, for four hours).
+    var movieNight = false, movieUntil = 0.0
+    /// The video's window, which the pets sit by. Without one they watch from where they are.
+    var seatBy: CGRect? { videoPID == nil && movieNight ? nil : videoFrame }
     /// Any mix of a private calendar link, a Google sign-in and the Mac's own calendars, all shown together.
     var useMacCalendar = true
     var macCalendarOn: Bool { useMacCalendar && macCal.authorized && !macCal.accounts.isEmpty }
@@ -683,6 +689,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             if !menuOpen && !sharing && !askCard.visible && !hidden && pet.mode != .held && idleSecs < 90 { remindWater() }
         }
         if waterCard.visible && (t > waterCard.until || hidden) { snoozeWater(quietly: true) }
+        if movieNight && t > movieUntil { movieNight = false }
         if boxCard.visible && (t > boxCard.until || hidden) { boxCard.hide() }
         if habitCard.visible && (t > habitCard.until || hidden), let id = showingHabit { answerHabit(id, false) }
         if bellCard.visible && (t > bellCard.until || hidden) { dismissBell() }
@@ -1191,7 +1198,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
                 return NSWorkspace.shared.runningApplications.first { ($0.bundleIdentifier ?? "").hasPrefix(id) }?.localizedName ?? "your player"
             }
             // a browser (its audio runs in a helper, hence the prefix): only with a music site open, and no video
-            if !videoPlaying, let id = DocBrowsers.all.first(where: { b.hasPrefix($0) }) {
+            if videoPID == nil, let id = DocBrowsers.all.first(where: { b.hasPrefix($0) }) {
                 browserSound = true
                 if let site = tabWatcher.musicSite(in: id) { return site }
             }
@@ -1725,17 +1732,24 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     /// The paw button for one pet (when modes aren't shared): roam, stay put, freeze, read.
     func cycleStillness(for p: Pet) {
         guard !together else { cycleStillness(); return }
-        if p.ownStudying {
-            p.ownStudying = false; p.ownStillness = 0
-            if p.mode == .study { p.setMode(.idle); if p.family == .bat && p.edge == 0 { p.swoop(home: true) } }
-            p.say(["BREAK TIME!"], 1.6); p.hearts(2)
-        } else if p.ownStillness == 2 {
-            p.ownStillness = 0; p.ownStudying = true
-            if !p.inAir && p.mode != .held { p.forcedNap = false; p.begin(.study) }
-            p.say(["STUDY TIME!"], 1.8)
+        if p.ownStudying || p.ownStillness == 2 {
+            study(p, !p.ownStudying)
         } else {
             p.ownStillness += 1
             p.say([["I'LL STAY HERE"], ["FREEZE!"]][p.ownStillness - 1], 1.8)
+        }
+    }
+
+    /// Study mode for one pet.
+    private func study(_ p: Pet, _ on: Bool) {
+        p.ownStudying = on; p.ownStillness = 0
+        if on {
+            movieNight = false
+            if !p.inAir && p.mode != .held && p.mode != .call { p.forcedNap = false; p.begin(.study) }
+            p.say(["STUDY TIME!"], 1.8)
+        } else {
+            if p.mode == .study { p.setMode(.idle); if p.family == .bat && p.edge == 0 { p.swoop(home: true) } }
+            p.say(["BREAK TIME!"], 1.6); p.hearts(2)
         }
     }
 
@@ -2314,15 +2328,45 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         return img
     }
 
-    /// What's the box for? Clicking the box asks (and so does its button in the menu); clicking it again changes your mind.
-    func showBoxPicker(for p: Pet) {
+    /// What you've picked on the wheel, if anything.
+    func modeNow(of p: Pet) -> BoxMode? { movieNight ? .movie : p.studying ? .studying : p.boxSign }
+
+    /// One at a time: whatever was on stops (nil: just that). Movies and studying are for all the pets or this one, like
+    /// their buttons; the box and leaving are only ever this one's.
+    func pickMode(_ m: BoxMode?, for p: Pet) {
+        guard m == nil || m != modeNow(of: p) else { return }
+        lastPlay = t
+        movieNight = false
+        if p.studying { if together { toggleStudy() } else { study(p, false) } }
+        switch m {
+        case .meeting, .leaving: p.pickBox(m)
+        case nil: p.pickBox(nil)
+        case .movie:
+            p.pickBox(nil, done: false)
+            for q in pets where q.napping { q.toggleNap() }
+            movieNight = true; movieUntil = t + 4 * 3600
+            p.say(["MOVIE TIME!"], 1.8)
+        case .studying:
+            p.pickBox(nil, done: false)
+            if together { stillness = 0; save(); toggleStudy() } else { study(p, true) }
+        }
+    }
+
+    /// The wheel. Clicking the box opens it (and so does its button in the menu); clicking it again closes it.
+    func showBoxPicker(for p: Pet, seconds: Double = 20) {
         if boxCard.visible { boxCard.hide(); return }
         agendaCard.hide(); musicCard.hide()
         let (tip, below) = p.bubbleTip()
-        boxCard.show(BoxPicker(world: self, now: p.boxSign, pick: { [weak self, weak p] m in
+        boxCard.show(BoxPicker(world: self, now: modeNow(of: p), pick: { [weak self, weak p] m in
             self?.boxCard.hide()
-            p?.pickBox(m)
-        }), tip: tip, below: below, until: t + 20)
+            if let p { self?.pickMode(m, for: p) }
+        }), tip: tip, below: below, until: t + seconds)
+    }
+
+    /// Your meeting's over and the box is gone: the wheel comes up for a moment, unless you're busy with something.
+    func askWhatNext(_ p: Pet) {
+        guard !hidden, !fullscreen, !sharing, !typingRecently, !menuOpen, modeNow(of: p) == nil else { return }
+        showBoxPicker(for: p, seconds: 12)
     }
 
     // MARK: Pictures for the panel (in grayscale, to match the black-and-white panel, unless you turn on Colourful icons)
