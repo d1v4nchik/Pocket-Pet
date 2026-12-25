@@ -490,6 +490,8 @@ extension Pet {
             let j = (k * 2).truncatingRemainder(dividingBy: 1)
             callAct.hop = k > 0.5 && k < 1.5 ? Int((24 * j * (1 - j)).rounded()) : 0          // two happy little hops
             if k - dt <= 0.4 && k > 0.4 { say(["ALL DONE!"], 1.7) }
+            if k - dt <= 0.6 && k > 0.6 { throwPapers(6) }
+            if k - dt <= 1.1 && k > 1.1 { throwPapers(4) }
             if k > 2.4 { callNext() }
         case .boxDown:
             callAct.look = .sit; callAct.hop = 0
@@ -582,6 +584,16 @@ extension Pet {
         }
     }
     var lurking: Bool { if case .lurk = callAct.step { return mode == .call }; return false }
+
+    /// No more meetings: its notes go up in the air. (The bat's canvas is upside down, so there they fall the other way.)
+    private func throwPapers(_ n: Int) {
+        let fall: Double = edge == 2 ? -1 : 1
+        for i in 0..<n {
+            let side = Double(i) / Double(n - 1) * 2 - 1
+            spawn(.paper, Double(callAct.boxMid) + side * 7, Double(head.y) + (edge == 2 ? 0 : 6), vx: side * 32 + rnd(-6, 6), vy: -fall * rnd(28, 46),
+                  life: rnd(3, 4.2), g: fall * 55, size: i)
+        }
+    }
 
     private func overRim(peep: Bool) {
         let eyes = Double(callAct.eyes + (species == .goose ? 6 : 4))

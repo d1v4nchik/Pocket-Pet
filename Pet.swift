@@ -2030,6 +2030,13 @@ final class Pet {
         for i in particles.indices {
             particles[i].life -= dt
             particles[i].vy += particles[i].gravity * dt
+            if particles[i].kind == .paper {            // up in a burst, then floating down from side to side
+                let fall = particles[i].gravity < 0 ? -1.0 : 1.0
+                particles[i].vy = fall * min(fall * particles[i].vy, 9)
+                particles[i].vx *= max(0, 1 - dt * 1.4)
+                particles[i].x = clamp(particles[i].x + sin(particles[i].life * 5 + Double(particles[i].size)) * 7 * dt, 4, Double(cw - 5))
+                particles[i].y = max(particles[i].y, fall > 0 ? 3 : -6)          // not over the top of the window
+            }
             particles[i].x += particles[i].vx * dt
             particles[i].y += particles[i].vy * dt
             if particles[i].kind == .z || particles[i].kind == .note || particles[i].kind == .bubble || particles[i].kind == .softHeart { particles[i].x += sin(particles[i].life * 4) * 0.05 }

@@ -4514,7 +4514,7 @@ func danceFrame(_ c: inout Canvas, _ a: Anchors, cx: Int, _ p: Pose) {
 
 // MARK: - Particles
 
-enum PKind { case heart, z, star, bang, question, kernel, crumb, drop, puff, note, bubble, softHeart, confetti }
+enum PKind { case heart, z, star, bang, question, kernel, crumb, drop, puff, note, bubble, softHeart, confetti, paper }
 
 struct Particle {
     var kind: PKind
@@ -4533,6 +4533,13 @@ func drawParticle(_ c: inout Canvas, _ p: Particle) {
     case .heart: c.sprite(ix - 2, iy - 2, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .heart])
     case .softHeart: c.sprite(ix, iy, [".X", "XX"], ["X": .heartSoft])      // the flopped goose's, as sonik drew it: no outline
     case .confetti: c.set(ix, iy, [.confGold, .confPink, .confBlue, .confGreen][p.size & 3])
+    case .paper:                    // a page of notes, turning over as it flutters down behind the pet
+        let page = [["XXXXX", "XGGGX", "XXXXX", "XGGXX", "XXXXX"], [".XXXX", ".XGGX", "XXXX."], ["XXXXX"], ["XXXX.", "XGGX.", ".XXXX"]][(Int(p.life * 5) + p.size) & 3]
+        for (r, line) in page.enumerated() {
+            for (i, dot) in line.enumerated() where dot != "." && c.get(ix - 2 + i, iy - page.count / 2 + r) == 0 {
+                c.set(ix - 2 + i, iy - page.count / 2 + r, dot == "G" ? .zzz : .page)
+            }
+        }
     case .z: c.sprite(ix - 2, iy - 2, p.size > 0 ? ["XXXXX", "...X.", "..X..", ".X...", "XXXXX"] : ["XXXX", "..X.", ".X..", "XXXX"], ["X": .zzz])
     case .star: c.sprite(ix - 1, iy - 1, SPR_STAR, ["X": .star])
     case .bang: c.sprite(ix, iy - 2, ["X", "X", "X", ".", "X"], ["X": .heart])
