@@ -1181,6 +1181,11 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         c.hline(cx - 6, cx + 4, r0 + 5, q.coat == .redPanda ? .mark : .belly)
         if q.coat == .tabby { for x in [cx - 6, cx - 3, cx, cx + 3] { c.paint(.body, .mark) { xx, y in xx == x && y >= r0 && y <= r0 + 1 } } }
         if q.coat == .spots { for (dx, dy) in [(-6, 1), (-2, 3), (2, 1)] { c.set(cx + dx, r0 + dy, .mark) } }
+        if q.coat == .calico {                                             // its patches come along
+            c.patch(.mark) { x, y in x >= cx - 10 && x <= cx - 4 && y >= r0 && y <= r0 + 3 }
+            c.patch(.mark2) { x, y in x >= cx - 1 && x <= cx + 3 && y >= r0 && y <= r0 + 2 }
+        }
+        if q.coat == .tabbyWhite { for x in [cx - 6, cx - 3, cx, cx + 3] { c.paint(.body, .mark) { xx, y in xx == x && y >= r0 && y <= r0 + 2 } } }
         c.thick(cx + 6, r0 + 4, cx + 11, r0 + 7, 2, legCol(q, far: true))
         c.thick(cx + 7, r0 + 4, cx + 13, r0 + 8, 2, legCol(q, far: false))
         hx = cx + 6 + p.headDX

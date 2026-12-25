@@ -109,9 +109,9 @@ extension Pet {
         case .be(let s):
             join(s, o); turnedAway = s == .wag
             if s == .hopBack && !inPlace { hopV = 230 * self.s / 4; leapAway(from: o, 200) }
-        case .to(let gap, let v, let s): join(s, o); goUp(to: o, noseReach + o.noseReach + CGFloat(gap) * s4, v)
+        case .to(let gap, let v, let s): join(s, o); goUp(to: o, noseReach + o.noseReach + CGFloat(gap) * s4, v); if s == .pounce { spring(at: o) }
         case .near(let gap, let v, let k): act(k); goUp(to: o, noseReach + o.noseReach + CGFloat(gap) * s4, v)
-        case .behind(let gap, let v, let s): join(s, o); goUp(to: o, noseReach + o.rumpReach + CGFloat(gap) * s4, v)
+        case .behind(let gap, let v, let s): join(s, o); goUp(to: o, noseReach + o.rumpReach + CGFloat(gap) * s4, v); if s == .pounce { spring(at: o) }
         case .off(let d, let v, let k):
             act(k)
             // the other way round its friend isn't an option: with no room left it stays where it is
@@ -252,6 +252,14 @@ extension Pet {
         guard abs(g - o.x) < gap - 1, abs(g - o.x) >= min(gap, noseReach + o.noseReach) - 1 else { return head(to: o, gap: gap, v, run: v >= 90) }
         socialSpeed = v; socialRun = v >= 90
         socialGoal = abs(g - x) < 3 ? nil : g
+    }
+
+    /// Off the ground in one go to where it was headed, front paws first: a pounce, not a run.
+    private func spring(at o: Pet) {
+        guard let g = socialGoal, !inPlace, grounded else { return }
+        let d = clamp(g - x, -70 * s4, 70 * s4)
+        socialGoal = nil; facing = d > 0 ? 1 : -1; comeUpFront()
+        hopV = (220 + min(130, abs(d) / s4 * 2.5)) * s / 4; leapV = d / (2 * hopV / (1500 * s / 4))
     }
 
     private func comeUpFront() { if !world.hidden { panel.orderFrontRegardless() } }
@@ -484,7 +492,8 @@ extension Pet {
 
         // Cats and the rest
         case (.ginger, .turtle):      // a warm shell in the sun: the cat gets on and lies down
-            return .beats([Beat(.to(1, 30, .sniff), .act(.lie), 1), Beat(.perch(.back, .stand), .act(.stand), 0.8), Beat(.act(.lie), .act(.stand), 3), Beat(.act(.lie), .off(12, 7, .stand), 2.5, answers: "HMM.", love: true),
+            // (from behind, like onto Puff, and the tortoise carries it off for a slow little ride)
+            return .beats([Beat(.to(1, 30, .sniff), .act(.lie), 1), Beat(.off(5, 26, .sit), .away(.stand), 1.4), Beat(.be(.wiggle), .keep, 1), Beat(.perch(.back, .lie), .keep, 2.6), Beat(.keep, .off(12, 7, .stand), 3, answers: "HMM.", love: true),
                            Beat(.down, .act(.stand), 0.8), Beat(.act(.stretch), .act(.lie), 1.8)])
         case (.siamese, .turtle):     // tells the tortoise all about its day; the tortoise nods along
             return .beats([Beat(.be(.speak), .act(.nod), 1.8, says: "MEOW MEOW!"), Beat(.be(.speak), .act(.nod), 1.8, says: "MROW MEOW!"), Beat(.be(.speak), .act(.nod), 1.8, says: "MEOWWW?"),
@@ -503,7 +512,7 @@ extension Pet {
         case (.tuxedo, .redPanda):    // both wash the same way: lick the paws, wipe the face
             return .beats([Beat(.act(.groom), .act(.look), 2), Beat(.act(.groom), .act(.groom), 3.4), Beat(.act(.sit), .act(.sit), 0.9, says: "!", answers: "!"), Beat(.be(.blink), .act(.rear), 1.8, love: true)])
         case (.calico, .redPanda):    // that big ringed tail is too much to resist
-            return .beats([Beat(.behind(5, 16, .crouch), .away(.sit), 0.6), Beat(.be(.wiggle), .away(.sit), 1), Beat(.leap(230, .pounce), .away(.sit), 0.5), Beat(.be(.hopBack), .be(.startled), 1.2, answers: "HUFF!", bang: true),
+            return .beats([Beat(.behind(5, 16, .crouch), .away(.sit), 0.6), Beat(.be(.wiggle), .away(.sit), 1), Beat(.behind(-4, 140, .pounce), .away(.sit), 0.5), Beat(.be(.hopBack), .be(.startled), 1.2, answers: "HUFF!", bang: true),
                            Beat(.act(.sit), .be(.dab), 1.6), Beat(.be(.blink), .act(.groom), 2.2)])
         case (.ginger, .bat):         // up it goes after the fluttering thing; the fluttering thing is always a bit higher
             return .beats([Beat(.be(.wiggle), .above(30, .proud), 1.1), Beat(.leap(330, .pounce), .above(39, .proud), 0.8), Beat(.be(.wiggle), .above(26, .proud), 0.9), Beat(.leap(360, .pounce), .above(41, .proud), 0.8, answers: "EEP EEP!"),
