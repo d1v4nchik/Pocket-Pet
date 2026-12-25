@@ -434,6 +434,29 @@ struct AskView: View {
     }
 }
 
+/// The signs for a pet's cardboard box, one of them up already if the box is out.
+struct BoxPicker: View {
+    let world: World
+    let now: BoxMode?
+    var pick: (BoxMode?) -> Void = { _ in }
+    var body: some View {
+        VStack(spacing: 9) {
+            HStack(spacing: 8) {
+                ForEach(BoxMode.allCases, id: \.self) { m in
+                    VStack(spacing: 4) {
+                        Tile(img: world.iconImage(m.icon), help: m.title, selected: m == now, size: 40) { pick(m) }
+                        Text(m.title).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    }
+                    .frame(width: 52)
+                }
+            }
+            if now != nil { Button("Put the box away") { pick(nil) }.buttonStyle(Pill()) }
+        }
+        .padding(.horizontal, 11).padding(.vertical, 11)
+        .card()
+    }
+}
+
 /// One of your own reminders, by the pet.
 struct HabitView: View {
     let text: String

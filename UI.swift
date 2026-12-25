@@ -433,7 +433,7 @@ struct RootView: View {
         case .glide: return "floating down"
         case .party: return world.sky.kind == .sunrise ? "watching the sunrise" : "celebrating"
         case .fly: return "flying"
-        case .call: return "on a call with you"
+        case .call: return pet.callAct.scene == .box ? pet.callAct.sign.mood : "on a call with you"
         default:
             if pet.fullness < 25 { return "hungry" }
             if pet.energy < 25 { return "sleepy" }
@@ -450,26 +450,28 @@ struct RootView: View {
         // three foods of its own, its favourite first; on a holiday the last one is that holiday's
         let foods = pet.species.menu(world.seasonalLooks ? Season.foodToday : nil), fav = foods[0]
         let whose = world.companions.isEmpty ? "" : " for \(pet.name)"
-        // eight buttons, sized to fit the menu's width
+        // nine buttons, sized to fit the menu's width
         return GlassGroup { HStack(spacing: 5) {
             ForEach(foods, id: \.1) { f in
-                Tile(img: world.itemImage(f.0), help: f.0 == fav.0 ? "Feed: \(f.1), \(pet.name)'s favourite" : "Feed: \(f.1)\(whose)", size: 31) {
+                Tile(img: world.itemImage(f.0), help: f.0 == fav.0 ? "Feed: \(f.1), \(pet.name)'s favourite" : "Feed: \(f.1)\(whose)", size: 27) {
                     world.fromMenu { world.feed(f.0, for: pet) }
                 }
             }
-            Tile(img: world.itemImage(pet.family == .cat ? .yarn : .ball), help: "Throw a toy\(whose)", size: 31) { world.fromMenu { world.throwBall(for: pet) } }
-            Tile(img: world.itemImage(.butterfly), help: world.stillness == 2 ? "Your pet is holding completely still, so no butterflies" : "Let a butterfly out", size: 31) { world.fromMenu { world.releaseButterfly() } }
+            Tile(img: world.itemImage(pet.family == .cat ? .yarn : .ball), help: "Throw a toy\(whose)", size: 27) { world.fromMenu { world.throwBall(for: pet) } }
+            Tile(img: world.itemImage(.butterfly), help: world.stillness == 2 ? "Your pet is holding completely still, so no butterflies" : "Let a butterfly out", size: 27) { world.fromMenu { world.releaseButterfly() } }
                 .disabled(world.stillness == 2).opacity(world.stillness == 2 ? 0.4 : 1)
-            Tile(img: world.iconImage(pet.napping ? .sun : .moon), help: (pet.napping ? "Wake up" : "Nap") + (world.together && !world.companions.isEmpty ? " (all of them)" : ""), size: 31) { world.fromMenu { world.toggleNap(for: pet) } }
+            Tile(img: world.iconImage(pet.napping ? .sun : .moon), help: (pet.napping ? "Wake up" : "Nap") + (world.together && !world.companions.isEmpty ? " (all of them)" : ""), size: 27) { world.fromMenu { world.toggleNap(for: pet) } }
             Tile(img: world.iconImage(.pin), help: pet.following ? "Stop following" : "Come here: follows your cursor (press again to stop)",
-                 selected: pet.following ? true : nil, size: 31) { world.fromMenu { pet.comeHere() } }
+                 selected: pet.following ? true : nil, size: 27) { world.fromMenu { pet.comeHere() } }
             // stay in place, in four steps: roams, stays put (still grooms), completely still, reading (study mode)
             let still = world.together ? world.stillness : pet.ownStillness, reading = pet.studying
             Tile(img: world.iconImage(reading ? .book : [Icon.roam, .anchor, .still][still]),
                  help: reading ? "Reading with you (study mode). Click: roam again"
                     : ["Roams around. Click: stay put", "Stays put but still grooms. Click: hold completely still",
                        "Holds completely still. Click: read with you (study mode)"][still],
-                 selected: still > 0 || reading ? true : nil, size: 31) { world.cycleStillness(for: pet); m.refresh() }
+                 selected: still > 0 || reading ? true : nil, size: 27) { world.cycleStillness(for: pet); m.refresh() }
+            Tile(img: world.iconImage(.box), help: "Its box: pick a sign (meeting, movie, studying, leaving)",
+                 selected: pet.boxWanted != nil ? true : nil, size: 27) { world.fromMenu { world.showBoxPicker(for: pet) } }
         } }
     }
 

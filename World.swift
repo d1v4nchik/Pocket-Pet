@@ -318,7 +318,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var nextUpdateCheckAt = Date().addingTimeInterval(20)     // by the real clock, so naps and sleep don't delay it
     private var hotKey: EventHotKeyRef?
     var notice: Notice?                 // what the bell is ringing for
-    var menuOpen: Bool { popover.isShown || agendaCard.visible || musicCard.visible || bellCard.visible || waterCard.visible || habitCard.visible }
+    var menuOpen: Bool { popover.isShown || agendaCard.visible || musicCard.visible || bellCard.visible || waterCard.visible || habitCard.visible || boxCard.visible }
     var bellOn = true
     var bellTabs = true                 // also watch browser tabs (Safari, Chrome-based)
     private var lastRing = -100.0
@@ -431,6 +431,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     }
     var volumes: [String: Double] = [:]  // Synth.categories (and "all") -> 0...1
     let habitCard = FloatingCard()
+    let boxCard = FloatingCard()         // the signs to pick from for a pet's box (Calls.swift)
     var habits: [Habit] = []
     private var habitActive: [UUID: Double] = [:], habitSnoozed: [UUID: Double] = [:], showingHabit: UUID?
     private var notifiedPlaying: Bool?       // what Spotify/Music last told us
@@ -682,6 +683,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             if !menuOpen && !sharing && !askCard.visible && !hidden && pet.mode != .held && idleSecs < 90 { remindWater() }
         }
         if waterCard.visible && (t > waterCard.until || hidden) { snoozeWater(quietly: true) }
+        if boxCard.visible && (t > boxCard.until || hidden) { boxCard.hide() }
         if habitCard.visible && (t > habitCard.until || hidden), let id = showingHabit { answerHabit(id, false) }
         if bellCard.visible && (t > bellCard.until || hidden) { dismissBell() }
         if toast.visible && t > toast.until { toast.hide() }
@@ -1229,7 +1231,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     /// A single click on the pet while Spotify plays shows the mini player (after a beat, so a double-click can still open the agenda).
     func petClicked() {
-        guard musicPlaying && player.running else { return }
+        guard musicPlaying && player.running && !boxCard.visible else { return }
         if musicCard.visible { musicCard.hide() } else { showMusicCard() }
     }
 
@@ -1991,7 +1993,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     func clickedOutsideCards(onPet: Bool) {
         guard !onPet else { return }
         let m = NSEvent.mouseLocation
-        for card in [agendaCard, musicCard] where card.visible && !card.frame.contains(m) { card.hide() }
+        for card in [agendaCard, musicCard, boxCard] where card.visible && !card.frame.contains(m) { card.hide() }
         if waterCard.visible && waterCard.until - t > 3 && !waterCard.frame.contains(m) { snoozeWater(quietly: true) }
         if habitCard.visible && !habitCard.frame.contains(m), let id = showingHabit { answerHabit(id, false) }
     }
@@ -2310,6 +2312,17 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
         img.isTemplate = !dot
         return img
+    }
+
+    /// What's the box for? Clicking the box asks (and so does its button in the menu); clicking it again changes your mind.
+    func showBoxPicker(for p: Pet) {
+        if boxCard.visible { boxCard.hide(); return }
+        agendaCard.hide(); musicCard.hide()
+        let (tip, below) = p.bubbleTip()
+        boxCard.show(BoxPicker(world: self, now: p.boxSign, pick: { [weak self, weak p] m in
+            self?.boxCard.hide()
+            p?.pickBox(m)
+        }), tip: tip, below: below, until: t + 20)
     }
 
     // MARK: Pictures for the panel (in grayscale, to match the black-and-white panel, unless you turn on Colourful icons)

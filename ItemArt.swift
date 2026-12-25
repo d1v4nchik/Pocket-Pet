@@ -663,7 +663,7 @@ func itemCanvas(_ kind: ItemKind, bites: Int, frame: Int, variant: Int = 0) -> C
 }
 
 /// Pixel icons for the menu's buttons, drawn like the snacks (outlined, shaded).
-enum Icon { case moon, sun, pin, heart, bolt, bell, roam, anchor, still, book }
+enum Icon { case moon, sun, pin, heart, bolt, bell, roam, anchor, still, book, box, talk, popcorn, door }
 
 func iconCanvas(_ icon: Icon) -> Canvas {
     var c = Canvas(14, 14)
@@ -706,6 +706,17 @@ func iconCanvas(_ icon: Icon) -> Canvas {
     case .book:         // study mode: an open book
         c.sprite(1, 3, ["PPPPP.PPPPP", "PLLLPKPLLLP", "PPPPPKPPPPP", "PLLLPKPLLLP", "PPPPPKPPPPP", "BBBBBBBBBBB"],
                  ["P": .page, "L": .lapLight, "K": .lapDark, "B": .bandana])
+    case .box:          // the pets' cardboard box
+        c.sprite(0, 3, [".DDDDDDDDDD.", "LLLLLLLLLLLL", ".CCCCCCCCCC.", ".CCCCCCCCCC.", ".CCKKKKKKCC.", ".CCCCCCCCCC.", ".CCCCTTCCCC.", ".CCCCTTCCCC."]
+                    .map { "." + $0 + "." }, ["D": .crustDark, "L": .bread, "C": .cookie, "K": .choc, "T": .cheeseLight])
+    case .talk:         // a meeting: a speech bubble
+        c.sprite(1, 2, [".XXXXXXXXXX.", "XXXXXXXXXXXX", "XXXXXXXXXXXX", "XXDDXDDXDDXX", "XXDDXDDXDDXX", "XXXXXXXXXXXX", ".XXXXXXXXXX.", "..XXX.......", "..XX........"],
+                 ["X": .page, "D": .bandana])
+    case .popcorn:
+        drawPopcorn(&c, bx: 3, g: 11)
+    case .door:         // leaving: out of the door
+        c.sprite(2, 1, ["DDDDDDDDD", "DWWWWWWWD", "DWWWWWWWD", "DWWWWWWWD", "DWWWWWWWD", "DWWWWWYWD", "DWWWWWYWD", "DWWWWWWWD", "DWWWWWWWD", "DWWWWWWWD", "DWWWWWWWD"],
+                 ["D": .crustDark, "W": .cookie, "Y": .star])
     case .heart:
         c.sprite(3, 4, [".HH.HH.", "HWHHHHH", "HHHHHHH", ".HHHHH.", "..HHH..", "...H..."], ["H": .heart, "W": .white])
     case .bolt:

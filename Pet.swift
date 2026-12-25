@@ -203,6 +203,7 @@ final class Pet {
     var socialGoal: CGFloat?, socialSpeed: CGFloat = 36, socialRun = false
     var game: Game?, stage = 0, stageT = 0.0, stageLen = 0.0, gameT = 0.0, lastDT = 0.0, legs = 0, rounds = 1, plot = 0
     var seated = false, popT = 0.0
+    var boxWanted: BoxMode?, boxForCall = false      // the sign you picked for its box, and whether that's only for this call
     var callAct = CallAct()           // what it's up to while you're on a call
     var partyBursts = 0               // New Year's: how many handfuls of confetti it's thrown
     // ... staying up (when it next nods off, whether it's walking to a friend for that, a yawn it's caught), and
@@ -896,7 +897,7 @@ final class Pet {
         if t < scaredUntil && mode != .held { moving = false; return }     // too frightened to do anything else yet
         if world.partyClock.left < 15 && party(dt) { return }
         if mode == .call { callThink(dt); return }
-        if world.call.on && joinCall() { return }
+        if (world.call.on || boxWanted != nil) && joinCall() { return }
         if following { follow() }
         // "completely still": one calm pose (it still blinks) until you switch it off, put it to sleep or pick it up;
         // typing along, watching and listening still happen in place if Settings allows them
@@ -2524,8 +2525,9 @@ final class Pet {
             say(["WHEE!"], 0.9); return
         case .eating:
             hearts(1); say(["NOM!"], 0.8); return
-        case .call:                                    // shh, you're on a call: hearts, no noise
-            hearts(2); return
+        case .call:                                    // its box: what's it for? Otherwise hearts, and no noise: you're on a call
+            if callAct.scene == .box && (callAct.box >= 1 || lurking) && !callAct.ending { world.showBoxPicker(for: self) } else { hearts(2) }
+            return
         case .landing, .dizzy, .waking:
             spawnBang(); world.synth.play(species.vocal.sound); return
         default:
