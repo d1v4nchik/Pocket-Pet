@@ -696,6 +696,13 @@ if args.contains("--bench") {     // times one animation frame: pose + pixel can
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         for _ in 0..<n { _ = pet.smallPicture(space) }
         print(String(format: "one pixel per cell %.3f ms", Date().timeIntervalSince(t0) / Double(n) * 1000))
+        var (fresh, again) = (0.0, 0.0)
+        for i in 0..<n {
+            pet.walkT = Double(i) * 0.05; pet.renderCanvas()
+            t0 = Date(); _ = pet.picture(); fresh += Date().timeIntervalSince(t0)
+            t0 = Date(); _ = pet.picture(); again += Date().timeIntervalSince(t0)
+        }
+        print(String(format: "window picture %.4f ms, one it knows %.4f ms", fresh / Double(n) * 1000, again / Double(n) * 1000))
         print(String(format: "pose+canvas %.3f ms, window paint %.3f ms, small sprite %.3f ms per frame", render, paint, sprite))
         // the sprite must match the same picture filled in rectangle by rectangle, pixel for pixel, for every pet on every edge
         var different = 0, checked = 0, smallOnes = 0

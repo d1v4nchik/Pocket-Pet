@@ -391,6 +391,20 @@ struct Canvas {
         }
     }
 
+    /// A number that stands for the whole drawing, made 8 cells at a time.
+    var fingerprint: UInt64 {
+        px.withUnsafeBytes { cells in
+            var sum = UInt64(cells.count), i = 0
+            while i + 8 <= cells.count {
+                sum = (sum ^ cells.loadUnaligned(fromByteOffset: i, as: UInt64.self)) &* 0x9E37_79B9_7F4A_7C15
+                sum ^= sum >> 32
+                i += 8
+            }
+            while i < cells.count { sum = (sum ^ UInt64(cells[i])) &* 0x9E37_79B9_7F4A_7C15; i += 1 }
+            return sum
+        }
+    }
+
     /// Whether `write`'s cells fall half a cell off the picture's grid, across and down (1) or right on it (0).
     static func offGrid(at: (Int, Int), turned: Int) -> (Int, Int) {
         turned % 2 == 0 ? ((at.0 + 1) & 1, at.1 & 1) : (at.0 & 1, (at.1 + 1) & 1)

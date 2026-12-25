@@ -3698,7 +3698,7 @@ final class Pet {
     /// A picture for the window, and which part of it to show.
     struct Picture { var image: CGImage, part: CGRect }
     private struct Setting: Equatable { var edge: Int, anchor: CGPoint, width: CGFloat, height: CGFloat, s: CGFloat, dense: Bool }
-    private struct Recent { var setting: Setting?, space: CGColorSpace?, pictures: [[UInt8]: Picture] = [:] }
+    private struct Recent { var setting: Setting?, space: CGColorSpace?, pictures: [UInt64: (px: [UInt8], picture: Picture)] = [:] }
     private var recent = Recent(), older = Recent()
 
     /// What the window shows. A pet comes back to the same few pictures all the time (steps, tail sways, blinks), so the
@@ -3711,12 +3711,15 @@ final class Pet {
         if recent.setting != now || recent.space.map({ !CFEqual($0, space) }) ?? true {
             recent = Recent(setting: now, space: space); older = Recent()
         }
-        if let known = recent.pictures[canvas.px] { return known }
-        let made = older.pictures[canvas.px] ?? (now.dense ? nil : smallPicture(space))
+        // found by a fingerprint made once (Swift's own hashing goes byte by byte), then compared cell by cell to be sure
+        let mark = canvas.fingerprint
+        if let known = recent.pictures[mark], known.px == canvas.px { return known.picture }
+        let kept = older.pictures[mark].flatMap { $0.px == canvas.px ? $0.picture : nil }
+        let made = kept ?? (now.dense ? nil : smallPicture(space))
             ?? spriteImage().map { Picture(image: $0, part: CGRect(x: 0, y: 0, width: 1, height: 1)) }
         guard let made else { return nil }
-        if recent.pictures.count >= 24 { older = recent; recent.pictures = [:] }
-        recent.pictures[canvas.px] = made
+        if recent.pictures.count >= 24 { older = recent; recent.pictures.removeAll(); recent.pictures.reserveCapacity(24) }
+        recent.pictures[mark] = (canvas.px, made)
         return made
     }
 
@@ -3730,13 +3733,15 @@ final class Pet {
         guard inks.count == palette.count else { return nil }
         let at = (Int(ax.rounded()), Int(ay.rounded())), off = Canvas.offGrid(at: at, turned: edge)
         let w = Int(wide) + off.0, h = Int(high) + off.1
-        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-              let data = ctx.data else { return nil }
-        let row = ctx.bytesPerRow / 4
-        canvas.writeSmall(to: data.bindMemory(to: UInt32.self, capacity: row * h), row: row, width: w, height: h,
-                          inks: inks, column: cx, at: at, turned: edge)
-        guard let image = ctx.makeImage() else { return nil }
+        // in ordinary memory that the picture then keeps: a drawing context maps and unmaps its own for every frame
+        var data = Data(count: w * h * 4)
+        data.withUnsafeMutableBytes {
+            canvas.writeSmall(to: $0.bindMemory(to: UInt32.self).baseAddress!, row: w, width: w, height: h, inks: inks, column: cx, at: at, turned: edge)
+        }
+        guard let provider = CGDataProvider(data: data as CFData),
+              let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: space,
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
         return Picture(image: image, part: CGRect(x: CGFloat(off.0) / 2 / CGFloat(w), y: CGFloat(off.1) / 2 / CGFloat(h),
                                                   width: wide / CGFloat(w), height: high / CGFloat(h)))
     }
