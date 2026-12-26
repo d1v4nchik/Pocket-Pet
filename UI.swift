@@ -16,9 +16,9 @@ enum Slot: CaseIterable, Identifiable {
         case .phones: return "Headphones"
         case .laptop: return "Laptop"
         case .nightcap: return "Nightcap"
-        case .snack: return "Movie snack"
+        case .snack: return "Snack"
         case .blanket: return "Blanket"
-        case .float: return "Way down"
+        case .float: return "Float down"
         }
     }
     /// The slots a pet has: the ones that just fly have nothing for the way down.
@@ -1029,7 +1029,7 @@ struct RootView: View {
             VStack(spacing: 7) {
                 Pixel(img: petImage(world, pet))
                     .padding(8)
-                    .frame(width: 88, height: 84)
+                    .frame(width: 88, height: 109)
                     .glass(16)
                 HStack(spacing: 6) {
                     wide("dice", m.slot.map { "Surprise me: \($0.name.lowercased())" } ?? "Surprise me") {
@@ -1044,7 +1044,7 @@ struct RootView: View {
             Group {
                 if let open = m.slot { choices(world, pet, open) } else { slots(world, pet) }
             }
-            .frame(maxWidth: .infinity).frame(height: 117, alignment: .top)
+            .frame(maxWidth: .infinity).frame(height: 142, alignment: .top)
         }
     }
 
@@ -1061,30 +1061,46 @@ struct RootView: View {
     }
 
     func slots(_ world: World, _ pet: Pet) -> some View {
-        let all = Slot.all(pet.species), top = (all.count + 1) / 2
-        return VStack(spacing: 6) {
-            ForEach(0..<2, id: \.self) { row in
+        let all = Slot.all(pet.species)
+        return VStack(spacing: 5) {
+            ForEach(0..<3, id: \.self) { row in
                 HStack(spacing: 6) {
-                    ForEach(Array(row == 0 ? all[..<top] : all[top...])) { k in
+                    ForEach(Array(all.dropFirst(row * 3).prefix(3))) { k in
                         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous), on = m.touched == k
                         let name = "\(k.name): \(wornName(pet.outfit, k, pet.species))"
                         Button { smoothly { m.slot = k } } label: {
-                            picture(worn(world, pet.outfit, k, pet.species), 36, 36)
-                                .frame(maxWidth: .infinity).frame(height: 55.5)
+                            VStack(spacing: 1) {
+                                picture(worn(world, pet.outfit, k, pet.species), 50, 26)
+                                    .frame(maxHeight: .infinity)
+                                Text(k.name).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+                                    .lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                                .padding(.vertical, 3).padding(.horizontal, 2)
+                                .frame(maxWidth: .infinity).frame(height: 44)
                                 .background(shape.fill(on ? accent.opacity(0.24) : quiet))
                                 .overlay(shape.strokeBorder(accent.opacity(on ? 1 : 0), lineWidth: 1.5))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain).help(name).accessibilityLabel(name)
                     }
+                    // (a pet without all nine keeps the same size for the ones it has)
+                    ForEach(0..<max(0, row * 3 + 3 - all.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity).frame(height: 44) }
                 }
             }
         }
     }
 
     func choices(_ world: World, _ pet: Pet, _ k: Slot) -> some View {
-        HStack(spacing: 1) {
-            arrow("chevron.left", "Back to the closet", height: 117) { smoothly { m.slot = nil } }
+        VStack(alignment: .leading, spacing: 5) {
+            Button { smoothly { m.slot = nil } } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    Text(k.name).font(.system(size: 12, weight: .semibold))
+                    Spacer(minLength: 0)
+                }
+                .frame(height: 20).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help("Back to the closet").accessibilityLabel("\(k.name), back to the closet")
             let own = pet.outfit, gear = own.gear ?? Gear(), cozy = own.cozy ?? Cozy()
             switch k {
             case .hat: grid(Hat.allCases, own.hat, title, { world.accessoryImage(Outfit(hat: $0)) }) { h in pick(world, pet, k) { $0.hat = h } }
