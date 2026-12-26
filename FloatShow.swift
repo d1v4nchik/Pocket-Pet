@@ -138,6 +138,32 @@ private let koi = floatPics["koi"]!, fish = floatPics["fish"]!, bonePics = float
             heartPics = floatPics["hearts"]!, petalPics = floatPics["petals"]!, butterflyPics = floatPics["butterflies"]!,
             blossomPics = floatPics["blossoms"]!, batPics = floatPics["bats"]!, specks = floatPics["goldSpecks"]!, flakes = floatPics["flakes"]!
 
+// MARK: - Off the dandelion
+
+/// Seeds that come loose from the dandelion's rim and drift off on the wind, turning over as they go.
+struct DandelionSeeds {
+    static let w = 84, h = 42, mid = (x: 42.0, y: 34.0)                      // the middle of the dandelion in the picture
+    private static let every = 4.0 / 9, life = 2.6
+    private static let pics: [FloatPic] = [
+        FloatPic([0xffffff, 0xc3cad9, 0xaab2c4, 0x8a5530], ["B...B", ".A.A.", "..A..", "..C..", "..C..", "..D.."]),
+        FloatPic([0xffffff, 0xc3cad9, 0xaab2c4, 0x8a5530], ["..B.B", "B.AA.", ".AA..", "..C..", "...C.", "....D"]),
+        FloatPic([0xffffff, 0xc3cad9, 0xaab2c4, 0x8a5530], ["B.B..", ".AA.B", "..AA.", "..C..", ".C...", "D...."]),
+    ]
+    var landed: Double?
+
+    /// `wind`: 1 to the right, -1 to the left. `lag`: how far the middle of its swaying is from where it is now, in cells;
+    /// a loose seed doesn't sway along any more.
+    func draw(_ r: inout FloatRaster, wind: Double, lag: Double, t: Double) {
+        for i in max(0, Int((t - Self.life) / Self.every))...max(0, Int(t / Self.every)) {
+            let t0 = Double(i) * Self.every, age = t - t0, u = age / Self.life, k = Double(i % 4)
+            guard u > 0, u < 1, t0 < landed ?? .infinity else { continue }
+            let a = -1.25 + 0.55 * sin(Double(i) * 2.7), turn = [0, 1, 0, 2, 0, 1, 1, 1][(i % 4 * 3 + Int(age * 2)) % 8]
+            r.stamp(Self.pics[turn], Self.mid.x + lag * ease(u) + wind * (cos(a) * 12 + u * 24 + 2.2 * sin(age * 2.4 + k)),
+                    Self.mid.y + sin(a) * 12 - u * 11 + 1.6 * sin(age * 3.1 + k * 2), 1 - ease((u - 0.8) / 0.2))
+        }
+    }
+}
+
 // MARK: - Behind the shark
 
 /// Where the shark has been, in cells (down is down), and what follows it there.
@@ -620,15 +646,18 @@ final class FloatShow {
     let kind: Floater
     private let neck: Bool, area: CGRect
     private var t = 0.0, since = 1.0, landed: Double?
-    private var trail = SharkTrail(), ring = NeckShow(), raster: FloatRaster
+    private var trail = SharkTrail(), ring = NeckShow(), seeds = DandelionSeeds(), raster: FloatRaster
     private var windows: [(panel: Panel, view: FloatView)] = []
     private var top = CGPoint.zero                                           // where the giraffe's head was, till its feet were down
 
-    /// `neck`: round the giraffe's neck, or else behind the shark.
+    private var flower = CGPoint.zero, calm = 0.0, wind = 1.0                // the dandelion, and the middle of its swaying
+
+    /// `neck`: round the giraffe's neck, or else behind the shark or off a dandelion.
     init(_ kind: Floater, neck: Bool, on area: CGRect) {
         self.kind = kind; self.neck = neck; self.area = area
-        raster = neck ? FloatRaster(NeckShow.w, NeckShow.h) : FloatRaster(SharkTrail.w, SharkTrail.h)
-        for off in neck ? [-1, 1] : [-1] {                                   // behind the pets, and in front of them
+        raster = neck ? FloatRaster(NeckShow.w, NeckShow.h) : kind == .dandelion ? FloatRaster(DandelionSeeds.w, DandelionSeeds.h)
+            : FloatRaster(SharkTrail.w, SharkTrail.h)
+        for off in neck ? [-1, 1] : kind == .dandelion ? [1] : [-1] {                                   // behind the pets, and in front of them
             let panel = Panel(size: area.size), view = FloatView(frame: NSRect(origin: .zero, size: area.size))
             panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + off)
             panel.ignoresMouseEvents = true
@@ -659,6 +688,24 @@ final class FloatShow {
         return true
     }
 
+    /// The dandelion's middle on the screen; nil once it's let go of. False when the last seed has gone.
+    func blow(_ middle: CGPoint?, _ s: CGFloat, _ dt: Double) -> Bool {
+        if let middle {
+            if t == 0 { calm = Double(middle.x); wind = middle.x > area.midX ? -1 : 1 }      // towards the roomy side
+            flower = middle
+            calm += (Double(middle.x) - calm) * min(1, dt * 0.8)
+        } else if landed == nil { landed = t; seeds.landed = t }
+        t += dt; since += dt
+        if let landed, t - landed > 2.6 { return false }
+        guard since > 0.03 else { return true }
+        since = 0
+        raster.clear()
+        seeds.draw(&raster, wind: wind, lag: (calm - Double(flower.x)) / Double(s), t: t)
+        windows[0].view.show(raster, at: CGPoint(x: flower.x - CGFloat(DandelionSeeds.mid.x) * s, y: flower.y + CGFloat(DandelionSeeds.mid.y) * s),
+                             scale: s, opacity: 1)
+        return true
+    }
+
     /// The giraffe: its head, its feet, the floor, and whether its head is on its way down too.
     func hang(_ head: CGPoint, facing: Int, feet: CGFloat, floor: CGFloat, held: Bool, leaving: Bool, _ s: CGFloat, _ dt: Double) -> Bool {
         t += dt; since += dt
@@ -680,8 +727,15 @@ final class FloatShow {
 }
 
 extension Pet {
-    /// Each frame, for the shark and the giraffe: something of its own on the way down, and only then.
+    /// Each frame, for the shark, the giraffe and whoever holds a dandelion: something of its own on the way down, and only then.
     func floatAlong(_ dt: Double) {
+        let blowing = mode == .glide && umbrella && floating == .dandelion
+        if blowing || floatShow?.kind == .dandelion {
+            let middle = blowing ? dandelionMiddle() : nil
+            if floatShow == nil, middle != nil, !world.hidden { floatShow = FloatShow(.dandelion, neck: false, on: world.area(near: CGPoint(x: x, y: y))) }
+            if world.hidden || floatShow?.blow(middle, s, dt) == false { endFloat() }
+            return
+        }
         guard species == .shark || species == .giraffe else { endFloat(); return }
         let neck = species == .giraffe, falling = neck ? mode == .glide : inAir && mode == .fly && flyGoal == .land
         if floatShow == nil {
@@ -709,6 +763,16 @@ extension Pet {
     func endFloat() {
         floatShow?.close()
         floatShow = nil
+    }
+
+    /// The middle of the dandelion, wherever the drawing has it now; nil till it's drawn.
+    private func dandelionMiddle() -> CGPoint? {
+        let c = canvas
+        var left = c.w, right = -1, top = c.h
+        for yy in 0..<c.h { for xx in 0..<c.w where c.px[yy * c.w + xx] >= Col.floatA.rawValue {
+            left = min(left, xx); right = max(right, xx); top = min(top, yy)
+        } }
+        return right < 0 ? nil : cellToScreen(Double(left + right + 1) / 2, Double(top) + 12.5)
     }
 
     /// The middle of the shark and the end of its tail, wherever its drawing has them now.

@@ -8,6 +8,7 @@ enum Floater: String, CaseIterable {
     // held in a paw
     case frog, kitty, leaf, toadstool, dandelion, parasol
     case star, heart, clover, bunch, bunny, bunnyEars, bamboo, moon, crescent, kandil, marigold, ghost, sixStar, tree, mint, lantern
+    case mix            // one of the holiday's or its usual one, another each time
     // the tortoise's three balloons, or its cap
     case propeller, fruit, flowers, planets, hearts, easterThree, spookyThree, christmasThree
     // what Puff hops down on
@@ -81,7 +82,7 @@ enum Floater: String, CaseIterable {
             case .dayOfTheDead: return [.marigold]
             case .halloween: return [.ghost]
             case .hanukkah: return [.sixStar]
-            case .christmas: return [.tree, .mint]
+            case .christmas: return [.mix, .tree, .mint]
             case .winter, .spring, .summer, .autumn: return []
             }
         }
@@ -97,6 +98,7 @@ enum Floater: String, CaseIterable {
         case .sixStar: return "Star balloon"
         case .tree: return "Christmas tree"
         case .mint: return "Peppermint"
+        case .mix: return "A different one each time"
         case .propeller: return "Propeller cap"
         case .hearts, .heartTrail, .heartSwirl: return "Hearts"
         case .easterThree: return "Easter balloons"
@@ -194,7 +196,7 @@ extension Pet {
 
     /// On its way down: this is what it uses till it's there, whatever you pick meanwhile.
     func takeFloater() {
-        floating = floater
+        floating = floater == .mix ? ([nil] + Floater.festive(species, .christmas).filter { $0 != .mix }).randomElement()! : floater
         guard let art = floating?.art else { return }
         palette = art.paint(makePalette(species.colors))
         if family == .rodent { roof = max(roof, side + 14 * s); setTall(14) }       // held up high, over its long tail: room for all of it
@@ -305,6 +307,11 @@ extension Floater {
             } }
             palette = FloatArt(solid: hexes, soft: [], parts: []).paint(palette)
             if [.bones, .koi, .fishes, .dragon, .hearts, .heartTrail, .heartSwirl].contains(f) { return (c.trimmed(0), palette) }      // drawn with a line already
+        } else if f == .mix {
+            let tree = floatArt["tree"]!
+            palette = tree.paint(palette)
+            tree.draw(&c, x: 22, y: 46)
+            drawUmbrella(&c, ux: 43, top: 30, handleTo: (43, 46))
         } else if f == .lantern { drawLantern(&c, x: 32, bottom: 40, cordTo: (32, 44)) }
         else if f != nil { return nil }
         else {
@@ -315,6 +322,12 @@ extension Floater {
                     for yy in 20...36 { for xx in 16...48 where hypot(Double(xx) - x, Double(yy) - y) <= r { c.set(xx, yy, .white) } }
                 }
             case .shark, .giraffe: return nil
+            case .rat:                                       // on its own tail
+                var p = Pose()
+                p.stance = .umbrella; p.eyes = .happy
+                c = Canvas(canvasW, canvasH)
+                _ = drawPet(&c, sp, p, cx: canvasW / 2)
+                palette = makePalette(sp.colors)
             default: drawUmbrella(&c, ux: 32, top: 30, handleTo: (32, 46))
             }
         }
@@ -345,8 +358,13 @@ extension Floater {
 extension Outfit {
     /// What's picked for the way down today; nil: the usual one.
     func floater(_ sp: Species) -> Floater? {
-        if let day = Season.holiday?.season,
-           let f = festive(.float, Floater.festive(sp, day).map(\.rawValue)).flatMap(Floater.init) { return f }
+        if let day = Season.holiday {
+            let options = Floater.festive(sp, day.season), picked = festive?.holiday == day.id && festive?.picks[FestiveKind.float.rawValue] != nil
+            // Pip has a tail that whirls like a propeller: a holiday doesn't take that away by itself. And a mix only
+            // comes by itself when you haven't picked anything
+            if picked || (options.first == .mix ? float == nil : sp != .rat),
+               let f = festive(.float, options.map(\.rawValue)).flatMap(Floater.init) { return f }
+        }
         return float.flatMap(Floater.init).flatMap { Floater.everyday(sp).contains($0) ? $0 : nil }
     }
 
