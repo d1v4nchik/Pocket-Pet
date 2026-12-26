@@ -729,6 +729,7 @@ final class FloatShow {
 extension Pet {
     /// Each frame, for the shark, the giraffe and whoever holds a dandelion: something of its own on the way down, and only then.
     func floatAlong(_ dt: Double) {
+        if outfit.drawFloater(species) { world.save() }
         let blowing = mode == .glide && umbrella && floating == .dandelion
         if blowing || floatShow?.kind == .dandelion {
             let middle = blowing ? dandelionMiddle() : nil
