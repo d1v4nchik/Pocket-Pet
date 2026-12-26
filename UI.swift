@@ -1110,7 +1110,7 @@ struct RootView: View {
     func grid<T: Equatable>(_ all: [T], _ now: T, _ name: @escaping (T) -> String, _ image: @escaping (T) -> NSImage?,
                             _ pick: @escaping (T) -> Void) -> some View {
         let across = [7, 8].contains(all.count) || all.count > 9 ? 4 : 3, lines = (all.count + across - 1) / across
-        let height = (117 - 6 * CGFloat(lines - 1)) / CGFloat(lines)
+        let height = min(55.5, (117 - 6 * CGFloat(lines - 1)) / CGFloat(lines))
         return VStack(spacing: 6) {
             ForEach(0..<lines, id: \.self) { line in
                 HStack(spacing: 6) {
@@ -1248,7 +1248,7 @@ struct RootView: View {
         ["popcorn": "Popcorn", "candy": "Candy", "fries": "Fries", "iceCream": "Ice cream", "chips": "Chips", "cocoa": "Cocoa and a blanket"][s.rawValue] ?? s.rawValue
     }
     func title(_ n: Nightcap) -> String {
-        ["classic": "Usual nightcap", "night": "Night sky", "cloud": "Clouds", "bunny": "Bunny", "bear": "Bear", "frog": "Frog"][n.rawValue] ?? n.rawValue
+        ["classic": "Usual nightcap", "night": "Night sky", "cloud": "Clouds"][n.rawValue] ?? n.rawValue
     }
 
     func title(_ h: Hat) -> String {

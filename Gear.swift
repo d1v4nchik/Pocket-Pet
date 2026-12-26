@@ -93,7 +93,7 @@ enum Snack: String, Codable, CaseIterable {
 }
 
 enum Nightcap: String, Codable, CaseIterable {
-    case classic, night, cloud, bunny, bear, frog
+    case classic, night, cloud
     init(from decoder: Decoder) throws { self = Nightcap(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .classic }
     /// Its cloth, cell by cell from its top left corner.
     func cloth(_ x: Int, _ y: Int) -> Col {
@@ -103,9 +103,6 @@ enum Nightcap: String, Codable, CaseIterable {
         case .cloud:                                       // little white puffs in a blue sky
             let puff = [0, 2, 4, 0][y % 4], at = x % 8
             return puff > 0 && at >= 4 - puff / 2 && at < 4 + puff / 2 ? .page : .partyBlue
-        case .bunny: return .petal
-        case .bear: return .cookieDark
-        case .frog: return .leaf
         }
     }
     var trim: Col {
@@ -113,12 +110,9 @@ enum Nightcap: String, Codable, CaseIterable {
         case .classic: return .capTrim
         case .night: return .gold
         case .cloud: return .capShade                      // a white cuff would melt into Puff's wool
-        case .bunny: return .bowPink
-        case .bear: return .bread
-        case .frog: return .leafDark
         }
     }
-    /// What hangs from its tip: a star, a cloud or a little tail; nil for the usual round bobble.
+    /// What hangs from its tip: a star or a cloud; nil for the usual round bobble.
     var charm: (rows: [String], map: [Character: Col])? {
         switch self {
         case .night: return (["..X..", "XXXXX", ".XXX.", ".X.X."], ["X": .gold])
@@ -130,18 +124,7 @@ enum Nightcap: String, Codable, CaseIterable {
         switch self {
         case .classic: return .capTrim
         case .night: return .gold
-        case .cloud, .bunny: return .page
-        case .bear: return .bread
-        case .frog: return .leafDark
-        }
-    }
-    /// One ear (or eye) standing on it, the left one.
-    var ear: (rows: [String], map: [Character: Col])? {
-        switch self {
-        case .bunny: return ([".XX", "XPX", "XPX", "XPX", "XPX"], ["X": .petal, "P": .bowPink])
-        case .bear: return ([".XX.", "XPPX", "XPPX"], ["X": .cookieDark, "P": .bread])
-        case .frog: return ([".XX.", "XWWX", "XWKX"], ["X": .leaf, "W": .page, "K": .lens])
-        default: return nil
+        case .cloud: return .page
         }
     }
 }
@@ -391,13 +374,6 @@ private func styleCap(_ c: inout Canvas, _ s: Nightcap) {
         let xs = ball.map { $0 % c.w }, ys = ball.map { $0 / c.w }, w = art.rows[0].count
         for i in ball { c.px[i] = 0 }
         c.sprite((xs.min()! + xs.max()! + 1 - w) / 2, (ys.min()! + ys.max()! + 1 - art.rows.count) / 2, art.rows, art.map)
-    }
-    guard let ear = s.ear else { return }
-    // two of them over the ends of its cuff, each standing on the cap below it
-    let xs = cuff.map { $0 % c.w }, l = xs.min()!, r = xs.max()!, w = ear.rows[0].count
-    for (x, rows) in [(l, ear.rows), (r - w + 1, ear.rows.map { String($0.reversed()) })] {
-        guard let foot = cells.filter({ $0.x >= x && $0.x < x + w }).map({ $0.y }).min() else { continue }
-        c.sprite(x, foot - rows.count + 1, rows, ear.map)
     }
 }
 
