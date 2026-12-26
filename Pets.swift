@@ -4702,7 +4702,7 @@ func danceFrame(_ c: inout Canvas, _ a: Anchors, cx: Int, _ p: Pose) {
 
 // MARK: - Particles
 
-enum PKind { case heart, z, star, bang, question, kernel, crumb, drop, puff, note, bubble, softHeart, confetti, paper }
+enum PKind { case heart, z, star, bang, question, kernel, crumb, drop, puff, dust, note, bubble, softHeart, confetti, paper }
 
 struct Particle {
     var kind: PKind
@@ -4738,6 +4738,13 @@ func drawParticle(_ c: inout Canvas, _ p: Particle) {
     case .crumb: c.set(ix, iy, .crust)
     case .drop: c.sprite(ix, iy, [".X", "XX"], ["X": .sweat])
     case .puff: c.sprite(ix - 2, iy - 1, [".XX.", "XXXX", ".XX."], ["X": .white])
+    case .dust:                     // kicked up by a landing, rolling away along the floor: it shrinks to nothing in half a second
+        let big = min(p.size, Int(p.life * 6))
+        c.sprite(ix - [1, 3, 5][big], iy - [1, 3, 5][big], [
+            [".X.", "XGX"],
+            ["..XX...", ".XXXXX.", "XXXXXXX", "GXXGXXG"],
+            ["...XXX.....", "..XXXXXX...", ".XXXXXXXXX.", "XXXXXXXXXXX", "XXGXXXXGXXX", ".GGGXXGGGG."],
+        ][big], ["X": .white, "G": .bodyShade])
     case .note: c.sprite(ix - 2, iy - 2, [".XXX", ".X.X", ".X..", "XX..", "XX.."], ["X": .note])
     case .bubble:                   // the shark's: a little round bubble with a shine
         if p.size > 0 { c.sprite(ix - 1, iy - 1, [".X.", "XWX", ".X."], ["X": .waterLight, "W": .white]) }

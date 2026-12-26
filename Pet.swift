@@ -383,6 +383,7 @@ final class Pet {
         if t - landedAt < 0.17 { return 20 }              // just landed: its legs give a little
         if climbing != 0 { return 30 }                    // half a second up onto a friend's back, or down again
         if floatShow != nil { return 30 }                 // what came down with it is still fading
+        if particles.contains(where: { $0.kind == .dust }) { return 20 }       // half a second of dust
         if neck != 0 { return 30 }                        // the giraffe's neck easing back
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
         if stillness == 2 && !inAir && !leavingBox && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
@@ -1632,6 +1633,7 @@ final class Pet {
                 umbrella = false
                 if !floated { spawn(.puff, Double(cx), Double(chh - 30), vy: -2, life: 0.5) }
             }
+            if floated { kickUpDust(1) }
             if floated {                                   // its balloons pop first, then whatever it was asked to do
                 var next = balloonPops.prefix(left.count).map { t + $0 }[...], pops = popAt
                 for i in pops.indices where pops[i] > t { pops[i] = next.removeFirst() }
@@ -1642,7 +1644,7 @@ final class Pet {
                 stars(ablaze ? 9 : 5)
                 world.synth.play(ablaze ? "poof" : "boing")
                 hopV = (ablaze ? 260 : 150) * s / 4
-                for side in [-1.0, 1] { for k in 0..<(ablaze ? 3 : 1) { spawn(.puff, Double(cx) + side * Double(9 + 3 * k), Double(g - 1), vx: side * rnd(5, 10), vy: -rnd(1, 4), life: rnd(0.4, 0.7)) } }
+                kickUpDust(ablaze ? 3 : 2)
             } else if shake >= 6 {
                 setMode(.dizzy)
                 stars(5)
@@ -2050,6 +2052,15 @@ final class Pet {
     func spawn(_ k: PKind, _ px: Double, _ py: Double, vx: Double = 0, vy: Double = 0, life: Double = 1.2, g: Double = 0, size: Int = 0) {
         particles.append(Particle(kind: k, x: px, y: py, vx: vx, vy: vy, life: life, gravity: g, size: size))
         if particles.count > 40 { particles.removeFirst() }
+    }
+
+    /// A landing: little clouds roll out over the floor to both sides, more and bigger ones the harder it was (1 to 3).
+    func kickUpDust(_ hard: Int) {
+        for side in [-1.0, 1] {
+            for k in 0..<hard {
+                spawn(.dust, Double(cx) + side * Double(11 + 3 * k), Double(g), vx: side * Double(hard * (7 + 5 * k)), vy: -Double(k) * 5, life: 0.36 + 0.07 * Double(k), size: max(0, hard - 1 - k))
+            }
+        }
     }
 
     func spawnDrop() {
@@ -3579,7 +3590,7 @@ final class Pet {
                 c.sprite(head.x + Int((cos(ang) * 5).rounded()) - 1, head.y - 4 + Int((sin(ang) * 1.5).rounded()), SPR_STAR, ["X": .star])
             }
         }
-        for pt in particles where !(pt.life < 0.25 && Int(pt.life * 30) % 2 == 0) { drawParticle(&c, pt) }
+        for pt in particles where pt.kind == .dust || !(pt.life < 0.25 && Int(pt.life * 30) % 2 == 0) { drawParticle(&c, pt) }
         c.outline()
         c.finishLines()
         tuckIntoWool(&c)
