@@ -129,11 +129,33 @@ private let waves = (0..<512).map { Float(sin(Double($0) / 512 * 2 * .pi)) }
 private func ease(_ u: Double) -> Double { let u = clamp(u, 0, 1); return u * u * (3 - 2 * u) }
 
 /// Pictures for these effects that are too small to be in FloatArt.swift.
-private let bubblePics: [FloatPic] = [
+let bubblePics: [FloatPic] = [
     FloatPic([0xdff4ff], ["A"]),
     FloatPic([0xdff4ff, 0xffffff], [".A.", "ABA", ".A."]),
     FloatPic([0xdff4ff, 0xffffff, 0xa9dcf5], [".AAA.", "ABCCA", "ACCCA", "ACCCA", ".AAA."]),
+    FloatPic([0xdff4ff, 0xffffff, 0xa9dcf5], ["..AAA..", ".ACCCA.", "ABBCCCA", "ABCCCCA", "ACCCCCA", ".ACCCA.", "..AAA.."]),
 ]
+/// Leaves in three greens, six turns each, and stars in three colours, from a speck to a big one.
+let leafPics: [FloatPic] = [[0x27532f, 0xa6e08c, 0x6cbf5a, 0x3f8a3c], [0x3f6328, 0xc6ec8f, 0x93cf5e, 0x5f9a3a], [0x1c4a33, 0x86cf8c, 0x4fa857, 0x2f7a40]].flatMap { c in [
+    ["....AA.", "..AABBA", ".ABBCDA", "ABCDCA.", "ACDCA..", "ADAA...", ".A....."],
+    ["..AAA...", ".ABBBAA.", "ABCCCCDA", ".ADCCAA.", "..AAA..."],
+    [".AA....", "ABBAA..", "ADCBBA.", ".ACDCBA", "..ACDCA", "...AADA", ".....A."],
+    [".AAAAAA.", "ABCCCCDA", ".AAAAAA."],
+    ["..A..", ".ABA.", "ABCCA", "ABDCA", "ACDCA", ".ACA.", ".ADA.", "..A.."],
+    [".AAAAAA.", "ABCCCCDA", ".AAAAAA."],
+].map { FloatPic(c, $0) } }
+let starPics: [FloatPic] = [[0x9a6a14, 0xfff6cc, 0xffd84a, 0xeba526], [0xa84a80, 0xfff0f8, 0xffa9d0, 0xee7fb2], [0x4a72b0, 0xf0f8ff, 0x9ad4ff, 0x7fb0f0]].flatMap { c in [
+    ["C"],
+    [".C.", "CBC", ".C."],
+    ["...A...", ".AABAA.", "ABCCCDA", ".ACCDA.", ".ADADA.", "..A.A.."],
+    ["....A....", "...ABA...", ".AAACAAA.", "ABCCCCCDA", ".ABCCCDA.", "..ACCDA..", ".ACDACDA.", "..AA.AA.."],
+].map { FloatPic(c, $0) } }
+/// A star of one of the colours, bigger the more there is of it (0 to 1).
+private func star(_ colour: Int, _ v: Double) -> FloatPic? { v > 0.08 ? starPics[colour * 4 + min(3, Int(v * 4))] : nil }
+private let bulbs: [(glow: UInt32, pic: FloatPic)] = [(0xff5f6a, 0xa8323c), (0xffd65a, 0xa8781e), (0x7cc8ff, 0x3a6ea8), (0x7fe08a, 0x37834a)].map { (c: (UInt32, UInt32)) in
+    (c.0, FloatPic([c.1, c.0, 0xffffff], ["..A..", ".ABA.", "ABCBA", ".ABA.", "..A.."]))
+}
+private let rainbow: [UInt32] = [0xf0565a, 0xff9a3d, 0xffd84a, 0x6cc95f, 0x4fa9f0, 0x9a6ad8]
 private let koi = floatPics["koi"]!, fish = floatPics["fish"]!, bonePics = floatPics["bones"]!, dragonHead = floatPics["dragonHead"]![0],
             heartPics = floatPics["hearts"]!, petalPics = floatPics["petals"]!, butterflyPics = floatPics["butterflies"]!,
             blossomPics = floatPics["blossoms"]!, batPics = floatPics["bats"]!, specks = floatPics["goldSpecks"]!, flakes = floatPics["flakes"]!
@@ -176,12 +198,14 @@ struct SharkTrail {
     private var ice: [(x: Double, y: Double, t0: Double, kind: Int, part: Int)] = [], nextIce = 0.0, iced = 0
     private(set) var origin = (x: 0, y: 0)                           // the picture's top left corner, in whole cells
     var landed: Double?
+    private var up = 1.0                                             // -1 if it set off to the left, so the rainbow's red is on top either way
 
     mutating func swim(x: Double, y: Double, tail: (Double, Double), t: Double) {
         if let l = way.last {
             let d = hypot(x - l.x, y - l.y)
             if d > 0.2 { way.append((x, y, l.far + d)) }
         } else { way.append((x, y, 0)) }
+        if way.count == 8 { up = x < way[0].x ? -1 : 1 }
         if way.count > 600 { way.removeFirst(200) }
         // the end of its tail, without the little jumps between the drawings
         let l = tails.last, soft = 0.3
@@ -233,6 +257,16 @@ struct SharkTrail {
             }
         case .bones: bones(&r, t)
         case .iceNeedles: needles(&r, t)
+        case .bubbles: bubbles(&r, t, alone: true)
+        case .stars:
+            for i in max(0, Int((t - 1.8) / 0.095))...max(0, Int(t / 0.095)) {
+                let t0 = Double(i) * 0.095, age = t - t0, u = age / (1.1 + 0.7 * dice(i, 31))
+                guard u > 0, u < 1, t0 < landed ?? .infinity, let p = tail(t0) else { continue }
+                let side = (i % 2 == 0 ? 1 : -1) * (2 + 9 * dice(i, 32)) * (0.5 + 0.7 * u), h = headingThen(t0)
+                let big = [0.3, 0.45, 0.6, 0.74, 0.95][Int(dice(i, 33) * 5)] * ease(age / 0.18) * (1 - ease((u - 0.4) / 0.6))
+                if let pic = star(Int(dice(i, 34) * 3), big) { r.stamp(pic, p.x - sin(h) * side, p.y + cos(h) * side + u * (6 * dice(i, 35) - 3)) }
+            }
+        case .rainbow: ribbon(&r, t)
         case .heartTrail:
             shed(t, every: 0.34, life: 2.3, wide: 11) { k, x, y, u, a, _ in r.stamp(heartPics[k % 3 * 3 + [0, 1, 1, 2][k / 3]], x, y - u * 9, a) }
         case .blossoms:
@@ -271,12 +305,40 @@ struct SharkTrail {
         return atan2(tails[i].y - tails[i - 4].y, tails[i].x - tails[i - 4].x)
     }
 
-    private func bubbles(_ r: inout FloatRaster, _ t: Double) {
-        for i in max(0, Int((t - 2.4) / 0.38))...max(0, Int(t / 0.38)) {
-            let t0 = Double(i) * 0.38, life = 1.4 + 0.9 * dice(i, 11), u = (t - t0) / life
+    /// `alone`: twice as many, and bigger ones too.
+    private func bubbles(_ r: inout FloatRaster, _ t: Double, alone: Bool = false) {
+        let every = alone ? 0.19 : 0.38
+        for i in max(0, Int((t - 2.4) / every))...max(0, Int(t / every)) {
+            let t0 = Double(i) * every, life = 1.4 + 0.9 * dice(i, 11), u = (t - t0) / life
             guard u > 0, u < 1, t0 < landed ?? .infinity, let p = tail(t0) else { continue }
-            let side = (i % 2 == 0 ? 1 : -1) * (2 + 9 * dice(i, 12)) * 0.7, h = headingThen(t0), big = [0.3, 0.45, 0.6, 0.74][i % 4] * ease((t - t0) / 0.6)
-            if big > 0.08 { r.stamp(bubblePics[u > 0.93 ? 1 : min(2, Int(big * 4))], p.x - sin(h) * side, p.y + cos(h) * side - u * u * 9 - u * 3) }
+            let side = (i % 2 == 0 ? 1 : -1) * (2 + 9 * dice(i, 12)) * 0.7, h = headingThen(t0), big = (alone ? [0.45, 0.95, 0.6, 0.3, 0.74] : [0.3, 0.45, 0.6, 0.74])[i % (alone ? 5 : 4)] * ease((t - t0) / 0.6)
+            if big > 0.08 { r.stamp(bubblePics[u > 0.93 ? 1 : min(3, Int(big * 4))], p.x - sin(h) * side, p.y + cos(h) * side - u * u * 9 - u * 3) }
+        }
+    }
+
+    /// A rainbow off its tail that waves in the water and fades towards the end.
+    private func ribbon(_ r: inout FloatRaster, _ t: Double) {
+        let wide = Self.w * 2, high = Self.h * 2                             // in half cells
+        let long = 47 * ease(t / 1.4), n = Int(long * 4)
+        guard n > 1 else { return }
+        var cells = [UInt32](repeating: 0, count: wide * high)
+        for i in stride(from: n, through: 0, by: -1) {
+            let u = Double(i) / Double(n), d = 21 + long * u, wave = 1.8 * ease(u * 46 / 12) * sin(t * 5 - d / Self.speed * 7.5)
+            let mid = at(d, 0), side = at(d, 1), nx = (side.x - mid.x) * up, ny = (side.y - mid.y) * up
+            let band = 1.45 * (0.35 + 0.65 * ease(u * 6)) * (1 - 0.4 * u), a = UInt32(255 * (1 - ease((u - 0.5) / 0.5)))
+            guard a > 7 else { continue }
+            for k in 0..<36 {
+                let off = wave + (Double(k) / 6 - 3) * band, x = Int(((mid.x + nx * off) * 2).rounded(.down)), y = Int(((mid.y + ny * off) * 2).rounded(.down))
+                if x >= 0, x < wide, y >= 0, y < high { cells[y * wide + x] = a << 24 | rainbow[k / 6] }
+            }
+        }
+        for y in 0..<high {
+            var x = 0
+            while x < wide {                                                 // runs of one colour at a time
+                let c = cells[y * wide + x], from = x
+                repeat { x += 1 } while x < wide && cells[y * wide + x] == c
+                if c != 0 { r.fill(from * 2, y * 2, (x - from) * 2, 2, c) }
+            }
         }
     }
 
@@ -408,7 +470,7 @@ struct NeckShow {
     /// It's over, whatever happens.
     func done(_ kind: Floater, _ t: Double) -> Bool {
         guard let d = headDown else { return false }
-        return kind == .dragon ? t > max(4.75, d + 0.2) : t > d + (Self.lingers(kind) ? 1.55 : 1.9)
+        return [.dragon, .leaves, .stardust].contains(kind) ? t > max(4.75, d + 0.2) : t > d + (Self.lingers(kind) ? 1.55 : 1.9)
     }
     private static func lingers(_ k: Floater) -> Bool { [.cloud, .snowCloud, .smoke].contains(k) }
 
@@ -434,6 +496,15 @@ struct NeckShow {
         }
         let o = ease((t - 0.1) / 0.6) * (1 - ease((left - 1.15) / 0.7))
         switch kind {
+        case .leaves:
+            stream(front, t, fall: 1) { p, x, y, z, age, a in
+                if a > 0.12 { r.stamp(leafPics[p / 2 % 3 * 6 + Int(age * 7 + Double(p) * 7.2) % 6], x, y, a) }
+            }
+        case .stardust:
+            stream(front, t, fall: -0.25) { p, x, y, z, age, a in
+                if let pic = star(p / 2 % 3, [0.45, 0.6, 0.74, 0.9][Int(dice(p, 83) * 4)] * (1 + 0.18 * z) * ease(age / 0.25) * a) { r.stamp(pic, x, y) }
+            }
+        case .lights: lights(&r, front, t)
         case .heartSwirl:
             flow(6, 5, rise: 0.27, spin: 2, 10, 13, front, t, o) { p, x, y, z, a in r.stamp(heartPics[p % 3 * 3 + min(2, p % 3 + (z < -0.3 ? 1 : 0))], x, y, a) }
         case .petals:
@@ -462,6 +533,54 @@ struct NeckShow {
             guard (z > 0) == front else { continue }
             let wide = (r0 + (r1 - r0) * dice(i, seed + 50)) * (0.75 + 0.35 * sin(.pi * u))
             draw(i, Self.mid + cos(th) * wide, bottom - (bottom - top) * u + z * 2, z, min(1, u / 0.12, (1 - u) / 0.14) * o * (z > -0.1 ? 1 : 0.8))
+        }
+    }
+
+    /// A stream winding down round its neck, just behind its body, that lets go at the bottom. `fall`: what's loose drops,
+    /// or rises below zero. `draw` gets which one, where, how far to the front, its age and how much of it is left.
+    private func stream(_ front: Bool, _ t: Double, fall: Double, _ draw: (Int, Double, Double, Double, Double, Double) -> Void) {
+        let top = Double(Self.top) + 4, deep = min(42, floor - top - 3, Double(Self.h) - top - 8)
+        for p in 0..<26 {
+            let b = Double(p) / 26 + 0.02 * dice(p, 81) - 0.01, age = t - 0.1 - b * 2
+            guard age > 0 else { continue }
+            let off = max(0, age - 1.35), th = Double(p) * 2.4 + age * 4.9, z = sin(th), a = 1 - ease((off - 0.35) / 0.7)
+            guard (z > 0) == front, a > 0 else { continue }
+            let wide = (8 + 5 * dice(p, 82)) * (0.15 + 0.85 * ease(age / 0.35)) + off * 9
+            let y = top + ease(age / 1.35) * deep * (0.5 + 0.5 * b) + fall * off * off * 16 + off * 3
+            draw(p, Self.mid + cos(th) * wide, min(y + z * 2.2, floor - 2), z, age, a)
+        }
+    }
+
+    /// A string of lights that winds itself round its neck as that gets longer, and goes off in sparks once it's down.
+    private func lights(_ r: inout FloatRaster, _ front: Bool, _ t: Double) {
+        let left = headDown.map { t - $0 } ?? -1, a = 1 - ease(left / 0.5), y0 = Double(Self.top) + 12, long = min(feet + 3, Double(Self.h) - 4) - y0
+        if a > 0, long > 1.5 {
+            func spot(_ u: Double) -> (x: Double, y: Double, z: Double) {
+                let th = long * u / 11 * 2 * .pi + t * 1.6
+                return (Self.mid + cos(th) * 5.2, y0 + u * long, sin(th))
+            }
+            let n = Int(long * 16), count = Int(long / 11 * 4)
+            for i in 0...n {
+                let p = spot(Double(i) / Double(n))
+                if (p.z > 0) == front { r.fill(Int(p.x * 4), Int(p.y * 4), 3, 3, 0xff2f6e46, a) }
+            }
+            for j in 0...count {
+                let p = spot(min(1, Double(j) * 11 / 4 / long)), on = 0.5 + 0.5 * sin(t * 7 + Double(j) * 2.1), b = bulbs[j % 4]
+                guard (p.z > 0) == front else { continue }
+                if on > 0.55 {
+                    for yy in stride(from: -14, to: 14, by: 2) {
+                        let half = Int((196 - Double(yy * yy)).squareRoot() / 2) * 2
+                        r.fill(Int(p.x * 4) - half, Int((p.y + 1.5) * 4) + yy, half * 2, 2, UInt32(90 * on) << 24 | b.glow, a)
+                    }
+                }
+                r.stamp(b.pic, p.x, p.y + 1.5, a)
+            }
+        }
+        guard front, left > 0 else { return }
+        for j in 0..<16 {
+            let q = left - Double(j) * 0.02
+            guard q > 0, q < 1.2 else { continue }
+            r.stamp(starPics[1], Self.mid + cos(Double(j) * 2.4) * (5 + q * 13), Double(Self.top) + 16 + Double(j) * 2.6 + q * q * 16 - q * 5, 1 - ease((q - 0.5) / 0.7))
         }
     }
 

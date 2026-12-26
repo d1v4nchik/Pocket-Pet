@@ -13,9 +13,9 @@ enum Floater: String, CaseIterable {
     // what Puff hops down on
     case cottonCandy, mushroom, flower, pumpkin, present
     // behind the shark
-    case jellyfish, fishes, koi, bones, iceNeedles, heartTrail, blossoms
+    case bubbles, jellyfish, fishes, stars, rainbow, koi, bones, iceNeedles, heartTrail, blossoms
     // round the giraffe's neck
-    case cloud, snowCloud, smoke, dragon, heartSwirl, petals
+    case cloud, leaves, stardust, lights, snowCloud, smoke, dragon, heartSwirl, petals
 
     /// The everyday ones this pet can pick from, besides its usual one. The goose, the parrot and the bat just fly.
     static func everyday(_ sp: Species) -> [Floater] {
@@ -23,8 +23,8 @@ enum Floater: String, CaseIterable {
         case .goose, .parrot, .bat: return []
         case .turtle: return [.propeller, .fruit, .flowers, .planets]
         case .sheep: return [.cottonCandy, .mushroom, .flower]
-        case .shark: return [.jellyfish, .fishes]
-        case .giraffe: return [.cloud]
+        case .shark: return [.bubbles, .jellyfish, .fishes, .stars, .rainbow, .blossoms]
+        case .giraffe: return [.cloud, .leaves, .stardust, .lights, .petals]
         default: return [.frog, .kitty, .leaf, .toadstool, .dandelion, .parasol]
         }
     }
@@ -306,7 +306,7 @@ extension Floater {
                 if let col = Col(rawValue: Col.floatA.rawValue + UInt8(hexes.firstIndex(of: v)!)) { c.set(20 + x, 20 + y, col) }
             } }
             palette = FloatArt(solid: hexes, soft: [], parts: []).paint(palette)
-            if [.bones, .koi, .fishes, .dragon, .hearts, .heartTrail, .heartSwirl].contains(f) { return (c.trimmed(0), palette) }      // drawn with a line already
+            if [.bones, .koi, .fishes, .dragon, .hearts, .heartTrail, .heartSwirl, .leaves, .stardust, .stars, .bubbles].contains(f) { return (c.trimmed(0), palette) }      // drawn with a line already
         } else if f == .lantern { drawLantern(&c, x: 32, bottom: 40, cordTo: (32, 44)) }
         else if f != nil { return nil }
         else {
@@ -343,6 +343,13 @@ extension Floater {
         case .smoke: return FloatPic([0x541e96, 0x301860], cloud)
         case .dragon: return floatPics["dragonHead"]![0]
         case .petals: return floatPics["butterflies"]![0]
+        case .leaves: return leafPics[0]
+        case .stardust: return starPics[11]
+        case .stars: return starPics[3]
+        case .bubbles: return bubblePics[3]
+        case .lights: return FloatPic([0x2f6e46, 0xff5f6a, 0xffd65a, 0x7cc8ff, 0x7fe08a], ["A.........A", ".AA.....AA.", ".BBAAAAADD.", ".BB.CC..DD.", "....CC....."])
+        case .rainbow: return FloatPic([0xf0565a, 0xff9a3d, 0xffd84a, 0x6cc95f, 0x4fa9f0, 0x9a6ad8],
+                                       ["...AAAAA...", ".AABBBBBAA.", "ABBCCCCCBBA", "ABCDDDDDCBA", "BCDEEEEEDCB", "BCDEFFFEDCB", "CDEF...FEDC", "CDEF...FEDC"])
         default: return nil
         }
     }
