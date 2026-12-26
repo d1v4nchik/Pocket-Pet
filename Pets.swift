@@ -16,7 +16,7 @@ enum Mouth { case closed, open, tongue }
 /// Wing (birds) or front paw (four-legged pets).
 enum Arm { case rest, raised, forward, tap, down, scoop, toMouth, lick, hold }
 enum Prop { case none, laptop, popcorn, calendar, glass, book,
-                 cocoa }                             // a mug of cocoa under a blanket (Cozy.swift)
+                 cocoa }                             // its snack under a blanket (Cozy.swift)
 
 enum Hat: String, Codable, CaseIterable {
     case none, bow, flower, crown, topHat, party, witch, cowboy, santa
@@ -33,6 +33,7 @@ struct Outfit: Codable, Equatable {
     var glasses = Glasses.none
     var neck = Neckwear.none
     var cozy: Cozy? = nil           // its blanket and cup for movie nights (Cozy.swift); nil, also in anything saved before: the usual ones
+    var festive: Festive? = nil     // what you picked for it during a holiday (Festive.swift)
     var gear: Gear? = nil           // its headphones, laptop, movie snack and nightcap (Gear.swift); nil: the usual ones
 }
 
@@ -1776,6 +1777,18 @@ private func drawSittingTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
         let up = Int(p.phase * 10) % 2 == 0
         c.rect(cx - 9, g - 4 - (tap && up ? 1 : 0), 3, 2, .body); c.rect(cx + 7, g - 4 - (tap && !up ? 1 : 0), 3, 2, .body)
     }
+    // its snack in its lap, a hand on either side; one reaches in and brings a bit up to its mouth
+    if p.prop == .popcorn {
+        let bit = (p.outfit.gear?.snack ?? .cocoa).bit.0
+        drawPuffSnack(&c, p.outfit, cx: cx, g: g, down: false)
+        c.rect(cx - 7, g - 4, 2, 3, .body); c.hline(cx - 7, cx - 6, g - 1, .bodyShade)
+        switch p.arm {
+        case .scoop: c.rect(cx + 2, g - 11, 3, 2, .body); c.hline(cx + 2, cx + 4, g - 9, .outline)
+        case .toMouth: c.rect(cx + 2, hy + 10, 3, 2, .body); c.hline(cx + 2, cx + 4, hy + 12, .outline); c.set(cx + 1, hy + 10, bit)
+        default: c.rect(cx + 6, g - 4, 2, 3, .body); c.hline(cx + 6, cx + 7, g - 1, .bodyShade)
+        }
+        if p.mouth == .open { c.hline(cx - 1, cx, hy + 9, .outline) }
+    }
     // the big book on its lap, the hands at its sides; one hand lifts to turn the page
     if p.prop == .book {
         drawBook(&c, x: cx - 8, y: g - 5, turn: p.turn)
@@ -1814,7 +1827,7 @@ private func drawTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         Anchors(headX: at(8) + dx, headTop: oy + 4 + dy, headW: 9, eyes: [(at(7) + dx, oy + 6 + dy)], profile: true, neck: (at(12) + dx, oy + 7 + dy))   // the top of its neck, where it leaves the shell
     }
     switch p.stance {
-    case .upright where p.prop == .book || p.prop == .laptop:
+    case .upright where p.prop == .book || p.prop == .laptop, .sit where p.prop == .popcorn, .upright where p.prop == .popcorn:
         return drawSittingTurtle(&c, p, cx: cx)
     case .curl:
         if p.prop == .book { drawBook(&c, x: at(10), y: g - 5) }                  // dozed off over its book, in its nightcap
@@ -3776,8 +3789,8 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         }
         neckNow()
         if popcorn {
-            let snack = p.outfit.gear?.snack ?? .popcorn
-            drawPuffSnack(&c, snack, cx: cx, g: g, down: dip)
+            let snack = p.outfit.gear?.snack ?? .cocoa
+            drawPuffSnack(&c, p.outfit, cx: cx, g: g, down: dip)
             if p.mouth == .open { c.set(fx + 6, fy + 8, snack.bit.0) }        // a mouthful
         }
         // a front leg: up against the glass, holding the umbrella, the calendar or a glass of water, or waving
@@ -4310,9 +4323,10 @@ func drawAccessory(_ c: inout Canvas, _ o: Outfit) {
 /// Draws any pet with its extras.
 @discardableResult
 func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
-    guard let own = p.outfit.gear else { return drawUsual(&c, sp, p, cx: cx) }
+    guard let own = p.outfit.gear ?? (p.prop == .popcorn ? Gear() : nil) else { return drawUsual(&c, sp, p, cx: cx) }
     popcornAt = nil
     let a = drawUsual(&c, sp, p, cx: cx)
+    if sp == .bat && p.prop == .popcorn { drawPuffSnack(&c, p.outfit, cx: cx - 1, g: c.h - 2, down: p.arm == .scoop) }       // in front of its folded wings
     dressGear(&c, sp, p, own, popcorn: popcornAt)
     return a
 }

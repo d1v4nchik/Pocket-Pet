@@ -46,7 +46,8 @@ enum Col: UInt8, CaseIterable {
          pomDark, pomPith,                       // the pomegranate's deep red and its pale walls
          grass, grassLight, grassDark, grassLine, // the grass Puff grazes on: a dark green line of its own, no outline
          capTrim, capShade, catBand, fluff, fluffLight, fluffDark, mint, mintDeep,     // a nightcap's trim and stripes; the closet's other headphones, snacks and nightcaps (Gear.swift)
-         lapLid, lapEdge, lapKeys, lapGlow, lapLogo     // a laptop, in its usual look
+         lapLid, lapEdge, lapKeys, lapGlow, lapLogo,    // a laptop, in its usual look
+         chipBag                                 // the bag of chips: purple for the bat too, whose witch hat is dark
 }
 
 private let baseHex: [Col: UInt32] = [
@@ -64,7 +65,7 @@ private let baseHex: [Col: UInt32] = [
     .page: 0xfffaf2, .pageRed: 0xe5504f,
     .gold: 0xffd23f, .ruby: 0xff4566, .hatBlack: 0x3a3340, .hatBand: 0xe5504f, .partyPink: 0xff8fbf,
     .partyBlue: 0x7ccbff, .bowPink: 0xff9cc6, .bowDark: 0xe0609e, .petal: 0xffd9ea,
-    .witch: 0x7b52c7, .witchBand: 0xffaa47, .cowboy: 0xb9824e, .cowboyDark: 0x8a5c35,
+    .witch: 0x7b52c7, .chipBag: 0x7b52c7, .witchBand: 0xffaa47, .cowboy: 0xb9824e, .cowboyDark: 0x8a5c35,
     .lens: 0x2c2632, .lensPink: 0xff6aa8, .frame: 0x3b3346, .scarf: 0xe8565a, .scarfStripe: 0xfff4e0,
     .collar: 0xe8565a, .bandana: 0x6a95ef, .cap: 0x6a84e0, .capTrim: 0xffffff, .capShade: 0x9fb0ff, .catBand: 0x6d5a94, .fluff: 0xffb3cf, .fluffLight: 0xffe3ee, .fluffDark: 0xe07ba3, .mint: 0xa8e6cf, .mintDeep: 0x5fbf9f,
     .fish: 0x8fb9d9, .fishDark: 0x5f88b0, .fishLight: 0xd3e8f5, .crust: 0xc98a45, .crustDark: 0x9c6532,

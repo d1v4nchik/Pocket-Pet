@@ -1686,8 +1686,8 @@ final class Pet {
     }
 
     /// Cocoa: how far into a sip it is (0 = mug in its lap, 1 = at its mouth). One every 15 seconds, each pet at its own time.
-    /// Watches videos under its blanket with cocoa: the usual, unless it has another snack.
-    var cozyMovie: Bool { (outfit.gear?.snack ?? .cocoa) == .cocoa }
+    /// Watches videos under its blanket.
+    var cozyMovie: Bool { outfit.wrapped }
 
     var sipping: Double {
         let c = (popT + Double(petIndex) * 4.7).truncatingRemainder(dividingBy: 15)
@@ -1732,7 +1732,7 @@ final class Pet {
         popT += dt
         let cyc = popT.truncatingRemainder(dividingBy: 3.4)
         if before < 2.05 && cyc >= 2.05 && !cozyMovie && chance(0.35) {
-            spawn(.kernel, localX(cx + (isBird ? 12 : species == .sheep ? 4 : 10)), Double(chh - 12), vx: Double(facing) * rnd(2, 6), vy: -rnd(8, 12), life: 1.6, g: 30, size: Snack.allCases.firstIndex(of: outfit.gear?.snack ?? .popcorn) ?? 0)
+            spawn(.kernel, localX(cx + (isBird ? 12 : [.sheep, .turtle, .bat].contains(species) ? 4 : 10)), Double(chh - 12), vx: Double(facing) * rnd(2, 6), vy: -rnd(8, 12), life: 1.6, g: 30, size: Snack.allCases.firstIndex(of: outfit.gear?.snack ?? .cocoa) ?? 0)
         }
         if t > nextReact {
             nextReact = t + rnd(40, 100)
@@ -2706,7 +2706,7 @@ final class Pet {
         let flapFast = Int(mt / 0.125) % 2 == 0
         let wag = family == .dog && (mode == .petted || mode == .vocal || mode == .ball || mode == .eating || mode == .landing
                                      || (mode == .idle && happiness > 70 && (act == .stand || act == .sit)))
-        p.outfit = outfit
+        p.outfit = outfit.today
         p.phones = world.musicPlaying
         p.eyes = blink ? .closed : .open
         p.tail = t * 1.6

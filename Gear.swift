@@ -6,7 +6,7 @@ import Cocoa
 
 struct Gear: Codable, Equatable {
     var phones = Phones.classic
-    var snack: Snack? = nil            // nil: the usual, cocoa under a blanket
+    var snack: Snack? = nil            // nil: the usual, cocoa
     var cap = Nightcap.classic
     var laptop = Laptop.classic
 }
@@ -64,7 +64,7 @@ enum Snack: String, Codable, CaseIterable {
     /// Seven wide (the bowl and the bag nine) and eleven tall, where the tub of popcorn stands.
     var picture: (rows: [String], map: [Character: Col])? {
         switch self {
-        case .popcorn, .cocoa: return nil                  // the usual tub; the mug and blanket are in Cozy.swift
+        case .popcorn, .cocoa: return nil                  // the usual tub; the cups are in Cozy.swift
         case .candy:                                       // a bowl heaped with sweets, a little wider than the tub
             return ([".........", "....PP...", "..YYPPGG.", ".RYYVVGGY", ".RRPVVRRY", "BBBBBBBBB", "BWBBBBBBD", "BWBBBBBBD", ".BBBBBBD.", "..BBBDD..", "..DDDDD.."],
                     ["P": .bowPink, "Y": .popYellow, "G": .leaf, "R": .heart, "V": .note, "B": .partyBlue, "W": .page, "D": .snowCloth])
@@ -76,13 +76,14 @@ enum Snack: String, Codable, CaseIterable {
                     ["R": .berry, "P": .bowPink, "M": .mint, "B": .partyBlue, "W": .page])
         case .chips:                                       // an open bag, crimped along the edges, chips poking out of the top
             return (["..CC.CC..", ".CCcCCcC.", "bBbBbBbBb", "BBBBBBBBB", ".BWBBBBB.", ".BWCCCBB.", ".BCCcCCB.", ".BBCCCBB.", ".BBBBBBB.", "BBBBBBBBB", "bBbBbBbBb"],
-                    ["B": .witch, "b": .note, "W": .zzz, "C": .popYellow, "c": .cheeseDark])
+                    ["B": .chipBag, "b": .note, "W": .zzz, "C": .popYellow, "c": .cheeseDark])
         }
     }
     /// The bit it's holding or munching, and its other colour.
     var bit: (Col, Col) {
         switch self {
-        case .popcorn, .cocoa: return (.popCream, .popYellow)
+        case .popcorn: return (.popCream, .popYellow)
+        case .cocoa: return (.white, .hemShade)            // a marshmallow
         case .candy: return (.heart, .page)
         case .fries: return (.popYellow, .cheeseDark)
         case .iceCream: return (.bowPink, .mint)
@@ -187,12 +188,17 @@ func capPicture(_ s: Nightcap) -> Canvas {
 /// Where the last tub of popcorn went (its left column, its top row counting the heap).
 var popcornAt: (x: Int, y: Int)?
 
+/// The usual tub of popcorn.
+let popcornTub: (rows: [String], map: [Character: Col]) =
+    (["...c...", ".cY.cc.", "cYccYcc", "RRRRRRR", "RcRcRcR", "RcRcRcR", ".cRcRc.", ".cRcRc.", ".cRcRc.", ".cRcRc.", ".cRcRc."],
+     ["c": .popCream, "Y": .popYellow, "R": .popRed])
+
 /// Puts a pet's own styles over the usual ones it's drawn with.
 func dressGear(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ g: Gear, popcorn: (x: Int, y: Int)?) {
     if g.phones != .classic && p.phones { stylePhones(&c, g.phones, sp, topped: p.outfit.hat == .none && !p.nightcap, curled: p.stance == .curl, above: sp == .shark && (p.stance == .fly || p.stance == .leap)) }
     if g.cap != .classic { styleCap(&c, g.cap) }
     if g.laptop != .classic && p.prop == .laptop { styleLaptop(&c, g.laptop) }
-    if let at = popcorn, let snack = g.snack, let art = snack.picture { swapSnack(&c, snack, art, at) }
+    if let at = popcorn, let art = p.outfit.snackPicture { swapSnack(&c, g.snack ?? .cocoa, art, at) }
 }
 
 private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: Bool, curled: Bool = false, above: Bool = false) {
@@ -361,17 +367,17 @@ private func swapSnack(_ c: inout Canvas, _ s: Snack, _ art: (rows: [String], ma
         if was.px[y * c.w + x] == cream { c.set(x, y, s.bit.0) }
         else if was.px[y * c.w + x] == Col.popYellow.rawValue, was.get(x - 1, y) == cream || was.get(x + 1, y) == cream || was.get(x, y - 1) == cream || was.get(x, y + 1) == cream { c.set(x, y, s.bit.1) }
     } }
+    let foot = at.y + 11 - art.rows.count                      // the low ones stand on the floor too
     for (y, row) in art.rows.enumerated() { for (x, ch) in row.enumerated() {
-        if let col = art.map[ch], c.get(at.x + x, at.y + y) == 0 { c.set(at.x + x, at.y + y, col) }       // a paw in it stays on top
+        if let col = art.map[ch], c.get(at.x + x, foot + y) == 0 { c.set(at.x + x, foot + y, col) }       // a paw in it stays on top
     } }
 }
 
 /// Puff's snack, standing in front of its wool under its mouth, with a line of its own all the way round so it doesn't melt
 /// into the wool. With its head `down` it's munching the very top: that goes in its mouth, the tub or packet stays whole.
-func drawPuffSnack(_ c: inout Canvas, _ s: Snack, cx: Int, g: Int, down: Bool) {
-    let art = s.picture ?? (["...c...", ".cY.cc.", "cYccYcc", "RRRRRRR", "RcRcRcR", "RcRcRcR", ".cRcRc.", ".cRcRc.", ".cRcRc.", ".cRcRc.", ".cRcRc."],
-                            ["c": .popCream, "Y": .popYellow, "R": .popRed])
-    let rows = art.rows.map { Array($0) }, w = rows[0].count, left = cx - w / 2, top = g - 10
+func drawPuffSnack(_ c: inout Canvas, _ o: Outfit, cx: Int, g: Int, down: Bool) {
+    let art = o.snackPicture ?? popcornTub
+    let rows = art.rows.map { Array($0) }, w = rows[0].count, left = cx - w / 2, top = g + 1 - rows.count
     func has(_ x: Int, _ y: Int) -> Bool { y >= 0 && y < rows.count && x >= 0 && x < w && rows[y][x] != "." }
     for y in (down ? 1 : -1)..<rows.count { for x in -1...w {
         if has(x, y) { c.set(left + x, top + y, art.map[rows[y][x]]!) }

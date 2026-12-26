@@ -4,6 +4,24 @@ import Charts
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The closet's slots, one for each kind of thing a pet can have.
+enum Slot: CaseIterable, Identifiable {
+    case hat, glasses, neck, phones, laptop, nightcap, snack, blanket
+    var id: Slot { self }
+    var name: String {
+        switch self {
+        case .hat: return "Hat"
+        case .glasses: return "Glasses"
+        case .neck: return "Neck"
+        case .phones: return "Headphones"
+        case .laptop: return "Laptop"
+        case .nightcap: return "Nightcap"
+        case .snack: return "Movie snack"
+        case .blanket: return "Blanket"
+        }
+    }
+}
+
 final class UIModel: ObservableObject {
     weak var world: World?
     @Published var tick = 0
@@ -23,8 +41,8 @@ final class UIModel: ObservableObject {
     @Published var link = ""
     @Published var ownGoogle = false   // the steps for a Google Cloud client of your own are open
     @Published var songQuery = ""
-    @Published var closetPart = 0              // 0: hat, glasses and neck; 4: headphones, laptop and nightcap; 3: movie night (snack, blanket and cup)
-    @Published var gearPart = 0                // which of its everyday things you touched last, so the picture shows it in use
+    @Published var slot: Slot? = nil           // the closet's open slot; nil: all of them
+    @Published var touched: Slot? = nil        // the one you changed last, so the picture shows it in use
     @Published var spotifyID = ""
     @Published var habitText = ""
     @Published var habitEvery = 0              // 0 = daily at habitTime
@@ -143,7 +161,7 @@ struct Tile: View {
 
 /// Small pixel pictures in one color, for buttons.
 enum Glyph {
-    case snowflake, sound, gravity, pets, drop, paw, gear, phones, blanket, hat
+    case snowflake, sound, gravity, pets, drop, paw, gear, phones, hat
     var rows: [String] {
         switch self {
         case .snowflake: return [".....#.#.....",
@@ -213,15 +231,6 @@ enum Glyph {
                         "###.....###",
                         "###.....###",
                         "##.......##"]
-        case .blanket: return ["###########",
-                               "#..#...#..#",
-                               "###########",
-                               "#..#...#..#",
-                               "#..#...#..#",
-                               "###########",
-                               "#..#...#..#",
-                               "###########",
-                               "#.#.#.#.#.#"]
         case .hat: return ["...#####...",
                         "...#####...",
                         "...#####...",
@@ -979,70 +988,186 @@ struct RootView: View {
         m.refresh()
     }
 
-    /// Dress-up: your pet on the left in its outfit, and a row to spin through for each kind of thing. The buttons under it
-    /// turn the page: its clothes, its everyday things, and its movie night.
+    /// Dress-up: your pet on the left, and a slot for each kind of thing with what it has on. Tap a slot for all there is of
+    /// that kind, pick one, and you're back at the slots. Both take the same space, so the menu never changes size.
     func closetTab(_ world: World, _ pet: Pet) -> some View {
-        let movie = m.closetPart == 3, gear = m.closetPart == 4
-        return HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 7) {
-                Pixel(img: movie ? world.gearImage(pet.species, pet.outfit, 1, cozy: pet.cozyMovie)
-                    : gear ? world.gearImage(pet.species, pet.outfit, m.gearPart == 1 ? 0 : m.gearPart, cozy: false) : world.bodyImage(pet.species, pet.outfit))
+                Pixel(img: petImage(world, pet))
                     .padding(8)
                     .frame(width: 88, height: 84)
                     .glass(16)
-                    .overlay(alignment: .topLeading) {
-                        corner("dice", "Surprise me") {
-                            dress(world, pet) { o in
-                                if movie { o.cozy = .any(); var g = o.gear ?? Gear(); g.snack = Snack.allCases.randomElement()!; o.gear = g }
-                                else if gear { o.gear = Gear(phones: Phones.allCases.randomElement()!, snack: o.gear?.snack, cap: Nightcap.allCases.randomElement()!, laptop: Laptop.allCases.randomElement()!) }
-                                else { o.hat = Hat.allCases.randomElement()!; o.glasses = Glasses.allCases.randomElement()!; o.neck = Neckwear.allCases.randomElement()! }
-                            }
-                        }
+                HStack(spacing: 6) {
+                    wide("dice", m.slot.map { "Surprise me: \($0.name.lowercased())" } ?? "Surprise me") {
+                        dress(world, pet) { o in for k in m.slot.map({ [$0] }) ?? Slot.allCases { shuffle(&o, k) } }
                     }
-                    .overlay(alignment: .topTrailing) {
-                        corner("xmark", movie || gear ? "Back to the usual ones" : "Take everything off") {
-                            if movie { dress(world, pet) { $0.cozy = nil }; dressGear(world, pet) { $0.snack = nil } }
-                            else if gear { dressGear(world, pet) { $0 = Gear(snack: $0.snack) } }
-                            else { dress(world, pet) { $0 = Outfit(cozy: $0.cozy, gear: $0.gear) } }
-                        }
+                    wide("xmark", "Back to the usual") {
+                        dress(world, pet) { o in for k in m.slot.map({ [$0] }) ?? Slot.allCases { clear(&o, k) } }
                     }
-                HStack(spacing: 5) {
-                    page(.hat, 0, "Hat, glasses and neck")
-                    page(.phones, 4, "Headphones, laptop and nightcap")
-                    page(.blanket, 3, "Movie night: snack, blanket and cup")
                 }
+                .frame(width: 88)
             }
-            VStack(spacing: 6) {
-                if movie {
-                    let own = pet.outfit.cozy ?? Cozy()
-                    let cups = Cup.allCases.flatMap { k in Topping.allCases.map { Cozy(cup: k, topping: $0) } }
-                    reel(Snack.allCases, pet.outfit.gear?.snack ?? .cocoa, title, { world.snackImage($0, own) }) { s in dressGear(world, pet) { $0.snack = s == .cocoa ? nil : s } }
-                    reel(Blanket.allCases, own.blanket, title, { world.clothImage($0) }) { b in dressCozy(world, pet) { $0.blanket = b } }
-                    reel(cups, Cozy(cup: own.cup, topping: own.topping), title, { world.cupImage($0) }) { k in dressCozy(world, pet) { $0.cup = k.cup; $0.topping = k.topping } }
-                } else if gear {
-                    let own = pet.outfit.gear ?? Gear()
-                    reel(Phones.allCases, own.phones, title, { world.phonesImage($0) }) { h in m.gearPart = 0; dressGear(world, pet) { $0.phones = h } }
-                    reel(Laptop.allCases, own.laptop, title, { world.laptopImage($0) }) { l in m.gearPart = 3; dressGear(world, pet) { $0.laptop = l } }
-                    reel(Nightcap.allCases, own.cap, title, { world.capImage($0) }) { n in m.gearPart = 2; dressGear(world, pet) { $0.cap = n } }
-                } else {
-                    reel(Hat.allCases, pet.outfit.hat, title, { world.accessoryImage(Outfit(hat: $0)) }) { h in dress(world, pet) { $0.hat = h } }
-                    reel(Glasses.allCases, pet.outfit.glasses, title, { world.accessoryImage(Outfit(glasses: $0)) }) { g in dress(world, pet) { $0.glasses = g } }
-                    reel(Neckwear.allCases, pet.outfit.neck, title, { world.accessoryImage(Outfit(neck: $0)) }) { n in dress(world, pet) { $0.neck = n } }
+            Group {
+                if let open = m.slot { choices(world, pet, open) } else { slots(world, pet) }
+            }
+            .frame(maxWidth: .infinity).frame(height: 117, alignment: .top)
+        }
+    }
+
+    /// Your pet with what you touched last in use: asleep for its nightcap, at the movies for its snack.
+    func petImage(_ world: World, _ pet: Pet) -> NSImage {
+        let on = pet.outfit.today
+        switch m.slot ?? m.touched {
+        case .phones: return world.gearImage(pet.species, on, 0, cozy: false)
+        case .laptop: return world.gearImage(pet.species, on, 3, cozy: false)
+        case .nightcap: return world.gearImage(pet.species, on, 2, cozy: false)
+        case .snack, .blanket: return world.gearImage(pet.species, on, 1, cozy: pet.cozyMovie)
+        default: return world.bodyImage(pet.species, on)
+        }
+    }
+
+    func slots(_ world: World, _ pet: Pet) -> some View {
+        VStack(spacing: 6) {
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(Array(Slot.allCases[(row * 4)..<(row * 4 + 4)])) { k in
+                        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous), on = m.touched == k
+                        let name = "\(k.name): \(wornName(pet.outfit, k))"
+                        Button { smoothly { m.slot = k } } label: {
+                            picture(worn(world, pet.outfit, k), 36, 36)
+                                .frame(maxWidth: .infinity).frame(height: 55.5)
+                                .background(shape.fill(on ? accent.opacity(0.24) : quiet))
+                                .overlay(shape.strokeBorder(accent.opacity(on ? 1 : 0), lineWidth: 1.5))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).help(name).accessibilityLabel(name)
+                    }
                 }
             }
         }
     }
 
-    /// One of the closet's pages.
-    func page(_ glyph: Glyph, _ part: Int, _ help: String) -> some View {
-        Tile(glyph: glyph, help: help, selected: m.closetPart == part, size: 26) { smoothly { m.closetPart = part } }
+    func choices(_ world: World, _ pet: Pet, _ k: Slot) -> some View {
+        HStack(spacing: 1) {
+            arrow("chevron.left", "Back to the closet", height: 117) { smoothly { m.slot = nil } }
+            let own = pet.outfit, gear = own.gear ?? Gear(), cozy = own.cozy ?? Cozy()
+            switch k {
+            case .hat: grid(Hat.allCases, own.hat, title, { world.accessoryImage(Outfit(hat: $0)) }) { h in pick(world, pet, k) { $0.hat = h } }
+            case .glasses: grid(Glasses.allCases, own.glasses, title, { world.accessoryImage(Outfit(glasses: $0)) }) { g in pick(world, pet, k) { $0.glasses = g } }
+            case .neck: grid(Neckwear.allCases, own.neck, title, { world.accessoryImage(Outfit(neck: $0)) }) { n in pick(world, pet, k) { $0.neck = n } }
+            case .phones: grid(Phones.allCases, gear.phones, title, { world.phonesImage($0) }) { h in pick(world, pet, k) { $0.wear { $0.phones = h } } }
+            case .laptop: grid(Laptop.allCases, gear.laptop, title, { world.laptopImage($0) }) { l in pick(world, pet, k) { $0.wear { $0.laptop = l } } }
+            case .nightcap: grid(Nightcap.allCases, gear.cap, title, { world.capImage($0) }) { n in pick(world, pet, k) { $0.wear { $0.cap = n } } }
+            case .snack: grid(Treat.allCases, own.treat, title, { world.treatImage($0, cozy) }) { t in pick(world, pet, k) { $0.eat(t) } }
+            case .blanket: grid([nil] + Blanket.everyday + Blanket.festive, own.cover, title, { $0.map(world.clothImage) }) { b in pick(world, pet, k) { $0.wrap(b) } }
+            }
+        }
     }
 
-    /// A small quiet button in a corner of the pet's picture.
-    func corner(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+    /// Puts it on and goes back to the slots.
+    func pick(_ world: World, _ pet: Pet, _ k: Slot, _ change: (inout Outfit) -> Void) {
+        dress(world, pet, change)
+        smoothly { m.touched = k; m.slot = nil }
+    }
+
+    /// Every choice at once: in lines of three, or of four where that fills them better.
+    func grid<T: Equatable>(_ all: [T], _ now: T, _ name: @escaping (T) -> String, _ image: @escaping (T) -> NSImage?,
+                            _ pick: @escaping (T) -> Void) -> some View {
+        let across = [7, 8].contains(all.count) || all.count > 9 ? 4 : 3, lines = (all.count + across - 1) / across
+        let height = (117 - 6 * CGFloat(lines - 1)) / CGFloat(lines)
+        return VStack(spacing: 6) {
+            ForEach(0..<lines, id: \.self) { line in
+                HStack(spacing: 6) {
+                    ForEach(0..<across, id: \.self) { i in
+                        let n = line * across + i
+                        if n < all.count {
+                            let on = all[n] == now, shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            Button { pick(all[n]) } label: {
+                                picture(image(all[n]), across == 4 ? 30 : 45, min(36, height - 8))
+                                    .frame(maxWidth: .infinity).frame(height: height)
+                                    .background(shape.fill(on ? accent.opacity(0.24) : quiet))
+                                    .overlay(shape.strokeBorder(accent.opacity(on ? 1 : 0), lineWidth: 1.5))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).help(name(all[n])).accessibilityLabel(name(all[n])).accessibilityAddTraits(on ? .isSelected : [])
+                        } else { Color.clear.frame(maxWidth: .infinity).frame(height: height) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A thing's picture, 2 points a pixel and smaller only where it wouldn't fit; a crossed circle for nothing.
+    func picture(_ img: NSImage?, _ width: CGFloat, _ height: CGFloat) -> some View {
+        let cells = img.map { CGSize(width: $0.size.width / 8, height: $0.size.height / 8) } ?? CGSize(width: 1, height: 1)
+        let pixel = min(2, width / cells.width, height / cells.height)
+        return Group {
+            if let img { Pixel(img: img).frame(width: cells.width * pixel, height: cells.height * pixel) }
+            else { Image(systemName: "circle.slash").font(.system(size: 14)).foregroundStyle(.secondary) }
+        }
+    }
+
+    func worn(_ world: World, _ o: Outfit, _ k: Slot) -> NSImage? {
+        let gear = o.gear ?? Gear()
+        switch k {
+        case .hat: return world.accessoryImage(Outfit(hat: o.hat))
+        case .glasses: return world.accessoryImage(Outfit(glasses: o.glasses))
+        case .neck: return world.accessoryImage(Outfit(neck: o.neck))
+        case .phones: return world.phonesImage(gear.phones)
+        case .laptop: return world.laptopImage(gear.laptop)
+        case .nightcap: return world.capImage(gear.cap)
+        case .snack: return world.treatImage(o.treat, o.cozy ?? Cozy())
+        case .blanket: return o.cover.map(world.clothImage)
+        }
+    }
+
+    func wornName(_ o: Outfit, _ k: Slot) -> String {
+        let gear = o.gear ?? Gear()
+        switch k {
+        case .hat: return title(o.hat)
+        case .glasses: return title(o.glasses)
+        case .neck: return title(o.neck)
+        case .phones: return title(gear.phones)
+        case .laptop: return title(gear.laptop)
+        case .nightcap: return title(gear.cap)
+        case .snack: return title(o.treat)
+        case .blanket: return title(o.cover)
+        }
+    }
+
+    func shuffle(_ o: inout Outfit, _ k: Slot) {
+        switch k {
+        case .hat: o.hat = Hat.allCases.randomElement()!
+        case .glasses: o.glasses = Glasses.allCases.randomElement()!
+        case .neck: o.neck = Neckwear.allCases.randomElement()!
+        case .phones: o.wear { $0.phones = Phones.allCases.randomElement()! }
+        case .laptop: o.wear { $0.laptop = Laptop.allCases.randomElement()! }
+        case .nightcap: o.wear { $0.cap = Nightcap.allCases.randomElement()! }
+        case .snack: o.eat(Treat.allCases.randomElement()!)
+        case .blanket: o.wrap(([nil] + Blanket.everyday).randomElement()!)
+        }
+    }
+
+    func clear(_ o: inout Outfit, _ k: Slot) {
+        switch k {
+        case .hat: o.hat = .none
+        case .glasses: o.glasses = .none
+        case .neck: o.neck = .none
+        case .phones: o.wear { $0.phones = .classic }
+        case .laptop: o.wear { $0.laptop = .classic }
+        case .nightcap: o.wear { $0.cap = .classic }
+        case .snack: o.eat(.cocoa(.cinnamon))
+        case .blanket: o.cozy?.blanket = .plaid; o.cozy?.on = nil; o.festive = nil
+        }
+    }
+
+    /// The two buttons under the pet.
+    func wide(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                .frame(width: 22, height: 22).contentShape(Rectangle())
+            Image(systemName: symbol).font(.system(size: 11, weight: .regular))
+                .frame(maxWidth: .infinity).frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(quiet))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(help).accessibilityLabel(help)
     }
@@ -1053,92 +1178,29 @@ struct RootView: View {
         world.setOutfit(o, for: pet)
         m.refresh()
     }
-    func dressGear(_ world: World, _ pet: Pet, _ change: (inout Gear) -> Void) {
-        dress(world, pet) { o in
-            var g = o.gear ?? Gear()
-            change(&g)
-            o.gear = g == Gear() ? nil : g
-        }
-    }
-    /// (A blanket or cup of its own brings the cocoa back, or it would never be seen.)
-    func dressCozy(_ world: World, _ pet: Pet, _ change: (inout Cozy) -> Void) {
-        dress(world, pet) { o in
-            var c = o.cozy ?? Cozy()
-            change(&c)
-            o.cozy = c
-        }
-        dressGear(world, pet) { $0.snack = nil }
-    }
-
-    /// One place in a row of the closet; nothing in it past the end of a short row.
-    struct Spot<T>: Identifiable {
-        let id: String
-        let item: T?
-        let picked: Bool
-    }
-
-    /// A row you spin: what it's wearing in the middle, the one before and the one after beside it.
-    func reel<T: Equatable>(_ all: [T], _ now: T, _ name: @escaping (T) -> String, _ picture: @escaping (T) -> NSImage?,
-                            _ pick: @escaping (T) -> Void) -> some View {
-        let n = all.count, i = all.firstIndex(of: now) ?? 0
-        let spots: [Spot<T>] = [-1, 0, 1].map { d in
-            if n < 3 && !all.indices.contains(i + d) { return Spot(id: "gap\(d)", item: nil, picked: false) }
-            let item = all[(i + d + n) % n]
-            return Spot(id: name(item), item: item, picked: d == 0)
-        }
-        func spin(_ to: T) { smoothly { pick(to) } }
-        return HStack(spacing: 0) {
-            arrow("chevron.left", "Previous", height: 35) { spin(all[(i + n - 1) % n]) }
-            ForEach(spots) { spot in
-                Group {
-                    if let item = spot.item {
-                        Button { spin(item) } label: { reelItem(picture(item), spot.picked) }
-                            .buttonStyle(.plain)
-                            .help(name(item))
-                            .accessibilityLabel(name(item))
-                            .accessibilityAddTraits(spot.picked ? .isSelected : [])
-                    } else {
-                        Color.clear.frame(width: 34, height: 31)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-            arrow("chevron.right", "Next", height: 35) { spin(all[(i + 1) % n]) }
-        }
-        .padding(.horizontal, 2)
-        .frame(maxWidth: .infinity)
-        .frame(height: 35)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(quiet))
-    }
-
-    func reelItem(_ img: NSImage?, _ picked: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        // the same size of pixel for everything in the row: 2 points in the middle, 1.5 beside it
-        let cells = (img?.size.height ?? 8) / 8, pixel = min(picked ? 2 : 1.5, (picked ? 27 : 20) / cells)
-        return Group {
-            if let img { Pixel(img: img).frame(width: img.size.width / 8 * pixel, height: cells * pixel) } else { Image(systemName: "circle.slash").font(.system(size: picked ? 15 : 12)) }
-        }
-        .frame(width: picked ? 46 : 34, height: 31)
-        .opacity(picked ? 1 : 0.45)
-        .background(shape.fill(accent.opacity(picked ? 0.24 : 0)))
-        .overlay(shape.strokeBorder(accent.opacity(picked ? 1 : 0), lineWidth: 1.5))
-        .contentShape(Rectangle())
-    }
 
     /// The fill of a quiet button or row.
     var quiet: Color { look?.tile ?? Color.primary.opacity(0.08) }
 
+    func title(_ b: Blanket?) -> String { b.map { title($0) } ?? "No blanket" }
     func title(_ b: Blanket) -> String {
-        ["plaid": "Red plaid", "snow": "Snowfall", "stripes": "Green stripes", "hearts": "Pink hearts", "night": "Night sky", "knit": "Knitted"][b.rawValue] ?? b.rawValue
+        if let holiday = Season(rawValue: b.rawValue) { return "\(holiday.title) blanket" }
+        return ["plaid": "Red plaid", "snow": "Snowfall", "stripes": "Green stripes", "hearts": "Pink hearts", "night": "Night sky", "knit": "Knitted"][b.rawValue] ?? b.rawValue
     }
     func title(_ c: Cup) -> String {
-        ["green": "Green cup", "cream": "Cream cup", "pink": "Pink cup", "blue": "Blue cup"][c.rawValue] ?? c.rawValue
+        ["cinnamon": "Cocoa with cinnamon", "marshmallows": "Cocoa with marshmallows",
+         "boba": "Bubble tea", "coconut": "Coconut", "teacup": "Cup of tea", "carton": "Strawberry milk", "lemonade": "Lemonade"][c.rawValue] ?? c.rawValue
     }
 
     func title(_ p: Phones) -> String {
         ["classic": "Usual headphones", "cat": "Cat ears", "bear": "Bear ears", "frog": "Frog", "fluffy": "Fluffy", "sprout": "Sprout"][p.rawValue] ?? p.rawValue
     }
-    func title(_ c: Cozy) -> String { title(c.cup) + (c.topping == .cream ? " with whipped cream" : " with marshmallows") }
+    func title(_ t: Treat) -> String {
+        switch t {
+        case .cocoa(let c): return title(c)
+        case .other(let s): return title(s)
+        }
+    }
     func title(_ l: Laptop) -> String {
         ["classic": "Usual laptop", "heart": "Pink heart", "star": "Night star", "leaf": "Mint sprout", "cloud": "Sky cloud", "paw": "Paw print"][l.rawValue] ?? l.rawValue
     }
@@ -1700,6 +1762,9 @@ struct RootView: View {
         Section {
             Toggle("Seasonal looks", isOn: Binding(get: { world.seasonalLooks }, set: { world.seasonalLooks = $0; save(world) }))
             caption("The menus and cards dress up and holiday food shows up by themselves on the right days, then go back to normal.")
+            Toggle("Holiday outfits", isOn: Binding(get: { world.holidayOutfits }, set: { world.holidayOutfits = $0; save(world) }))
+                .disabled(!world.seasonalLooks)
+            caption("On a holiday your pets wear its things from the Closet by themselves, like its blanket, and go back to your own picks after it. Off: they keep what you picked.")
         }
         Section("Which ones") {
             ForEach(looks, id: \.season) { l in

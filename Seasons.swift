@@ -114,6 +114,24 @@ enum Season: String, CaseIterable {
     static var foodToday: Season? { let on = today; return allCases.first { on.contains($0) && $0.hasFood } }
     var hasFood: Bool { food(meat: true) != nil }
 
+    /// The holiday that's on, and a name for this time around ("easter-2027-3"), so what you pick during it only counts
+    /// until it's over. Nil on a normal day, and with seasonal looks off.
+    static var holiday: (season: Season, id: String)? {
+        let on = today
+        guard festive else { return nil }
+        if on != holidayOf {
+            holidayOf = on
+            holidayToday = allCases.first { on.contains($0) && ![.winter, .spring, .summer, .autumn].contains($0) }.map { s in
+                let day = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: s.dates(from: Date())?.first ?? Date())
+                return (s, "\(s.rawValue)-\(day.year ?? 0)-\(day.month ?? 0)")
+            }
+        }
+        return holidayToday
+    }
+    static var festive = true                                   // the "Seasonal looks" switch
+    private static var holidayOf: Set<Season> = []
+    private static var holidayToday: (season: Season, id: String)?
+
     /// For trying one out on any day: `PocketPet --season winter` (or `none`), or
     /// `defaults write local.honk.desktopgoose season winter`, then open the app again. Several: `winter,valentines`.
     private static let forced: Set<Season>? = {

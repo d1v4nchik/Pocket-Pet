@@ -1,7 +1,7 @@
-// Movie night: a blanket over the pet's shoulders and a mug of cocoa, instead of the popcorn. How it's drawn
-// for every pet. Each one is its own drawing (its head, outfit and all) with the blanket and the mug put on over it.
+// Movie night under a blanket: over the pet's shoulders, its snack in front of it. How it's drawn for every pet. Each one
+// is its own drawing (its head, outfit and all) with the blanket and the snack put on over it. The cups are here too.
 //
-// Most of them sit facing you, the blanket hanging open at the front and the mug in both paws. Side on (the parrot, the
+// Most of them sit facing you, the blanket hanging open at the front and the snack in both paws. Side on (the parrot, the
 // giraffe) it hangs from the back of the neck, follows the spine, and leaves the chest free.
 
 import Cocoa
@@ -51,22 +51,43 @@ private extension Canvas {
 /// What a pet picked for its movie nights, in the closet.
 struct Cozy: Codable, Equatable {
     var blanket = Blanket.plaid
-    var cup = Cup.green
-    var topping = Topping.cream
-    static func any() -> Cozy { Cozy(blanket: Blanket.allCases.randomElement()!, cup: Cup.allCases.randomElement()!, topping: Topping.allCases.randomElement()!) }
+    var cup = Cup.cinnamon
+    var on: Bool? = nil             // under a blanket or not; nil: never picked, so only with cocoa
 }
 
 enum Blanket: String, Codable, CaseIterable {
     case plaid, snow, stripes, hearts, night, knit
+    // one for each holiday, named like it in Seasons.swift: it's only there while the holiday is on
+    case newYear, eid, lunarNewYear, valentines, stPatricks, holi, easter, tanabata, midAutumn, diwali, dayOfTheDead, halloween, hanukkah, christmas
+
+    static let everyday: [Blanket] = [.plaid, .snow, .stripes, .hearts, .night, .knit]
+    /// Today's holiday one, if there is a holiday.
+    static var festive: [Blanket] { Season.holiday.flatMap { Blanket(rawValue: $0.season.rawValue) }.map { [$0] } ?? [] }
+
     var cloth: (main: Col, dark: Col, light: Col) {
         switch self {
-        case .plaid: return (.blanket, .blanketDark, .blanketLight)
-        case .snow: return (.snowCloth, .snowClothDark, .snowClothLight)
-        case .stripes: return (.pineCloth, .pineClothDark, .pineClothLight)
+        case .plaid, .christmas: return (.blanket, .blanketDark, .blanketLight)
+        case .snow, .tanabata: return (.snowCloth, .snowClothDark, .snowClothLight)
+        case .stripes, .eid: return (.pineCloth, .pineClothDark, .pineClothLight)
         case .hearts: return (.roseCloth, .roseClothDark, .roseClothLight)
-        case .night: return (.nightCloth, .nightClothDark, .nightClothLight)
+        case .night, .newYear: return (.nightCloth, .nightClothDark, .nightClothLight)
         case .knit: return (.knitCloth, .knitClothDark, .knitClothLight)
+        case .lunarNewYear: return (.lanRed, .lanDark, .lanWarm)
+        case .valentines: return (.petal, .roseClothLight, .page)
+        case .stPatricks: return (.leafDark, .pineClothDark, .leaf)
+        case .holi, .hanukkah: return (.hem, .hemShade, .page)
+        case .easter: return (.mint, .mintDeep, .page)
+        case .midAutumn: return (.witchDark, .nightCloth, .witch)
+        case .diwali: return (.bowDark, .witchDark, .bowPink)
+        case .dayOfTheDead: return (.hatBlack, .outline, .hatShine)
+        case .halloween: return (.witchBand, .beakDark, .popYellow)
         }
+    }
+    /// A little picture repeated over the cloth, every other row of them moved half a step along.
+    private func motif(_ x: Int, _ y: Int, _ rows: [String], _ map: [Character: Col], every w: Int, _ h: Int) -> Col? {
+        let row = y / h, u = (x + row % 2 * (w / 2)) % w, v = y % h
+        guard v < rows.count, u < rows[v].count else { return nil }
+        return map[Array(rows[v])[u]]
     }
     /// Its pattern, cell by cell.
     func weave(_ x: Int, _ y: Int) -> Col {
@@ -82,24 +103,61 @@ enum Blanket: String, Codable, CaseIterable {
             return v == 1 && (u == 1 || u == 3) || v == 2 && u == 2 ? .hem : main
         case .night: return y % 3 == 1 && (x + (y / 3 % 3) * 2) % 6 == 1 ? .gold : main
         case .knit: return (x + min(y % 4, 4 - y % 4)) % 4 == 0 ? dark : main
+        case .newYear: return y % 2 == 1 && (x * 3 + y * 2) % 5 == 0 ? [.confGold, .confPink, .confBlue][(x + y) % 3] : main          // confetti
+        case .eid: return motif(x, y, [".GG", "G..", "G..", ".GG"], ["G": .gold], every: 6, 5) ?? main                                // crescents
+        case .lunarNewYear: return motif(x, y, [".G.", "G.G", ".G."], ["G": .lanGold], every: 4, 4) ?? main                           // gold coins
+        case .valentines: return motif(x, y, ["R.R", "RRR", ".R."], ["R": .heart], every: 5, 4) ?? main
+        case .stPatricks: return motif(x, y, [".L.", "LLL", ".L."], ["L": .bambooLight], every: 5, 4) ?? main                         // clovers
+        case .holi: return motif(x, y, ["PP.YY", "PP.YY", ".....", "GG.BB", "GG.BB"], ["P": .confPink, "Y": .confGold, "G": .leaf, "B": .confBlue], every: 6, 6) ?? main
+        case .easter: return [main, .yarnLight, main, .cheeseLight][(y + x % 4 / 2) / 2 % 4]                                          // an egg's stripes
+        case .tanabata: return motif(x, y, ["P..Y", "P..Y", "P..Y"], ["P": .confPink, "Y": .confGold], every: 6, 5) ?? main            // paper wishes
+        case .midAutumn: return motif(x, y, [".MM.", "MMMM", "MMMM", ".MM."], ["M": .moon], every: 8, 6) ?? main                                  // full moons
+        case .diwali: return motif(x, y, ["..G..", ".GOG.", "..G.."], ["G": .gold, "O": .lanWarm], every: 6, 4) ?? main
+        case .dayOfTheDead: return motif(x, y, [".O.", "OPO", ".O."], ["O": .witchBand, "P": .confPink], every: 5, 4) ?? main          // marigolds
+        case .halloween: return motif(x, y, ["K...K", "KKKKK", "..K.."], ["K": .lens], every: 7, 4) ?? main                            // bats
+        case .hanukkah: return y % 5 == 0 || y % 5 == 1 ? .snowCloth : y % 5 == 3 ? .waterLight : main
+        case .christmas: return [.hem, x % 2 == 0 ? .hem : main, main, x % 4 == 1 ? .pineClothLight : main, x % 4 == 3 ? main : .pineClothLight, main, x % 2 == 0 ? .hem : main][y % 7]
         }
     }
 }
 
+/// The drinks: two mugs of cocoa, each with its own topping, and some with a shape of their own.
 enum Cup: String, Codable, CaseIterable {
-    case green, cream, pink, blue
-    /// Its sides, their shadow, and the rim and heart.
-    var cols: (Col, Col, Col) {
+    case cinnamon, marshmallows, boba, coconut, teacup, carton, lemonade
+    init(from decoder: Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        self = Cup(rawValue: s) ?? (s == "pink" ? .marshmallows : .cinnamon)              // the plain mugs there were before
+    }
+
+    /// Nine wide and up to eleven tall, like the other snacks.
+    var picture: (rows: [String], map: [Character: Col]) {
+        /// Cream with something on it, on a mug with a heart.
+        func mug(pink: Bool, _ top: [String], _ colors: [Character: Col]) -> (rows: [String], map: [Character: Col]) {
+            let cols: [Character: Col] = pink ? ["g": .mugPink, "d": .mugPinkDark, "h": .hem] : ["g": .hem, "d": .hemShade, "h": .mugHeart]
+            return (top + ["hhhhhhhhh", "ggggggddd", "ggghghgdd", "gghhhhhdd", "ggghhhgdd", "gggghggdd", ".ddddddd."],
+                    cols.merging(["o": .white, "s": .hemShade]) { $1 }.merging(colors) { $1 })
+        }
         switch self {
-        case .green: return (.mug, .mugDark, .hem)
-        case .cream: return (.hem, .hemShade, .mugHeart)
-        case .pink: return (.mugPink, .mugPinkDark, .hem)
-        case .blue: return (.mugBlue, .mugBlueDark, .hem)
+        case .cinnamon: return mug(pink: false, ["......kK.", "...oo.kK.", "..onookK.", ".onoonoo."], ["k": .cowboy, "K": .handle, "n": .knitClothDark])
+        case .marshmallows: return mug(pink: true, ["...mm....", "..smmpp..", ".mmcppmm.", ".mmcppmm."], ["m": .white, "p": .bowPink, "c": .choc])
+        case .boba:
+            return ([".....P...", ".....P...", "..WWWPW..", ".WWWWWWW.", ".TTTTTTT.", ".LTTTTTT.", ".LTTTTTT.", ".LTTTTTT.", "..KTKTK..", "..TKTKT..", "..KKTKK.."],
+                    ["P": .lensPink, "W": .glass, "T": .bread, "L": .popCream, "K": .choc])
+        case .coconut:                                     // with a little parasol and a straw
+            return ([".....RR..", ".Y..RWRW.", "..Y..RR..", "..YWWhWW.", ".BWWWWWB.", "BBBBBBBBB", "BlBBBBBBb", "BBlBBBBbb", "bBBBBBBbb", ".bBBBBbb.", "..bbbbb.."],
+                    ["R": .lensPink, "Y": .popYellow, "h": .handle, "W": .page, "B": .handle, "l": .knitCloth, "b": .choc])
+        case .teacup:                                      // gold rim, a blue flower, on its saucer
+            return (["..GGGGG..", "..WtttW..", "..WWBWWGG", "..WBYBW.G", "..SWBWSGG", "...SSS...", "BBBBBBBBB", ".GGGGGGG."],
+                    ["G": .gold, "W": .page, "S": .hemShade, "t": .choc, "B": .bandana, "Y": .popYellow])
+        case .carton:                                      // strawberry milk
+            return (["..PPPPP..", "..DDDDD..", ".PPPPPPP.", "PPPPPPPDD", "WWWWWWWSS", "WWlllWWSS", "WRRRRRWSS", "WRYRYRWSS", "WWRRRWWSS", "WWWRWWWSS", "PPPPPPPDD"],
+                    ["P": .bowPink, "D": .bowDark, "W": .page, "S": .hemShade, "R": .berry, "l": .leaf, "Y": .popYellow])
+        case .lemonade:                                    // in a fancy glass on a stem, with a slice and a straw
+            return (["......RR.", ".YYY..R..", "YeYeY.R..", "WYYYiiRiW", "WilllllSW", "WillllSSW", ".WlllSSW.", "..EWWWE..", "....W....", "....E....", "..WWWEE.."],
+                    ["Y": .popYellow, "e": .page, "R": .heart, "W": .fishLight, "E": .glassEdge, "i": .glass, "l": .star, "S": .cheeseDark])
         }
     }
 }
-
-enum Topping: String, Codable, CaseIterable { case cream, marshmallows }
 
 /// A square of the cloth, for the closet.
 func clothSwatch(_ b: Blanket) -> Canvas {
@@ -108,10 +166,73 @@ func clothSwatch(_ b: Blanket) -> Canvas {
     return c
 }
 
+/// The snacks in the closet: something in each cup, then the others.
+enum Treat: Equatable {
+    case cocoa(Cup), other(Snack)
+    static var allCases: [Treat] { Cup.allCases.map { .cocoa($0) } + Snack.allCases.filter { $0 != .cocoa }.map { .other($0) } }
+}
+
+extension Outfit {
+    /// Changes one of its own things; back to nothing saved once they're all the usual ones.
+    mutating func wear(_ change: (inout Gear) -> Void) {
+        var g = gear ?? Gear()
+        change(&g)
+        gear = g == Gear() ? nil : g
+    }
+
+    var treat: Treat {
+        let snack = gear?.snack ?? .cocoa
+        return snack == .cocoa ? .cocoa(cozy?.cup ?? .cinnamon) : .other(snack)
+    }
+
+    mutating func eat(_ t: Treat) {
+        switch t {
+        case .cocoa(let cup):
+            cozy = with { $0.cup = cup; $0.on = wrapped }                // the blanket stays the way it was
+            wear { $0.snack = nil }
+        case .other(let s):
+            cozy = with { $0.on = wrapped }
+            wear { $0.snack = s }
+        }
+    }
+
+    /// What it eats at the movies, as a picture; nil for the usual tub of popcorn.
+    var snackPicture: (rows: [String], map: [Character: Col])? {
+        let snack = gear?.snack ?? .cocoa
+        return snack == .cocoa ? (cozy?.cup ?? .cinnamon).picture : snack.picture
+    }
+
+    /// Watches its movies under a blanket.
+    var wrapped: Bool { cozy?.on ?? ((gear?.snack ?? .cocoa) == .cocoa) }
+
+    /// Something hot in a cup.
+    var steams: Bool { (gear?.snack ?? .cocoa) == .cocoa && [.cinnamon, .marshmallows, .teacup].contains(cozy?.cup ?? .cinnamon) }
+
+    private func with(_ change: (inout Cozy) -> Void) -> Cozy {
+        var c = cozy ?? Cozy()
+        change(&c)
+        return c
+    }
+
+    /// The blanket it watches its movies under today, if any.
+    var cover: Blanket? { wrapped ? today.cozy?.blanket ?? .plaid : nil }
+
+    /// Puts a blanket on it, or none.
+    mutating func wrap(_ b: Blanket?) {
+        cozy = with { $0.on = b != nil }
+        guard let b = b else { return }
+        let own = Blanket.everyday.contains(b)
+        if own { cozy = with { $0.blanket = b } }
+        pickFestive(.blanket, own ? nil : b.rawValue)
+    }
+}
+
 /// The cup by itself, for the closet.
 func cupPicture(_ own: Cozy) -> Canvas {
-    var c = Canvas(20, 16)
-    drawMug(&c, 4, 5, own, handle: true)
+    var c = Canvas(13, 13)
+    let art = own.cup.picture
+    c.sprite(2, 1, art.rows, art.map)
+    c.outline()
     return c.trimmed(0)
 }
 
@@ -162,21 +283,13 @@ private func drape(_ c: inout Canvas, _ cloth: Blanket, back: Hem, front: Hem, t
     c.layer(b)
 }
 
-// MARK: - Cocoa
+// MARK: - Its snack
 
-/// A mug with a heart on it, whipped cream or marshmallows on top. `small`: Pip's. `handle`: only on the floor; in its lap
-/// both paws are round it.
-private func drawMug(_ c: inout Canvas, _ x: Int, _ y: Int, _ own: Cozy, small: Bool = false, handle: Bool = false) {
-    let (side, shadow, heart) = own.cup.cols, cream = own.topping == .cream
-    let map: [Character: Col] = ["o": .white, "s": .hemShade, "c": .choc, "g": side, "d": shadow, "h": heart]
+/// Its snack in its lap or on the floor, with a line of its own. `y`: seven rows above where it stands; `x`: one in from its left.
+private func drawSnack(_ c: inout Canvas, _ x: Int, _ y: Int, _ o: Outfit) {
+    let art = o.snackPicture ?? popcornTub
     var m = Canvas(c.w, c.h)
-    if small {
-        m.sprite(x - 1, y - 1, [cream ? ".oooo." : "cooscc", "hhhhhh", "gggggd", "ghghgd", "ghhhgd", "gghggd", ".dddd."], map)
-    } else {
-        m.sprite(x - 1, y - 3, cream ? ["....oo...", "..osooo..", ".oooocoo."] : [".........", "..oo.....", ".cooscoo."], map)
-        m.sprite(x - 1, y, ["hhhhhhhhh", "ggggggddd", "ggghghgdd", "gghhhhhdd", "ggghhhgdd", "gggghggdd", ".ddddddd."], map)
-        if handle { m.sprite(x + 8, y + 2, ["gg.", "..d", "..d", "gg."], map) }
-    }
+    m.sprite(x - 1 + (9 - art.rows[0].count) / 2, y + 7 - art.rows.count, art.rows, art.map)
     c.layer(m)
 }
 
@@ -214,7 +327,7 @@ private let gooseFace = [
     "..WDDDW..",
 ]
 
-/// Sitting with its blanket and cocoa. `p.sip`: how many rows the mug is lifted on its way to its mouth.
+/// Sitting with its blanket and its snack. `p.sip`: how many rows that is lifted on its way to its mouth.
 func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     // everything here is on a 64 x 52 sheet with the pet in the middle, moved to its place at the end
     var c = Canvas(64, 52), a: Anchors
@@ -249,7 +362,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         a = Anchors(headX: 32, headTop: 23 + dip, headW: 9, eyes: [(29, 26 + dip), (34, 26 + dip)], profile: false, neck: (32, 35))
         c.layer(h)
         drawExtras(&c, q, a)
-        drawMug(&c, 29, 43 - max(0, up - 2), own)
+        drawSnack(&c, 29, 43 - max(0, up - 2), p.outfit)
         for (x, tip) in [(24, 28), (37, 36)] {
             var w = piece(c, .wing, [(45, x, x + 3), (46, x, x + 3), (47, x + (tip == 28 ? 1 : 0), x + (tip == 28 ? 3 : 2))])
             w.set(tip == 28 ? x : x + 3, 46, .wingDark)
@@ -266,7 +379,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         shawl(&c, own.blanket, left: Hem((38, 25), (40, 23), (43, 21), (47, 20), (50, 18)), right: Hem((38, 39), (40, 41), (43, 43), (47, 44), (50, 46)),
               open: (Hem((40, 31), (43, 29), (50, 26)), Hem((40, 33), (43, 35), (50, 38))))
         c.paste(t) { x, y in y <= 37 || (y <= 39 && x >= 25 && x <= 39) }
-        drawMug(&c, 29, 43 - up, own)
+        drawSnack(&c, 29, 43 - up, p.outfit)
         drawPaw(&c, 26, 46 - up, .body); drawPaw(&c, 37, 46 - up, .body)
 
     case .shark:
@@ -295,7 +408,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         }
         for y in 34...38 { for x in [23, 24, 40, 41] where h.get(x, y) == 0 && c.get(x, y) == 0 && (h.get(x + 1, y) > 1 || h.get(x - 1, y) > 1) { h.set(x, y, .outline) } }
         c.paste(h) { _, _ in true }
-        drawMug(&c, 29, 43 - up, own)
+        drawSnack(&c, 29, 43 - up, p.outfit)
         c.layer(piece(c, .body, [(46 - up, 25, 26), (47 - up, 25, 27), (48 - up, 26, 26)]))
         c.layer(piece(c, .body, [(46 - up, 38, 39), (47 - up, 37, 39), (48 - up, 38, 38)]))
 
@@ -321,8 +434,8 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
             if !p.phones { h.hline(30, 33, 19 + drop, .outline) }
         }
         c.paste(h) { _, _ in true }
-        drawMug(&c, 31, 44 - up, own, small: true)
-        drawPaw(&c, 28, 46 - up, .feet); drawPaw(&c, 36, 46 - up, .feet)
+        drawSnack(&c, 30, 44 - up, p.outfit)
+        drawPaw(&c, 27, 47 - up, .feet); drawPaw(&c, 38, 47 - up, .feet)
 
     case .redPanda, .sheep, .bat:
         // they already sit facing you
@@ -352,7 +465,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
                 return y < 38 || (y <= 41 && dx * dx + dy * dy <= 1) || cups.contains(t.get(x, y))
             }
         } else { c.paste(t) { _, y in y <= 36 } }
-        drawMug(&c, mug.0, mug.1 - up, own)
+        drawSnack(&c, mug.0, mug.1 - up, p.outfit)
         drawPaw(&c, mug.0 - 3, mug.1 + 3 - up, col); drawPaw(&c, mug.0 + 8, mug.1 + 3 - up, col)
 
     case .parrot:
@@ -360,14 +473,14 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         a = ta; c = t
         drape(&c, own.blanket, back: Hem((42, 26), (43, 25), (44, 24), (46, 23), (48, 21), (50, 19)), front: Hem((42, 28), (44, 30), (47, 30), (50, 28)), threads: 2)
         c.paste(t) { _, y in y <= 41 }
-        drawMug(&c, 38, 44, own, handle: true); steamy = (38, 44)
+        drawSnack(&c, 38, 44, p.outfit); steamy = (38, 44)
 
     case .giraffe:
         let (t, ta) = pet(q)
         a = ta; c = t
         drape(&c, own.blanket, back: Hem((42, 27), (43, 26), (45, 25), (47, 24), (50, 22)), front: Hem((42, 32), (44, 32), (47, 31), (50, 30)), threads: 2)
         c.paste(t) { _, y in y <= 40 }
-        drawMug(&c, 42, 44, own, handle: true); steamy = (42, 44)
+        drawSnack(&c, 42, 44, p.outfit); steamy = (42, 44)
 
     default:
         // the cats, the dog and the fox: turned to face you like their heads are, tail curled out on the floor
@@ -389,10 +502,10 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
               open: (Hem((38, 32), (42, 30), (50, 28)), Hem((38, 34), (42, 36), (50, 38))))
         c.hline(32, 34, 38, dog ? .body : .belly)
         c.paste(t) { _, y in y <= 36 }
-        drawMug(&c, 30, 42 - up, own)
+        drawSnack(&c, 30, 42 - up, p.outfit)
         drawPaw(&c, 27, 45 - up, paw); drawPaw(&c, 38, 45 - up, paw)
     }
-    if let s = steamy, up == 0 { drawSteam(&c, s.x + 1, s.y - 3, frame: p.steam) }
+    if let s = steamy, up == 0, p.outfit.steams { drawSteam(&c, s.x + 1, s.y - 3, frame: p.steam) }
 
     c.dropOuterLine()
     let dx = cx - 32, dy = out.h - c.h

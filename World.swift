@@ -413,7 +413,9 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var followSpeed = 1                  // 0 slow, 1 normal, 2 fast
     var showName = false
     /// The menu and the cards dress up by themselves for the seasons (see Seasons.swift); off keeps the normal menu all year.
-    var seasonalLooks = true { didSet { Look.wanted = seasonalLooks } }
+    var seasonalLooks = true { didSet { Look.wanted = seasonalLooks; Season.festive = seasonalLooks } }
+    /// On a holiday the pets put on its things from the Closet by themselves (see Festive.swift); off, they keep what you picked.
+    var holidayOutfits = true { didSet { Festive.byItself = holidayOutfits } }
     /// The menu's foods, toys, buttons and pets in their own colors instead of gray.
     var colorIcons = false { didSet { if colorIcons != oldValue { imageCache.removeAll() } } }
     /// One season or holiday on or off; with a holiday off, the look of the season around it shows instead.
@@ -2175,6 +2177,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         followSpeed = d.object(forKey: "followSpeed") as? Int ?? 1
         showName = d.bool(forKey: "showName")
         seasonalLooks = d.object(forKey: "seasonalLooks") as? Bool ?? true
+        holidayOutfits = d.object(forKey: "holidayOutfits") as? Bool ?? true
         colorIcons = d.bool(forKey: "colorIcons")
         Season.off = Set((d.stringArray(forKey: "seasonsOff") ?? []).compactMap(Season.init(rawValue:)))
         Item.doubleClickRemoves = d.object(forKey: "doubleClickRemoves") as? Bool ?? true
@@ -2242,6 +2245,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         d.set(followFor, forKey: "followFor"); d.set(followSpeed, forKey: "followSpeed")
         d.set(showName, forKey: "showName")
         d.set(seasonalLooks, forKey: "seasonalLooks")
+        d.set(holidayOutfits, forKey: "holidayOutfits")
         d.set(colorIcons, forKey: "colorIcons")
         d.set(goCrazy, forKey: "goCrazy")
         d.set(Season.off.map(\.rawValue).sorted(), forKey: "seasonsOff")
@@ -2344,7 +2348,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         if ui.editing { rename(focusedPet, ui.draft) }
         for (id, n) in ui.names { if let p = pets.first(where: { $0.id == id }) { rename(p, n) } }
         ui.editing = false; ui.names = [:]; ui.renaming = nil; ui.choosing = false; ui.minePage = nil
-        ui.tab = 0; ui.closetPart = 0              // the menu always opens on Pets again, whatever tab you left it on
+        ui.tab = 0; ui.slot = nil; ui.touched = nil              // the menu always opens on Pets again, whatever tab you left it on
     }
 
     func pawIcon(dot: Bool = false) -> NSImage {
@@ -2459,18 +2463,24 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     /// The closet's movie night: these keep their colors in the gray menu, since the color is what you're choosing.
     func clothImage(_ b: Blanket) -> NSImage { cached("cloth-\(b.rawValue)") { clothSwatch(b).image(basePalette, scale: 8) } }
     func cupImage(_ own: Cozy) -> NSImage {
-        cached("cup-\(own.cup.rawValue)-\(own.topping.rawValue)") { cupPicture(own).image(basePalette, scale: 8) }
+        cached("cup-\(own.cup.rawValue)") { cupPicture(own).image(basePalette, scale: 8) }
     }
     /// ... and its everyday things: headphones, snack and nightcap, in color for the same reason.
     func phonesImage(_ s: Phones) -> NSImage { cached("phones-\(s.rawValue)") { phonesPicture(s).image(basePalette, scale: 8) } }
     func snackImage(_ s: Snack, _ own: Cozy) -> NSImage { s == .cocoa ? cupImage(own) : cached("snack-\(s.rawValue)") { snackPicture(s, own).image(basePalette, scale: 8) } }
+    func treatImage(_ t: Treat, _ own: Cozy) -> NSImage {
+        switch t {
+        case .cocoa(let cup): return cupImage(Cozy(cup: cup))
+        case .other(let s): return snackImage(s, own)
+        }
+    }
     func capImage(_ s: Nightcap) -> NSImage { cached("nightcap-\(s.rawValue)") { capPicture(s).image(basePalette, scale: 8) } }
     func laptopImage(_ s: Laptop) -> NSImage { cached("laptop-\(s.rawValue)") { laptopPicture(s).image(basePalette, scale: 8) } }
     /// The pet using one of them: listening (0), watching a video (1), asleep (2) or typing (3).
     func gearImage(_ sp: Species, _ o: Outfit, _ part: Int, cozy: Bool) -> NSImage {
         if part == 1 && cozy { return cozyImage(sp, o) }
         let own = o.gear ?? Gear()
-        let key = "gear-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)-\(part)-" + [own.phones.rawValue, own.snack?.rawValue ?? "", own.cap.rawValue, own.laptop.rawValue][part]
+        let key = "gear-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)-\(part)-" + [own.phones.rawValue, "\(o.treat)", own.cap.rawValue, own.laptop.rawValue][part]
         return cached(key) {
             var p = Pose()
             p.outfit = o; p.tailUp = false; p.stance = .sit
@@ -2494,7 +2504,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     /// The pet under its blanket with its cup.
     func cozyImage(_ sp: Species, _ o: Outfit) -> NSImage {
         let own = o.cozy ?? Cozy()
-        return cached("cozy-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(own.blanket.rawValue)-\(own.cup.rawValue)-\(own.topping.rawValue)") {
+        return cached("cozy-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(own.blanket.rawValue)-\(o.treat)-\(o.gear?.phones.rawValue ?? "")") {
             var p = Pose()
             p.outfit = o; p.stance = .sit; p.prop = .cocoa
             var c = Canvas(canvasW, canvasH)
