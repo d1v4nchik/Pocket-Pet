@@ -321,9 +321,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var menuOpen: Bool { cardOpen || boxCard.visible }
     /// ...any of them but the wheel, which is only about one pet.
     var cardOpen: Bool { popover.isShown || agendaCard.visible || musicCard.visible || bellCard.visible || waterCard.visible || habitCard.visible }
-    /// Whose wheel is open.
-    var wheelPet: Pet? { boxCard.visible ? wheelFor : nil }
-    private weak var wheelFor: Pet?
+    /// The box they're all in while you're on a call (MeetingBox.swift).
+    var meetingBox: MeetingBox?
     var bellOn = true
     var bellTabs = true                 // also watch browser tabs (Safari, Chrome-based)
     private var lastRing = -100.0
@@ -440,7 +439,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     }
     var volumes: [String: Double] = [:]  // Synth.categories (and "all") -> 0...1
     let habitCard = FloatingCard()
-    let boxCard = FloatingCard()         // the signs to pick from for a pet's box (Calls.swift)
+    let boxCard = FloatingCard()         // the wheel of the meeting box
     var habits: [Habit] = []
     private var habitActive: [UUID: Double] = [:], habitSnoozed: [UUID: Double] = [:], showingHabit: UUID?
     private var notifiedPlaying: Bool?       // what Spotify/Music last told us
@@ -604,8 +603,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
         // Clicks reach the pet the moment the cursor is over it (and pass through as soon as it leaves),
         // whatever the frame rate: mouse moves are cheap events, not polling.
-        NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in self?.pets.forEach { $0.updateHover() } }
-        NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] e in self?.pets.forEach { $0.updateHover() }; return e }
+        NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in self?.pets.forEach { $0.updateHover() }; self?.meetingBox?.hover() }
+        NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] e in self?.pets.forEach { $0.updateHover() }; self?.meetingBox?.hover(); return e }
         // The calendar and music cards close like menus: on any click outside them (mouse clicks need no permission).
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in self?.clickedOutsideCards(onPet: false) }
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
@@ -672,6 +671,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         partyClock.look(t, on: seasonalLooks && Season.newYear.isOn)
         sky.update(dt, self)
         updateStats(dt)
+        updateBox(dt)
         if !hidden { for p in pets { p.step(dt) } }
         for it in items where !it.gone { it.update(dt, world: self) }
         items.removeAll { $0.gone }
@@ -741,7 +741,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         // Only run as fast as the pet needs right now.
         guard !paused else { return }
         let busyItems = items.contains { !$0.resting }
-        let want = hidden ? 1 : max(pets.map(\.wantsFPS).max() ?? 8, busyItems ? 20 : 0, sky.fps)
+        let want = hidden ? 1 : max(pets.map(\.wantsFPS).max() ?? 8, busyItems ? 20 : 0, sky.fps, meetingBox?.fps ?? 0)
         if want > fps { schedule(want); lowSince = t }
         else if want < fps { if t - lowSince > 0.5 { schedule(want) } }
         else { lowSince = t }
@@ -1757,7 +1757,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     }
 
     /// Study mode for one pet.
-    private func study(_ p: Pet, _ on: Bool) {
+    func study(_ p: Pet, _ on: Bool) {
         p.ownStudying = on; p.ownStillness = 0
         if on {
             movieNight = false
@@ -2377,46 +2377,15 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         return img
     }
 
-    /// What you've picked on the wheel, if anything.
-    func modeNow(of p: Pet) -> BoxMode? { movieNight ? .movie : p.studying ? .studying : p.boxSign }
-
-    /// One at a time: whatever was on stops (nil: just that). Movies and studying are for all the pets or this one, like
-    /// their buttons; the box and leaving are only ever this one's.
-    func pickMode(_ m: BoxMode?, for p: Pet) {
-        guard m == nil || m != modeNow(of: p) else { return }
-        lastPlay = t
-        movieNight = false
-        if p.studying { if together { toggleStudy() } else { study(p, false) } }
-        switch m {
-        case .meeting, .leaving: p.pickBox(m)
-        case nil: p.pickBox(nil)
-        case .movie:
-            p.pickBox(nil, done: false)
-            for q in pets where q.napping { q.toggleNap() }
-            movieNight = true; movieUntil = t + 4 * 3600
-            p.say(["MOVIE TIME!"], 1.8)
-        case .studying:
-            p.pickBox(nil, done: false)
-            if together { stillness = 0; save(); toggleStudy() } else { study(p, true) }
-        }
-    }
-
-    /// The wheel. Clicking the box opens it, or holding the button down on any pet; clicking the box again closes it.
-    func showBoxPicker(for p: Pet, seconds: Double = 20) {
-        if wheelPet === p { boxCard.hide(); return }
+    /// The meeting box's wheel (MeetingBox.swift): what they should do, all of them or the one whose turn it is.
+    func showWheel() {
+        guard let box = meetingBox else { return }
         agendaCard.hide(); musicCard.hide()
-        wheelFor = p
-        let (tip, below) = p.bubbleTip()
-        boxCard.show(BoxPicker(world: self, now: modeNow(of: p), pick: { [weak self, weak p] m in
+        let one = together ? nil : wheelPets.first
+        boxCard.show(BoxPicker(world: self, now: wheelMode, pet: one, pick: { [weak self] m in
             self?.boxCard.hide()
-            if let p { self?.pickMode(m, for: p) }
-        }), tip: tip, below: below, until: t + seconds)
-    }
-
-    /// Your meeting's over and the box is gone: the wheel comes up for a moment, unless you're busy with something.
-    func askWhatNext(_ p: Pet) {
-        guard !hidden, !fullscreen, !sharing, !typingRecently, !menuOpen, modeNow(of: p) == nil else { return }
-        showBoxPicker(for: p, seconds: 12)
+            if let m { self?.pickMode(m) }
+        }), tip: CGPoint(x: box.x, y: box.rim + 22 * scale), below: false, until: t + 60)
     }
 
     // MARK: Pictures for the panel (in grayscale, to match the black-and-white panel, unless you turn on Colourful icons)

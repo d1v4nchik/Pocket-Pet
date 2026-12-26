@@ -214,7 +214,8 @@ final class Pet {
     var socialGoal: CGFloat?, socialSpeed: CGFloat = 36, socialRun = false
     var game: Game?, stage = 0, stageT = 0.0, stageLen = 0.0, gameT = 0.0, lastDT = 0.0, legs = 0, rounds = 1, plot = 0
     var seated = false, popT = 0.0
-    var boxWanted: BoxMode?, boxForCall = false      // you picked its box, or that you're leaving, and whether that's only for this call
+    var boxWanted: BoxMode?          // you're leaving, so it is too
+    var callOut = false              // out of the meeting box for this call: you took it out, or sent it off to a movie
     var callAct = CallAct()           // what it's up to while you're on a call
     // the tortoise's balloons: when each one pops (never, until it does), whether you've popped them all and it's falling,
     // from high enough to come down like a comet, and a click that went into popping one
@@ -301,12 +302,10 @@ final class Pet {
     var lastStance = Stance.stand, transitionUntil = 0.0
     var drawnEdge = -1
     /// Holds still while any of its menus or cards is open, so they stay with it.
-    /// (the wheel only stops the pet it's for: the others go on as they were).
-    var frozen: Bool { world.popoverPet === self || world.cardOpen || world.wheelPet === self }
+    var frozen: Bool { world.popoverPet === self || world.cardOpen }
 
     // mouse
     var downAt: CGPoint?, grab = CGPoint.zero, dragging = false
-    private var holding: DispatchWorkItem?, heldOpen = false      // pressed and held: opens the wheel
     var samples: [(Double, CGPoint)] = []
     var shake = 0, lastDir = 0
     var clicks: [Double] = []
@@ -707,7 +706,7 @@ final class Pet {
 
     func environmentChanged() {
         guard mode != .held else { return }
-        if mode == .call { callMoved(); return }
+        if mode == .call { if !boxed { callMoved() }; return }                 // (the box looks after itself)
         if ceilingMode {
             guard edge != 2 || mode == .drift else { return }
             if family == .bat {
@@ -2452,16 +2451,6 @@ final class Pet {
         if poppedOne { return }
         downAt = m
         dragging = false
-        // held down without moving: the wheel
-        heldOpen = false
-        holding?.cancel()
-        let job = DispatchWorkItem { [weak self] in
-            guard let self, self.downAt != nil, !self.dragging, !self.sliding, !self.inAir, ![.held, .glide, .drift].contains(self.mode) else { return }
-            self.heldOpen = true
-            if self.world.wheelPet !== self { self.world.showBoxPicker(for: self) }
-        }
-        holding = job
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: job)
         grab = CGPoint(x: m.x - x, y: m.y - y)
         samples = [(now(), m)]
     }
@@ -2497,7 +2486,6 @@ final class Pet {
         if ceilingMode && !isBird && family != .bat && (edge == 2 || sliding) {
             if !dragging && hypot(m.x - d.x, m.y - d.y) > 9 {
                 dragging = true; sliding = true
-                world.boxCard.hide()
                 releaseFood()
                 setMode(.idle); act = .stand; actT = 0; actDur = 2
                 world.closePopover()
@@ -2512,6 +2500,7 @@ final class Pet {
         if !dragging && hypot(m.x - d.x, m.y - d.y) > 9 {     // a slightly wobbly click is still a click
             dragging = true
             world.boxCard.hide()
+            if world.call.on { callOut = true }                      // you took it out of the meeting
             hopY = 0; hopV = 0; leapV = 0; shake = 0; lastDir = 0
             forcedNap = false; afterLand = nil
             releaseFood()
@@ -2547,8 +2536,6 @@ final class Pet {
 
     func mouseUp(clicks count: Int) {
         defer { downAt = nil }
-        holding?.cancel(); holding = nil
-        if heldOpen && !dragging && !sliding { heldOpen = false; return }           // that was for the wheel, not a click
         if poppedOne { poppedOne = false; return }
         if sliding { sliding = false; dragging = false; return }
         guard dragging else {
@@ -2584,6 +2571,7 @@ final class Pet {
             vx = 0; vy = 0
         }
         apexY = y
+        if let box = world.meetingBox, box.holds(CGPoint(x: x, y: y + 8 * s)) || box.holds(CGPoint(x: x, y: y - 8 * s)) { callOut = false }      // and dropped on the box: back in
         if species == .rat, let sheep = sheepUnder() { hopOnto(sheep); return }      // dropped on the sheep: up it goes
         if isBird {
             inAir = true
@@ -2627,8 +2615,8 @@ final class Pet {
             say(["WHEE!"], 0.9); return
         case .eating:
             hearts(1); say(["NOM!"], 0.8); return
-        case .call:                                    // its box: what's it for? Otherwise hearts, and no noise: you're on a call
-            if callAct.scene == .box && (callAct.box >= 1 || lurking) && !callAct.ending { world.showBoxPicker(for: self) } else { hearts(2) }
+        case .call:                                    // in the box: that closes. Otherwise hearts, and no noise: you're on a call
+            if seated, let box = world.meetingBox { box.clicked() } else { hearts(2) }
             return
         case .landing, .dizzy, .waking:
             spawnBang(); world.synth.play(species.vocal.sound); return
@@ -3572,7 +3560,7 @@ final class Pet {
             c = up
         }
         head = (mirrored ? 2 * cx - a.headX : a.headX, a.headTop - lift)
-        if mode == .call { boxUp(&c, a) }
+        if mode == .call { measureCall(c, a) }
         hitCells = c.bounds()
         if species == .sheep && (room > 0 || !cloudsLeft.isEmpty) { drawHopClouds(&c, room: room) }
         if species == .sheep { drawGrass(&c, pose.graze, mirrored: mirrored) }

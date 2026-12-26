@@ -242,11 +242,11 @@ extension Pet {
 
     /// The last resort, for a pet with nowhere to go (or in a box you put out yourself): it fades while you're typing.
     func letTypingShow(_ dt: Double) {
-        let blocking = world.typingBox != nil && !moving && blocksTyping
+        let blocking = world.typingBox != nil && !moving && !boxed && blocksTyping           // (the meeting box moves over by itself)
         guard blocking || seeThrough > 0 || blockingFor > 0 || cornered else { return }
         if blocking { blockingFor += dt } else { blockingFor = 0; if !moving { cornered = false } }
         // sat in front of your call: it heads off, unless you picked what its box says
-        let ownBox = mode == .call && callAct.chosen
+        let ownBox = mode == .call && callAct.sign == .leaving
         if mode == .call && !ownBox && blockingFor > 0.8 && !callAct.ending { callMoved() }
         let goal = blocking && (cornered && mode != .held || ownBox) && blockingFor > 0.8 && t - world.lastKeyT < 2.5 ? 1.0 : 0
         guard seeThrough != goal else { return }

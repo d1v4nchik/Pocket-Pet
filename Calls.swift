@@ -1,21 +1,21 @@
-// When you're on a call, the pets join in. One crashes it: it peeks out from behind the call's window, once on each
-// side, comes out to say hi to everyone, and falls asleep there. Another has a meeting of its own, in a cardboard box.
-// They play each scene once per call and then rest until you hang up, without a sound: your microphone is on.
+// When you're on a call, the pets join in. A cardboard box pops up and they all get in, for a meeting of their own
+// (MeetingBox.swift). One of them crashes your call first: it peeks out from behind the call's window, once on each side,
+// comes out to say hi to everyone, and then it's off to the box too. All without a sound: your microphone is on.
 //
 // Only a real call counts (see `callNow`): a call app or a browser that's using the microphone, or a meeting app that's
 // keeping the screen awake and making sound, and still at it a few seconds later. Nothing is recorded or listened to;
 // macOS is only asked which apps have the microphone open.
 //
-// To see it any time: `PocketPet --call` takes the app in front as being on a call for a minute (`--call --box`: the
-// box first).
+// To see it any time: `PocketPet --call` takes the app in front as being on a call for a minute (`--call --box`: just the
+// box).
 
 import Cocoa
 import CoreAudio
 
 enum CallScene { case crash, box }
 
-/// What you can pick on the wheel (`World.pickMode`). Movies and studying are the modes the pets have anyway; for a
-/// meeting it gets into its box, and when you leave it goes too.
+/// What you can pick on the box's wheel (`World.pickMode`). Movies and studying are the modes the pets have anyway; for a
+/// meeting they're in the box, and when you leave they go too.
 enum BoxMode: CaseIterable {
     case meeting, movie, studying, leaving
     var title: String { switch self { case .meeting: return "Meeting"; case .movie: return "Movie"; case .studying: return "Studying"; case .leaving: return "Leaving" } }
@@ -146,11 +146,8 @@ extension World {
         call.pid = pid; call.since = t; call.lastSeen = t; call.nextTurn = t
         // the same call picking up again after a gap (in from the lobby, moved to another room): only what they hadn't got to yet
         if before.pid == pid && t - before.at < 180 { call.todo = before.todo; return }
-        // one pet: the two scenes take turns, a call each; more pets: both
-        let boxFirst = CallWatch.rehearsing ? CommandLine.arguments.contains("--box") : defaults.bool(forKey: "callBoxNext")
-        defaults.set(!boxFirst, forKey: "callBoxNext")
-        call.todo = boxFirst ? [.box, .crash] : [.crash, .box]
-        if pets.count == 1 { call.todo.removeLast() }
+        for p in pets { p.callOut = false }
+        call.todo = CallWatch.rehearsing && CommandLine.arguments.contains("--box") ? [] : [.crash]
     }
 
     /// Where the call's window is. Listing every window is the costly part: once it's found, only that one is asked about,
@@ -215,8 +212,7 @@ struct CallAct {
         case lean(CGFloat, CGFloat)             // leaning out from behind that side of it (-1 left, 1 right)
         case comeOut(CGFloat)
         case hello, settle, sleep
-        case boxUp, boxHello, boxStay
-        case boxFree, boxDown
+        case boxWalk, boxIn, boxRise, boxStay, boxOut    // over to the box and in, or up inside it from below; and out again
         case goodbye, strollOff, lurk                    // you're leaving, so it leaves too, and peeks round the side of the screen now and then
         case wake, bye, leave
     }
@@ -234,15 +230,11 @@ struct CallAct {
     var look = Look.stand
     // as last drawn, in cells: the whole picture's height, the pet's own, from the top of its head to its eyes, its nose
     var height = 34, tall = 34, eyes = 8, nose = 16
-    // the box: how far up it is, how wide, where; how much of the pet shows over the rim, and is about to
-    var box = 0.0, boxWide = 0, boxMid = 0, over = 0.0, overTo = 0.0, free = false, wiggleUntil = 0.0, nextPeep = 0.0, hop = 0
+    // in the box: how much of the pet shows over the rim, and is about to; and mid-jump, how high over `base` (points)
+    var over = -4.0, overTo = -4.0, nextPeep = 0.0, hop = 0, lift: CGFloat = 0, from: CGPoint?, greeted = false
     var sign = BoxMode.meeting
-    /// You picked this yourself, so it goes on until you pick something else. (A box you're on a call with goes when the call does.)
-    var chosen = false
     /// You've said you're leaving: whether you really have, and when the pet last looked.
     var away = false, looked = Date(), welcome = false
-    /// The meeting's over: what's next?
-    var askNext = false
     /// Off the side of the screen (-1 left, 1 right; 0: not), where that side is, and when it last leaned out.
     var off: CGFloat = 0, wall: CGFloat = 0, leanAt = -10.0, goneAt = 0.0
     var step: Step { at < steps.count ? steps[at] : .leave }
@@ -251,7 +243,6 @@ struct CallAct {
 }
 
 private func smooth(_ k: Double) -> Double { let q = clamp(k, 0, 1); return q * q * (3 - 2 * q) }
-private let boxHigh = 15
 
 extension Pet {
     private func up(_ e: Int) -> CGVector { [CGVector(dx: 0, dy: 1), CGVector(dx: -1, dy: 0), CGVector(dx: 0, dy: -1), CGVector(dx: 1, dy: 0)][e] }
@@ -261,46 +252,56 @@ extension Pet {
             && (!inAir || isBird && mode == .fly)
     }
 
-    /// Joining the call, if it's this pet's turn. True: it's off.
+    /// Whether its place is in the box: not if you've sent it off to do something else, or took it out yourself.
+    var wantsBox: Bool {
+        world.call.on && !callOut && boxWanted == nil && stillness == 0 && !studying && !following && !forcedNap
+    }
+    /// In the meeting box, or getting in or out.
+    var boxed: Bool {
+        guard mode == .call, callAct.scene == .box, callAct.sign == .meeting else { return false }
+        switch callAct.step { case .boxIn, .boxRise, .boxStay, .boxOut: return true; default: return false }
+    }
+    var inMeeting: Bool { if boxed, case .boxStay = callAct.step { return true }; return false }
+    /// On its way over the rim: the flaps have to be open.
+    var passingRim: Bool {
+        guard mode == .call, callAct.scene == .box, callAct.sign == .meeting else { return false }
+        switch callAct.step { case .boxWalk, .boxIn, .boxOut: return true; default: return false }
+    }
+
+    /// Joining the call, or off because you are. True: it's off.
     func joinCall() -> Bool {
-        if let want = boxWanted {
-            if boxForCall && !world.call.on { boxWanted = nil; return false }          // the call ended meanwhile
-            guard canJoinCall, !isAsleep, ![.held, .glide, .drift, .landing, .dizzy, .eating, .waking, .agenda, .social].contains(mode) else { return false }
-            if inAir { if flyGoal != .land || afterLand != .call { callAct = CallAct(); begin(.call) }; return false }
-            openBox(want)
-            begin(.call)
-            return mode == .call
-        }
-        guard world.call.on, let scene = world.call.todo.first, t >= world.call.nextTurn, !world.sharing, canJoinCall else { return false }
-        if [.sleeping, .catnap].contains(mode) {               // dozed off: up it gets, if nobody else is
-            guard t - world.call.since < 40, !world.pets.contains(where: { $0 !== self && $0.canJoinCall && !$0.isAsleep }) else { return false }
-            setMode(.waking)
-            return true
-        }
-        guard [.idle, .walk, .fly, .typing, .watching, .listening, .beg, .vocal, .petted].contains(mode),
+        let crash = boxWanted == nil && world.call.on && world.call.todo.contains(.crash) && t >= world.call.nextTurn && !world.sharing
+        guard boxWanted != nil || crash || wantsBox && world.meetingBox?.ready == true, canJoinCall else { return false }
+        if [.sleeping, .catnap].contains(mode) { setMode(.waking); return true }          // dozed off: up it gets
+        guard [.idle, .walk, .fly, .typing, .watching, .listening, .beg, .vocal, .petted, .hunt, .zoomies, .tired].contains(mode),
               !(mode == .idle && [.peek, .habit, .hop].contains(act)) else { return false }
-        if inAir { if flyGoal != .land || afterLand != .call { begin(.call); callAct = CallAct(); callAct.scene = scene }; return false }
-        takeTurn(scene)
+        if inAir { if flyGoal != .land || afterLand != .call { callAct = CallAct(); begin(.call) }; return false }
+        guard pickScene() else { return false }
         begin(.call)
         return mode == .call
     }
 
-    /// In its box or out of the door (nil: neither).
-    var boxSign: BoxMode? { mode == .call && callAct.scene == .box && !callAct.ending ? callAct.sign : boxWanted }
-
-    private func openBox(_ m: BoxMode) {
-        callAct = CallAct()
-        callAct.scene = .box; callAct.sign = m; callAct.started = t
-        callAct.chosen = !boxForCall
+    /// What it's going to do on the call, if anything.
+    private func pickScene() -> Bool {
+        if boxWanted != nil {
+            callAct = CallAct()
+            callAct.scene = .box; callAct.sign = .leaving; callAct.started = t
+        } else if world.call.on && world.call.todo.contains(.crash) && t >= world.call.nextTurn && !world.sharing && stillness == 0 && !studying && !callOut {
+            takeTurn(.crash)
+        } else if wantsBox && world.meetingBox?.ready == true {
+            callAct = CallAct()
+            callAct.scene = .box; callAct.started = t
+        } else { return false }
+        return true
     }
 
-    /// You picked its box for a meeting, or that you're leaving (nil: neither any more; `done`: with a little celebration).
+    /// You're leaving, so it leaves too (nil: not any more; `done`: with a little hello).
     func pickBox(_ m: BoxMode?, done: Bool = true) {
-        let busy = mode == .call && callAct.scene == .box && !callAct.ending
-        if let m, busy, callAct.sign == m { return }
-        boxWanted = m; boxForCall = m == .meeting && world.call.on
+        let busy = mode == .call && callAct.sign == .leaving && !callAct.ending
+        if m != nil && busy { return }
+        boxWanted = m
         guard m != nil else {
-            if busy { callAct.chosen = false; endCallAct(done) }
+            if busy { endCallAct(done) }
             return
         }
         if mode == .call { endCallAct(false) }
@@ -320,7 +321,7 @@ extension Pet {
     /// Where it all happens, depending on the size of the call's window and the room around it.
     private func planCall() {
         let bat = family == .bat, room = 36 * s, e = bat ? 2 : 0
-        let half = callAct.scene == .box || species == .shark ? 27 * s : max(bodyHalf + 7 * s, 20 * s)          // from its middle to the window it's beside
+        let half = species == .shark ? 27 * s : max(bodyHalf + 7 * s, 20 * s)          // from its middle to the window it's beside
         callAct.base = CGPoint(x: x, y: y)
         let w = world.fullscreen || world.call.covered ? nil : world.call.frame
         let a = world.area(near: w.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: x, y: y + upVec().dy * 10))
@@ -331,7 +332,7 @@ extension Pet {
             here && ly == line && abs(px - x) < 220 * world.scale && (species != .turtle || abs(px - x) < 40 * s) ? [.walk(px)] : [.duck, .turnUp(px, ly, e), .wait(0.4), .rise]
         }
         // room to stand beside the window, on the floor (the bat: under the menu bar), not on another pet
-        let taken = world.pets.filter { $0 !== self && $0.mode == .call }.map { $0.callAct.base.x }
+        let taken = world.pets.filter { $0 !== self && $0.mode == .call && !$0.boxed }.map { $0.callAct.base.x }
         func beside(_ side: CGFloat) -> CGFloat? {
             guard let w else { return nil }
             let px = (side < 0 ? w.minX : w.maxX) + side * half
@@ -340,17 +341,13 @@ extension Pet {
         let near: CGFloat = w.map { x < $0.midX ? -1 : 1 } ?? 1
         let clear = w.map { bat ? a.maxY - $0.maxY : $0.minY - a.minY } ?? 0                 // between the window and where it stands
 
-        if callAct.scene == .box {
-            let spot: CGFloat
-            if callAct.chosen || boxWanted != nil {                                 // you decide: right where it is, or beside whoever is in the way
-                let wide = 23 * s + 4 * world.scale
-                spot = callAct.sign == .leaving || !here ? within(x)
-                    : within(x + (freeStep(0, taken: petsAlong().map { ($0.at, $0.need - bodyHalf + wide) }) ?? 0))
-            }
-            else if w != nil, clear > 42 * s, !taken.contains(where: { abs($0 - x) < 40 * s }) { spot = within(x) }
-            else if let b = beside(near) ?? beside(-near) { spot = b }
-            else { spot = [a.minX + a.width * 0.16, a.maxX - a.width * 0.16].first { px in !taken.contains { abs($0 - px) < 40 * s } } ?? within(x) }
-            callAct.steps = get(to: spot, line) + (callAct.sign == .leaving ? [.goodbye, .strollOff, .lurk] : [.boxUp, .boxHello, .boxStay])
+        if callAct.sign == .leaving {
+            callAct.steps = get(to: within(x), line) + [.goodbye, .strollOff, .lurk]
+            return
+        }
+        if callAct.scene == .box, let box = world.meetingBox {
+            let far = abs(box.x - x) - box.half, near = edge == 0 && abs(y - box.floor) < 3 && far < (species == .turtle ? 60 : 230) * s
+            callAct.steps = (near ? [.boxWalk, .boxIn] : [.duck, .boxRise]) + [.boxStay]
             return
         }
         if let w {
@@ -398,22 +395,22 @@ extension Pet {
     private func endCallAct(_ over: Bool) {
         guard !callAct.ending else { return }
         if callAct.steps.isEmpty { setMode(.idle); return }       // it hadn't started yet
-        callAct.ending = true
+        callAct.ending = true; callAct.from = nil
         // interrupted early on in the call: another go at it later
-        if !over && !callAct.chosen && world.call.on && world.call.retries > 0 && t - callAct.started < 12 {
+        if !over && callAct.scene == .crash && world.call.on && world.call.retries > 0 && t - callAct.started < 12 {
             world.call.retries -= 1
             world.call.todo.insert(callAct.scene, at: 0)
             world.call.nextTurn = t + 6
         }
-        let asleep = [.half, .lie, .asleep].contains(callAct.look), out = callAct.off != 0
+        let inBox = boxed, asleep = [.half, .lie, .asleep].contains(callAct.look), out = callAct.off != 0
         if !out { callAct.behind = nil }
         callAct.covering = false
         callAct.at = 0; callAct.stepT = 0
         var steps: [CallAct.Step] = []
         if out {                            // back in from the side
             steps = [.walk(callAct.wall - callAct.off * 34 * s)] + (over ? [.bye] : [])
-        } else if callAct.box > 0 {
-            steps = over ? [.boxFree, .boxDown] : [.boxDown]
+        } else if inBox {
+            steps = [.boxOut]
         } else {
             if callAct.sunk > 0 { steps.append(.rise) }
             if over && asleep { steps.append(.wake) }
@@ -428,19 +425,21 @@ extension Pet {
     func callThink(_ dt: Double) {
         if callAct.steps.isEmpty {
             // (a bird that had to land first takes its turn now)
-            if callAct.started == 0, let want = boxWanted { openBox(want) }
-            if callAct.started == 0 {
-                guard world.call.todo.contains(callAct.scene) else { setMode(.idle); return }
-                takeTurn(callAct.scene)
-            }
+            if callAct.started == 0, !pickScene() { setMode(.idle); return }
             planCall()
         }
         callAct.stepT += dt
-        if !callAct.ending {
-            if callAct.chosen && callAct.sign == .meeting && world.call.on { callAct.chosen = false; boxForCall = true }
-            if callAct.chosen { if following || studying { boxWanted = nil; endCallAct(false) } }
-            else if !world.call.on { boxWanted = nil; callAct.askNext = callAct.scene == .box; endCallAct(true) }
-            else if stillness > 0 && boxWanted == nil || studying || following || (world.typingNow && isEarlyWalk) { endCallAct(false) }
+        if callAct.scene == .box && callAct.sign == .meeting {
+            if !callAct.ending {
+                if let box = world.meetingBox {
+                    let hungryFor = world.items.contains { !$0.gone && $0.isFood && hungry && $0.claim == nil && !$0.refusedBy }
+                    if box.phase == .on ? !wantsBox || inMeeting && hungryFor : !boxed { endCallAct(false) }
+                } else if !boxed { endCallAct(false) }
+            }
+        } else if !callAct.ending {
+            if callAct.sign == .leaving { if following || studying { boxWanted = nil; endCallAct(false) } }
+            else if !world.call.on { endCallAct(true) }
+            else if stillness > 0 || studying || following || (world.typingNow && isEarlyWalk) { endCallAct(false) }
             else if let f = callAct.perch, windowMoved(from: f) { endCallAct(false) }
             else if callAct.atWindow && world.call.covered { endCallAct(false) }
             if !callAct.ending, resting, world.items.contains(where: { !$0.gone && ($0.isBall && family != .bat && callAct.scene == .crash || $0.isFood && hungry && $0.claim == nil && !$0.refusedBy) }) { endCallAct(false) }
@@ -494,7 +493,11 @@ extension Pet {
             callAct.look = .happy
             if !callAct.covering, callAct.perch == nil { callAct.covering = true }
             if k - dt <= 0.15 && k > 0.15 { say(["HI EVERYONE!"], 1.9) }
-            if k > 2.5 {
+            if k > 2.5 && wantsBox && world.meetingBox?.ready == true {          // said hello: down, and up in the box with the others
+                callAct.scene = .box; callAct.perch = nil; callAct.covering = false
+                callAct.at = 0; callAct.stepT = 0
+                callAct.steps = [.duck, .boxRise, .boxStay]
+            } else if k > 2.5 {
                 if case .walk? = callAct.at + 1 < callAct.steps.count ? callAct.steps[callAct.at + 1] : nil { callAct.covering = false }
                 callNext()
             }
@@ -504,35 +507,49 @@ extension Pet {
         case .sleep:
             callAct.look = .asleep
             if t > nextZ && callAct.ducked == 0 { nextZ = t + rnd(1.4, 2.2); spawnZ() }
-        case .boxUp:
-            // up it hops, the box pops up underneath, and it drops in
-            callAct.look = k < 0.3 ? .sit : .hop
-            if k < 0.3 { break }
-            let j = min(1, (k - 0.3) / 0.7), feet = Double(callAct.tall - boxHigh)
-            callAct.box = max(0.01, smooth((j - 0.12) / 0.38))
-            callAct.over = j < 0.5 ? feet + 68 * j * (1 - j) : feet + 17 + (-20 - feet) * pow(j * 2 - 1, 2)
-            if k > 1.15 { callNext() }
-        case .boxHello:
-            callAct.look = .happy
-            overRim(peep: false)
-            if k - dt <= 0.25 && k > 0.25 { say([world.call.on ? "I HAVE ONE TOO" : "IN A MEETING"], 2.1) }
-            if k > 2.8 { overRim(peep: true); callAct.nextPeep = t + 5; callNext() }
-        case .boxStay: boxThink()
-        case .boxFree:
-            callAct.free = true; callAct.look = .happy
-            overRim(peep: false)
-            let j = (k * 2).truncatingRemainder(dividingBy: 1)
-            callAct.hop = k > 0.5 && k < 1.5 ? Int((24 * j * (1 - j)).rounded()) : 0          // two happy little hops
-            if k - dt <= 0.4 && k > 0.4 { say(["ALL DONE!"], 1.7) }
-            if k - dt <= 0.6 && k > 0.6 { throwPapers(6) }
-            if k - dt <= 1.1 && k > 1.1 { throwPapers(4) }
-            if k > 2.4 { callNext() }
-        case .boxDown:
-            callAct.look = .sit; callAct.hop = 0
-            // the box goes, and it's left standing there
-            callAct.overTo = Double(callAct.tall - boxHigh)
-            callAct.box = 1 - smooth((k - 0.15) / 0.4)
-            if k > 0.6 { callAct.box = 0; callAct.boxWide = 0; callNext() }
+        case .boxWalk:
+            callAct.look = .stand
+            guard let box = world.meetingBox else { endCallAct(false); break }
+            // up to its own place
+            let spot = box.place(of: self), to = clamp(callAct.base.x, spot - 30 * s, spot + 30 * s)
+            callAct.base.y = box.floor
+            if stroll(to, dt) { callNext() }
+        case .boxIn:
+            // a hop up over the rim, and down in it goes
+            guard let box = world.meetingBox else { endCallAct(false); break }
+            guard box.isOpen, callAct.from != nil || !crossing else { callAct.look = .sit; callAct.stepT = 0; break }
+            let j = CGFloat(min(1, k / 0.6)), from = callAct.from ?? callAct.base
+            callAct.from = from; callAct.look = .hop
+            let to = box.place(of: self), low = box.rim - CGFloat(callAct.height + 4) * s, top = box.rim - box.floor + 26 * s
+            if to != from.x { facing = to > from.x ? 1 : -1 }
+            leap(x: from.x + (to - from.x) * min(1, j / 0.75), feet: from.y + (low - from.y) * j + 4 * top * j * (1 - j), rim: j > 0.5 ? box.rim : nil, floor: box.floor)
+            if j >= 1 { callAct.from = nil; callAct.over = -4; callNext() }
+        case .boxRise:
+            guard let box = world.meetingBox else { endCallAct(false); break }
+            edge = 0
+            callAct.look = .wide
+            callAct.base = CGPoint(x: box.place(of: self), y: box.rim); callAct.sunk = 60
+            callAct.over = -4
+            if k > 0.4 { callNext() }
+        case .boxStay: boxThink(dt)
+        case .boxOut:
+            // up over the rim and down beside it
+            guard let box = world.meetingBox else {
+                callAct.base.y = world.floorY(callAct.base.x, y + 20); callAct.sunk = 0; callAct.lift = 0
+                callNext(); break
+            }
+            guard box.isOpen, callAct.from != nil || !crossing else { callAct.stepT = 0; break }
+            let from = callAct.from ?? CGPoint(x: callAct.base.x, y: callAct.base.y + callAct.lift - CGFloat(callAct.sunk) * s)
+            if callAct.from == nil {
+                callAct.from = from
+                callAct.wall = landing(box, from: from.x)
+            }
+            let j = CGFloat(min(1, k / 0.75)), side = clamp((j - 0.2) / 0.8, 0, 1), top = box.rim - box.floor + 30 * s
+            callAct.look = .hop
+            facing = callAct.wall > from.x ? 1 : -1
+            let feet = from.y + (box.floor - from.y) * j + 4 * top * j * (1 - j)
+            leap(x: from.x + (callAct.wall - from.x) * side, feet: feet, rim: j < 0.5 ? box.rim : nil, floor: box.floor)
+            if j >= 1 { callAct.from = nil; callAct.wall = 0; callNext() }
         case .goodbye:
             callAct.look = .happy
             if k - dt <= 0.15 && k > 0.15 { say(["SEE YOU SOON!"], 1.9) }
@@ -562,10 +579,6 @@ extension Pet {
             leaveCall()
             return
         }
-        if callAct.box > 0 {                                // up and down in the box, quickly but never in one jump
-            let d = callAct.overTo - callAct.over
-            if case .boxUp = callAct.step {} else { callAct.over += abs(d) < 0.5 ? d : d * min(1, dt * 11) }
-        }
         placeForCall()
     }
 
@@ -575,7 +588,7 @@ extension Pet {
     }
 
     private func callNext() { callAct.at += 1; callAct.stepT = 0 }
-    private var resting: Bool { switch callAct.step { case .sleep, .settle, .boxStay: return true; default: return false } }
+    private var resting: Bool { switch callAct.step { case .sleep, .settle: return true; default: return false } }
     /// Only just setting off: if you start typing now it types along instead.
     private var isEarlyWalk: Bool { if case .walk = callAct.step { return callAct.at == 0 }; return false }
 
@@ -625,9 +638,35 @@ extension Pet {
         let fall: Double = edge == 2 ? -1 : 1
         for i in 0..<n {
             let side = Double(i) / Double(n - 1) * 2 - 1
-            spawn(.paper, Double(callAct.boxMid) + side * 7, Double(head.y) + (edge == 2 ? 0 : 6), vx: side * 32 + rnd(-6, 6), vy: -fall * rnd(28, 46),
+            spawn(.paper, Double(cx) + side * 7, Double(head.y) + (edge == 2 ? 0 : 6), vx: side * 32 + rnd(-6, 6), vy: -fall * rnd(28, 46),
                   life: rnd(3, 4.2), g: fall * 55, size: i)
         }
+    }
+
+    /// Somebody else has only just jumped: one after the other, not all at once.
+    private var crossing: Bool {
+        world.pets.contains { $0 !== self && $0.mode == .call && $0.passingRim && $0.callAct.from != nil && $0.callAct.stepT < 0.3 }
+    }
+
+    /// Where it comes down beside the box: the nearest spot that nobody's on, or about to be. (No room near: in front of it.)
+    private func landing(_ box: MeetingBox, from px: CGFloat) -> CGFloat {
+        let a = world.area(near: CGPoint(x: box.x, y: box.floor + 10)), reach = box.half + bodyHalf + 8 * s, step = 12 * world.scale
+        let others: [(CGFloat, CGFloat)] = world.pets.compactMap { o in
+            guard o !== self, o.edge == 0, !o.inMeeting else { return nil }
+            return (o.passingRim && o.callAct.from != nil && o.callAct.wall != 0 ? o.callAct.wall : o.x, o.bodyHalf + bodyHalf)
+        }
+        var spots: [CGFloat] = []
+        for k in 0..<24 { spots += [box.x - reach - CGFloat(k) * step, box.x + reach + CGFloat(k) * step] }
+        spots = spots.filter { $0 > a.minX + margin && $0 < a.maxX - margin && abs($0 - px) < 110 * s }.sorted { abs($0 - px) < abs($1 - px) }
+        return spots.first { c in others.allSatisfy { abs(c - $0.0) > $0.1 } } ?? spots.last ?? clamp(px, a.minX + margin, a.maxX - margin)
+    }
+
+    /// Mid-jump. `rim`: it's still behind the front of the box, so nothing below that shows.
+    private func leap(x: CGFloat, feet: CGFloat, rim: CGFloat?, floor: CGFloat) {
+        let line = rim ?? floor
+        edge = 0
+        callAct.base = CGPoint(x: x, y: line)
+        callAct.sunk = Double(max(0, (line - feet) / s)); callAct.lift = max(0, feet - line)
     }
 
     private func overRim(peep: Bool) {
@@ -635,25 +674,71 @@ extension Pet {
         callAct.overTo = peep ? eyes : min(Double(callAct.tall - 3), max(eyes + 3, 15))
     }
 
-    /// In its meeting: its eyes over the rim for a while, down out of sight for longer, the box giving a wiggle.
-    private func boxThink() {
-        callAct.look = .wide
-        guard t > callAct.nextPeep else { return }
-        if callAct.overTo > 0 {
-            callAct.overTo = -3
-            callAct.nextPeep = t + rnd(12, 40)
-            callAct.wiggleUntil = t + 1.6
-        } else {
-            overRim(peep: chance(0.75))
-            callAct.nextPeep = t + rnd(4, 9)
+    /// In the meeting: up over the rim for a while, down out of sight for a bit, each in its own time.
+    private func boxThink(_ dt: Double) {
+        guard let box = world.meetingBox else {                      // (gone from under it: it's stood on the floor)
+            callAct.base.y = world.floorY(callAct.base.x, y + 20); callAct.sunk = 0
+            callAct.steps = [.leave]; callAct.at = 0; callAct.stepT = 0; callAct.ending = true
+            return
         }
+        edge = 0
+        callAct.base = CGPoint(x: box.place(of: self), y: box.rim)
+        callAct.hop = 0
+        let n = world.pets.firstIndex { $0 === self } ?? 0
+        switch box.phase {
+        case .on:
+            let k = callAct.stepT
+            callAct.look = callAct.greeted && k > 2.8 ? .wide : .happy
+            if box.closing {
+                callAct.overTo = -4; callAct.nextPeep = t + rnd(0.1, 1)
+            } else if world.boxCard.visible {                          // choosing: whoever it's for stands up tall
+                if world.wheelPets.contains(where: { $0 === self }) { callAct.look = .happy; overRim(peep: false) } else { overRim(peep: true) }
+                callAct.nextPeep = t + rnd(1, 3)
+            } else if !callAct.greeted {
+                overRim(peep: false)
+                if box.isOpen { callAct.greeted = true; callAct.stepT = 0; callAct.nextPeep = t + rnd(3, 6)
+                    if n == 0 { say([world.pets.count > 1 ? "WE HAVE ONE TOO" : "I HAVE ONE TOO"], 2.1) } }
+            } else if t > callAct.nextPeep {
+                if callAct.overTo > 0 && chance(0.45) {
+                    callAct.overTo = -4
+                    callAct.nextPeep = t + rnd(3, 9)
+                } else {
+                    overRim(peep: chance(0.6))
+                    callAct.nextPeep = t + rnd(5, 14)
+                    if chance(0.12) && !world.pets.contains(where: { $0.t < $0.bubbleUntil }) {
+                        say([["MHM", "NEXT SLIDE!", "YOU'RE ON MUTE", "CAN YOU HEAR ME?"].randomElement()!], 1.8)
+                    }
+                }
+            }
+        case .free:                                                    // no more meetings! Two happy hops and the notes fly
+            let k = box.phaseT - Double(n % 5) * 0.11, was = k - dt
+            callAct.look = .happy
+            overRim(peep: false)
+            let j = (k * 2).truncatingRemainder(dividingBy: 1), few = world.pets.count > 2
+            callAct.hop = k > 0.5 && k < 1.5 ? Int((24 * j * (1 - j)).rounded()) : 0
+            if n == 0 && was <= 0.4 && k > 0.4 { say(["ALL DONE!"], 1.7) }
+            if box.phaseT > 0 && was <= 0.6 && k > 0.6 { throwPapers(few ? 3 : 6) }
+            if box.phaseT > 0 && was <= 1.1 && k > 1.1 { throwPapers(few ? 2 : 4) }
+        case .going:                                                   // the box goes, and it's left standing there
+            callAct.look = .sit
+            callAct.sunk = Double((box.rim - box.floor) / s)
+            if box.up <= 0.02 {
+                callAct.base.y = box.floor; callAct.sunk = 0
+                callAct.steps = [.leave]; callAct.at = 0; callAct.stepT = 0; callAct.ending = true
+            }
+            return
+        }
+        // up and down quickly, but never in one jump
+        let d = callAct.overTo - callAct.over
+        callAct.over += abs(d) < 0.5 ? d : d * min(1, dt * 11)
+        callAct.sunk = max(0, Double(callAct.height) - callAct.over - Double(callAct.hop))
     }
 
     /// In front of your call and your cursor's coming: down it goes, and back up a little after you've gone.
     private func duckFromCursor(_ dt: Double) {
         if callAct.covering {
             let m = Pet.testMouse ?? NSEvent.mouseLocation, u = up(edge), b = callAct.base
-            let wide = max(20, CGFloat(callAct.boxWide) / 2 + 10) * s, high = 36 * s
+            let wide = 20 * s, high = 36 * s
             let spot = CGRect(x: b.x - wide, y: u.dy > 0 ? b.y - 4 * s : b.y - high, width: 2 * wide, height: high + 4 * s)
             if spot.contains(m) { callAct.cursorAt = t }
         }
@@ -665,7 +750,7 @@ extension Pet {
     private func placeForCall() {
         let u = up(edge), down = CGFloat(max(callAct.sunk, Double(callAct.height + 2) * smooth(callAct.ducked)).rounded()) * s
         x = callAct.base.x - u.dx * down
-        y = callAct.base.y - u.dy * down
+        y = callAct.base.y - u.dy * down + callAct.lift
         hopY = 0; hopV = 0; vx = 0; vy = 0
     }
 
@@ -678,10 +763,10 @@ extension Pet {
             placeForCall()
             return
         }
-        let ask = callAct.askNext
+        let out = callAct.scene == .box && callAct.sign == .meeting
         setMode(.idle)
         act = isBird || edge == 2 ? .stand : .sit; actT = 0; actDur = rnd(2, 4)
-        if ask { world.askWhatNext(self) }
+        if out && family == .bat && edge == 0 && !studying { swoop(home: true) }         // back up to hang
     }
 
     /// Something else takes over, from wherever it is. True: it's up on a window, so it comes down first and does it then.
@@ -689,8 +774,10 @@ extension Pet {
         let perched = callAct.perch != nil && edge % 2 == 0 && abs(callAct.base.y - (edge == 2 ? area().maxY : area().minY)) > 3
         // off to bed or to its book: that's the end of the box. Picked up, or out for a snack, it sets it up again after
         if m == .yawning || m == .study { boxWanted = nil }
-        else if callAct.scene == .box && !callAct.ending && (callAct.box > 0 || callAct.off != 0) && boxWanted == nil { boxWanted = callAct.sign; boxForCall = !callAct.chosen }
-        let b = callAct.base, begun = !callAct.steps.isEmpty, off = callAct.off, wall = callAct.wall
+        let inBox = boxed
+        var b = callAct.base
+        if inBox { b.y = world.meetingBox?.floor ?? world.floorY(b.x, b.y) }          // (called away mid-meeting: it's stood in front of the box)
+        let begun = !callAct.steps.isEmpty, off = callAct.off, wall = callAct.wall
         callAct = CallAct()
         let inside: (CGFloat) -> CGFloat = { [bodyHalf] v in off == 0 ? v : off < 0 ? max(v, wall + bodyHalf) : min(v, wall - bodyHalf) }     // (called back from past the side of the screen)
         x = inside(x)
@@ -724,8 +811,9 @@ extension Pet {
             let k = t - callAct.leanAt
             return k > 3.3 ? 2 : k > 0.5 && k < 2.8 ? 8 : 24
         case .settle, .hello, .bye, .wake: return 8
-        case .boxStay: return abs(callAct.over - callAct.overTo) > 0.3 ? 24 : t < callAct.wiggleUntil ? 14 : callAct.over < 0 ? 2 : 5
-        case .boxHello: return callAct.stepT < 0.6 ? 24 : 8
+        case .boxStay:
+            if world.meetingBox?.phase != .on || abs(callAct.over - callAct.overTo) > 0.3 { return 24 }
+            return callAct.over < 0 ? 2 : t < bubbleUntil ? 8 : 5
         case .pop, .lean: return callAct.stepT > 0.5 && callAct.stepT < 1.6 ? 8 : 24
         default: return 24
         }
@@ -749,49 +837,13 @@ extension Pet {
         }
     }
 
-    /// Called with the pet drawn, before its outline: takes its measure, and puts the box round it.
-    func boxUp(_ c: inout Canvas, _ a: Anchors) {
+    /// Called with the pet drawn, before its outline: takes its measure.
+    func measureCall(_ c: Canvas, _ a: Anchors) {
         guard let b = c.bounds() else { return }
         callAct.tall = g - b.1 + 1
         callAct.eyes = (a.eyes.first?.1 ?? b.1 + 7) - b.1
         callAct.nose = facing > 0 ? b.2 - cx : cx - b.0
         callAct.height = callAct.tall
-        if callAct.boxWide == 0, case .boxUp = callAct.step {        // wide enough for it sitting down
-            callAct.boxWide = min(47, max(35, b.2 - b.0 + 6)) | 1
-            callAct.boxMid = clamp((b.0 + b.2) / 2, cx - 4, cx + 4)
-        }
-        guard callAct.box > 0 else { return }
-        let wiggle = t < callAct.wiggleUntil && callAct.over < 0 ? [0, 1, 0, -1][Int(t * 13) % 4] : 0
-        let w = callAct.boxWide, L = callAct.boxMid - w / 2 + wiggle, R = L + w - 1
-        let rim = g - boxHigh + 1 + Int((Double(boxHigh + 5) * (1 - callAct.box)).rounded())
-        // the pet, moved up or down behind the front of the box
-        let shift = (g - boxHigh + 1) - Int(callAct.over.rounded()) - callAct.hop - b.1, was = c
-        c = Canvas(c.w, c.h)
-        for y in [rim - 3, rim - 2] where y <= g { c.hline(L + 1, R - 1, y, .crustDark) }
-        for y in 0...g { for x in 0..<c.w {
-            let v = was.get(x, y - shift)
-            if v != 0 { c.px[y * c.w + x] = v }
-            else if c.get(x, y) == Col.crustDark.rawValue, [(1, 0), (-1, 0), (0, 1), (0, -1)].contains(where: { was.get(x + $0.0, y - shift + $0.1) != 0 }) { c.set(x, y, .outline) }
-        } }
-        func row(_ l: Int, _ r: Int, _ y: Int, _ k: Col) { if y <= g { c.hline(l, r, y, k) } }
-        for y in rim...(rim + boxHigh + 4) { row(max(0, L - 1), min(c.w - 1, R + 1), y, .clear) }        // (nothing of the pet through the front)
-        row(L - 1, R + 1, rim - 1, .outline)
-        for y in rim..<(rim + boxHigh) { row(L, R, y, y < rim + 2 ? .bread : .cookie); row(L - 1, L - 1, y, .outline); row(R + 1, R + 1, y, .outline) }
-        for y in rim..<(rim + 3) { row(L - 7, L - 2, y, .bread); row(R + 2, R + 7, y, .bread) }          // the flaps
-        for y in (rim + 12)..<(rim + 15) { row(L + w / 2 - 2, L + w / 2 + 2, y, .cheeseLight) }          // tape
-        // the sign on the front (the right way up for the bat too, whose box hangs upside down)
-        let sign = callAct.free ? "FREE" : "MEETING", wide = textWidth(sign) - 1
-        var tx = L + (w - wide) / 2
-        for ch in sign {
-            guard let rows = glyphs[ch] else { continue }
-            for (r, line) in rows.enumerated() { for (i, dot) in line.enumerated() where dot == "X" {
-                let (px, py) = (tx + i, rim + 5 + r)
-                if edge == 2 { row(L + R - px, L + R - px, 2 * rim + 14 - py, .choc) } else { row(px, px, py, .choc) }
-            } }
-            tx += rows[0].count + 1
-        }
-        if let n = c.bounds() { callAct.height = g - n.1 + 1 }
-        head = (callAct.boxMid, min(rim - 1, b.1 + shift))
     }
 
     /// Rubs out whatever is past the edge it's ducked under, or behind the call's window.

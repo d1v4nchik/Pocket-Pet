@@ -432,18 +432,19 @@ struct AskView: View {
     }
 }
 
-/// What you're up to, on a wheel: a slice for each mode, the one that's on filled in. The middle ends that one (or, with
-/// nothing on, just closes the wheel).
+/// What the pets in the meeting box should do, on a wheel: a slice for each mode, the one that's on filled in.
 struct BoxPicker: View {
     let world: World
     let now: BoxMode?
+    /// Whose turn it is (nil: it's for all of them).
+    let pet: Pet?
     var pick: (BoxMode?) -> Void = { _ in }
     @State private var hovered: BoxMode?
     @State private var open = false
     private let look = Look.today
     @Environment(\.colorScheme) private var scheme
 
-    static let size: CGFloat = 188, hole: CGFloat = 25
+    static let size: CGFloat = 128, hole: CGFloat = 17
 
     var body: some View {
         ZStack {
@@ -457,17 +458,17 @@ struct BoxPicker: View {
     }
 
     private func slice(_ i: Int, _ m: BoxMode) -> some View {
-        let shape = WheelSlice(index: i, count: BoxMode.allCases.count, hole: Self.hole + 4)
+        let shape = WheelSlice(index: i, count: BoxMode.allCases.count, hole: Self.hole + 2)
         let accent = look?.accent ?? Color.accentColor
         let fill = m == now ? accent.opacity(0.28) : (look?.ink ?? Color.primary).opacity(hovered == m ? 0.14 : 0.06)
-        let turn = shape.middle, reach = Self.size * 0.33
+        let turn = shape.middle, reach = Self.size * 0.335
         return Button { pick(m) } label: {
             ZStack {
                 shape.fill(fill)
                 shape.stroke(accent.opacity(m == now ? 1 : 0), lineWidth: 1.5)
-                VStack(spacing: 3) {
-                    Pixel(img: world.iconImage(m.icon)).frame(width: 28, height: 28)
-                    Text(m.title).font(.system(size: 10.5, weight: .medium)).foregroundStyle(look?.ink ?? Color.primary)
+                VStack(spacing: 1) {
+                    Pixel(img: world.iconImage(m.icon)).frame(width: 20, height: 20)
+                    Text(m.title).font(.system(size: 8.5, weight: .medium)).foregroundStyle(look?.ink ?? Color.primary)
                 }
                 .offset(x: cos(turn) * reach, y: sin(turn) * reach)
             }
@@ -479,18 +480,21 @@ struct BoxPicker: View {
         .accessibilityLabel(m.title)
     }
 
+    /// Who it's for. A click there just closes it.
     private var middle: some View {
-        let text = now == nil ? "Close" : "Done"
+        let who = pet.map { "This is for \($0.name)" } ?? "This is for all of them"
         return Button { pick(nil) } label: {
-            Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(look?.ink ?? Color.primary)
-                .frame(width: Self.hole * 2, height: Self.hole * 2)
-                .background(Circle().fill((look?.ink ?? Color.primary).opacity(0.08)))
-                .contentShape(Circle())
+            Group {
+                if let pet { Pixel(img: world.faceImage(pet.species, pet.outfit)).frame(width: 24, height: 24) }
+                else { Text("All").font(.system(size: 11, weight: .semibold)).foregroundStyle(look?.ink ?? Color.primary) }
+            }
+            .frame(width: Self.hole * 2, height: Self.hole * 2)
+            .background(Circle().fill((look?.ink ?? Color.primary).opacity(0.08)))
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(text)
-        .accessibilityLabel(text)
+        .help(who + ". Click to close")
+        .accessibilityLabel(who + ". Close")
     }
 
     /// The same material (or holiday sky) as the other cards, but round.
