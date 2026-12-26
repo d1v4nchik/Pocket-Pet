@@ -291,7 +291,9 @@ extension Floater {
             switch f {
             case .pumpkin: art.draw(&c, x: 32, y: 30)
             case .present: art.draw(&c, 1, x: 32, y: 30); art.draw(&c, 0, x: 32, y: 30)
-            case .propeller: art.draw(&c, x: 32, y: 60); art.draw(&c, 1, x: 32, y: 60)
+            case .propeller:                                 // only the cap: the tortoise under it stays a surprise
+                art.draw(&c, x: 32, y: 60); art.draw(&c, 1, x: 32, y: 60)
+                for y in 43..<c.h { c.hline(0, c.w - 1, y, .clear) }
             case _ where sp == .turtle: drawBalloons(&c, x: 32, y: 50, sway: 0, since: [-1, -1, -1], art: art)
             case .cottonCandy, .mushroom, .flower: art.draw(&c, x: 32, y: 30)
             default: art.draw(&c, x: 32, y: 46)
@@ -322,12 +324,10 @@ extension Floater {
                     for yy in 20...36 { for xx in 16...48 where hypot(Double(xx) - x, Double(yy) - y) <= r { c.set(xx, yy, .white) } }
                 }
             case .shark, .giraffe: return nil
-            case .rat:                                       // on its own tail
-                var p = Pose()
-                p.stance = .umbrella; p.eyes = .happy
-                c = Canvas(canvasW, canvasH)
-                _ = drawPet(&c, sp, p, cx: canvasW / 2)
+            case .rat:                                       // its tail, whirling
                 palette = makePalette(sp.colors)
+                c.hline(26, 38, 30, .accent); c.set(38, 29, .accent); c.set(26, 31, .accent)
+                for y in 31...37 { c.set(y < 35 ? 32 : 31, y, .accent) }
             default: drawUmbrella(&c, ux: 32, top: 30, handleTo: (32, 46))
             }
         }
