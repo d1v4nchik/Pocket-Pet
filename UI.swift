@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// The closet's slots, one for each kind of thing a pet can have.
 enum Slot: CaseIterable, Identifiable {
-    case hat, glasses, neck, phones, laptop, nightcap, snack, blanket
+    case hat, glasses, neck, phones, laptop, nightcap, snack, blanket, float
     var id: Slot { self }
     var name: String {
         switch self {
@@ -18,8 +18,11 @@ enum Slot: CaseIterable, Identifiable {
         case .nightcap: return "Nightcap"
         case .snack: return "Movie snack"
         case .blanket: return "Blanket"
+        case .float: return "Way down"
         }
     }
+    /// The slots a pet has: the ones that just fly have nothing for the way down.
+    static func all(_ sp: Species) -> [Slot] { allCases.filter { $0 != .float || !Floater.everyday(sp).isEmpty } }
 }
 
 final class UIModel: ObservableObject {
@@ -1030,10 +1033,10 @@ struct RootView: View {
                     .glass(16)
                 HStack(spacing: 6) {
                     wide("dice", m.slot.map { "Surprise me: \($0.name.lowercased())" } ?? "Surprise me") {
-                        dress(world, pet) { o in for k in m.slot.map({ [$0] }) ?? Slot.allCases { shuffle(&o, k) } }
+                        dress(world, pet) { o in for k in m.slot.map({ [$0] }) ?? Slot.all(pet.species) { shuffle(&o, k, pet.species) } }
                     }
                     wide("xmark", "Back to the usual") {
-                        dress(world, pet) { o in for k in m.slot.map({ [$0] }) ?? Slot.allCases { clear(&o, k) } }
+                        dress(world, pet) { o in for k in m.slot.map({ [$0] }) ?? Slot.all(pet.species) { clear(&o, k) } }
                     }
                 }
                 .frame(width: 88)
@@ -1058,14 +1061,15 @@ struct RootView: View {
     }
 
     func slots(_ world: World, _ pet: Pet) -> some View {
-        VStack(spacing: 6) {
+        let all = Slot.all(pet.species), top = (all.count + 1) / 2
+        return VStack(spacing: 6) {
             ForEach(0..<2, id: \.self) { row in
                 HStack(spacing: 6) {
-                    ForEach(Array(Slot.allCases[(row * 4)..<(row * 4 + 4)])) { k in
+                    ForEach(Array(row == 0 ? all[..<top] : all[top...])) { k in
                         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous), on = m.touched == k
-                        let name = "\(k.name): \(wornName(pet.outfit, k))"
+                        let name = "\(k.name): \(wornName(pet.outfit, k, pet.species))"
                         Button { smoothly { m.slot = k } } label: {
-                            picture(worn(world, pet.outfit, k), 36, 36)
+                            picture(worn(world, pet.outfit, k, pet.species), 36, 36)
                                 .frame(maxWidth: .infinity).frame(height: 55.5)
                                 .background(shape.fill(on ? accent.opacity(0.24) : quiet))
                                 .overlay(shape.strokeBorder(accent.opacity(on ? 1 : 0), lineWidth: 1.5))
@@ -1091,6 +1095,7 @@ struct RootView: View {
             case .nightcap: grid(Nightcap.allCases, gear.cap, title, { world.capImage($0) }) { n in pick(world, pet, k) { $0.wear { $0.cap = n } } }
             case .snack: grid(Treat.allCases, own.treat, title, { world.treatImage($0, cozy) }) { t in pick(world, pet, k) { $0.eat(t) } }
             case .blanket: grid([nil] + Blanket.everyday + Blanket.festive, own.cover, title, { $0.map(world.clothImage) }) { b in pick(world, pet, k) { $0.wrap(b) } }
+            case .float: grid(Outfit.floaters(pet.species), own.floater(pet.species), { $0?.name ?? "The usual" }, { world.floatImage($0, pet.species) }) { f in pick(world, pet, k) { $0.float(on: f, pet.species) } }
             }
         }
     }
@@ -1138,7 +1143,7 @@ struct RootView: View {
         }
     }
 
-    func worn(_ world: World, _ o: Outfit, _ k: Slot) -> NSImage? {
+    func worn(_ world: World, _ o: Outfit, _ k: Slot, _ sp: Species) -> NSImage? {
         let gear = o.gear ?? Gear()
         switch k {
         case .hat: return world.accessoryImage(Outfit(hat: o.hat))
@@ -1149,10 +1154,11 @@ struct RootView: View {
         case .nightcap: return world.capImage(gear.cap)
         case .snack: return world.treatImage(o.treat, o.cozy ?? Cozy())
         case .blanket: return o.cover.map(world.clothImage)
+        case .float: return world.floatImage(o.floater(sp), sp)
         }
     }
 
-    func wornName(_ o: Outfit, _ k: Slot) -> String {
+    func wornName(_ o: Outfit, _ k: Slot, _ sp: Species) -> String {
         let gear = o.gear ?? Gear()
         switch k {
         case .hat: return title(o.hat)
@@ -1163,10 +1169,11 @@ struct RootView: View {
         case .nightcap: return title(gear.cap)
         case .snack: return title(o.treat)
         case .blanket: return title(o.cover)
+        case .float: return o.floater(sp)?.name ?? "The usual"
         }
     }
 
-    func shuffle(_ o: inout Outfit, _ k: Slot) {
+    func shuffle(_ o: inout Outfit, _ k: Slot, _ sp: Species) {
         switch k {
         case .hat: o.hat = Hat.allCases.randomElement()!
         case .glasses: o.glasses = Glasses.allCases.randomElement()!
@@ -1176,6 +1183,7 @@ struct RootView: View {
         case .nightcap: o.wear { $0.cap = Nightcap.allCases.randomElement()! }
         case .snack: o.eat(Treat.allCases.randomElement()!)
         case .blanket: o.wrap(([nil] + Blanket.everyday).randomElement()!)
+        case .float: o.float(on: ([nil] + Floater.everyday(sp)).randomElement()!, sp)
         }
     }
 
@@ -1189,6 +1197,7 @@ struct RootView: View {
         case .nightcap: o.wear { $0.cap = .classic }
         case .snack: o.eat(.cocoa(.cinnamon))
         case .blanket: o.cozy?.blanket = .plaid; o.cozy?.on = nil; o.festive = nil
+        case .float: o.float = nil; o.festive?.picks[FestiveKind.float.rawValue] = nil
         }
     }
 

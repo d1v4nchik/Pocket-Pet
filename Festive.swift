@@ -6,7 +6,7 @@
 import Foundation
 
 /// The things with a holiday version.
-enum FestiveKind: String { case blanket }
+enum FestiveKind: String { case blanket, float }
 
 /// What you picked yourself during a holiday, for the things that have a version for it. Out of date once it's over.
 struct Festive: Codable, Equatable {

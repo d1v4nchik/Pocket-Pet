@@ -34,6 +34,7 @@ struct Outfit: Codable, Equatable {
     var neck = Neckwear.none
     var cozy: Cozy? = nil           // its blanket and cup for movie nights (Cozy.swift); nil, also in anything saved before: the usual ones
     var festive: Festive? = nil     // what you picked for it during a holiday (Festive.swift)
+    var float: String? = nil        // what it floats down with every day (FloatDown.swift); nil: the usual
     var gear: Gear? = nil           // its headphones, laptop, movie snack and nightcap (Gear.swift); nil: the usual ones
 }
 
@@ -79,7 +80,7 @@ struct Pose {
     var sip = 0              // a drink at the movies: how far into a sip it is, 0 to `sipSteps` (drinking)
     var steam = 0            // ... and which way its steam curls
     var balloons: [Double]? = nil        // the tortoise's: how long ago each popped, below zero while it's up (Balloons.swift)
-    var lantern = false      // Lunar New Year: down on a red lantern instead of the umbrella
+    var float: Floater? = nil      // what it floats down with, if not the usual (FloatDown.swift)
     var blower = 0           // New Year's: its party blower, rolled up (1) or this many cells out
     var hatPlay: HatPlay? = nil     // Puff with Pip up on its head: its hat shoved off, then put back on (PuffDress.swift)
     var tilt = 0.0           // the whole body tipped: nose up (+) or down (-), cells of rise per cell along (a pounce, a kick of the heels)
@@ -1835,12 +1836,17 @@ private func drawTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         if p.blush { c.set(at(6), oy + 11, .blush) }
         return headAnchors(0, 6)
     case .squash, .crouch, .held, .umbrella:
+        if p.stance == .umbrella, p.float == .propeller, let art = p.float?.art {         // sat up in its cap, the propeller turning
+            art.draw(&c, x: cx, y: g)
+            art.draw(&c, 1 + Int(max(0, p.phase) * 7) % 4, x: cx, y: g)
+            return headAnchors(0, 6)
+        }
         // tucked into its shell: just the shell on the ground, two eyes peeking out of the front
         var shell = turtleBody.prefix(11).map { Array($0) }
         for r in 0..<shell.count { for x in 0..<15 where x < shell[r].count { shell[r][x] = "." } }
         blit(shell, dy: 5 - (p.stance == .held ? 3 : 0))
         if ![.closed, .happy].contains(p.eyes) { c.set(at(15), oy + 13 + p.wiggle - (p.stance == .held ? 3 : 0), .eye); c.set(at(15), oy + 12 - (p.stance == .held ? 3 : 0), .eye) }
-        if let since = p.balloons ?? (p.stance == .umbrella ? [-1, -1, -1] : nil) { let k = turtleKnot(cx: cx, g: g); drawBalloons(&c, x: k.x, y: k.y, sway: sin(p.phase), since: since) }
+        if let since = p.balloons ?? (p.stance == .umbrella ? [-1, -1, -1] : nil) { let k = turtleKnot(cx: cx, g: g); drawBalloons(&c, x: k.x, y: k.y, sway: sin(p.phase), since: since, art: p.float?.art) }
         return headAnchors(0, 6)
     default:
         break
@@ -3362,11 +3368,11 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         ox = cx - 7; oy = g - art.count - 14 + p.bob
         if st != .umbrella { tail(ox + 7, oy + art.count, n: 8, amp: 1.2, down: true) }
         put(art, ox, oy)
-        if st == .umbrella && p.lantern {
-            // Lunar New Year: both paws on its lantern's cord, its tail hanging
+        if st == .umbrella && p.float != nil {
+            // both paws on what it's holding, its tail hanging
             for yy in 0...2 { c.set(ox + 6, oy + yy, .clear) }
             tail(ox + 7, oy + art.count, n: 8, amp: 1.2, down: true)
-            drawLantern(&c, x: ox + 6, bottom: oy - 2, cordTo: (ox + 6, oy + 1))
+            p.drawFloat(&c, ux: ox + 6, top: oy - 6, handleTo: (ox + 6, oy + 1))
         } else if st == .umbrella { drawTailProp(&c, x: ox + 6, ox: ox, oy: oy, frame: Int(p.phase * 3)) }
         if st == .held {
             for yy in 0...2 { c.set(ox + 6, oy + yy, .clear) }        // its tail hangs down, not up between its paws

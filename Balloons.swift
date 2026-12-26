@@ -5,20 +5,24 @@ import Cocoa
 let balloonPops = [0.6, 1.1, 1.8], balloonFade = 0.5
 
 /// Where the balloons (blue, yellow, red) are from the knot they're tied to: the middle of each, in cells.
-func balloonSpots(sway: Double) -> [(dx: Int, dy: Int)] {
+/// `big`: the picked ones, which need more room.
+func balloonSpots(sway: Double, big: Bool = false) -> [(dx: Int, dy: Int)] {
     let up = sway > 0 ? 1 : 0, lean = Int((sway * 1.4).rounded())
+    if big { return [(-13 + lean, -21 + up), (13 + lean, -20 - up), (lean, -30 + up)] }
     return [(-9 + lean, -23 + up), (9 + lean, -22 - up), (lean, -30 + up)]
 }
 
 /// The tortoise floats down on three balloons tied to the top of its shell (at `x`, `y`). They bob against each other as
 /// it sways (`sway` goes from -1 to 1). `since`: how long ago each one popped, below zero for the ones still up. A pop is
 /// a burst, then scraps and a limp string dropping away.
-func drawBalloons(_ c: inout Canvas, x: Int, y: Int, sway: Double, since: [Double]) {
-    let bunch = zip(balloonSpots(sway: sway), [Col.balloonBlue, .balloonYellow, .balloonRed]).map { (dx: $0.dx, dy: $0.dy, col: $1) }
+func drawBalloons(_ c: inout Canvas, x: Int, y: Int, sway: Double, since: [Double], art: FloatArt? = nil) {
+    let bunch = zip(balloonSpots(sway: sway, big: art != nil), art.map { a in (0..<3).map(a.mainColour) } ?? [Col.balloonBlue, .balloonYellow, .balloonRed]).map { (dx: $0.dx, dy: $0.dy, col: $1) }
     for (b, u) in zip(bunch, since) where u < 0.14 { c.thick(x, y, x + b.dx, y + b.dy + 6, 1, .propLine) }        // the strings
-    for (b, u) in zip(bunch, since) {
+    for (i, (b, u)) in zip(bunch, since).enumerated() {
         let mx = x + b.dx, my = y + b.dy                                             // its middle
-        if u < 0 {
+        if u < 0, let art {
+            art.draw(&c, i, x: mx, y: my)
+        } else if u < 0 {
             c.sprite(mx - 4, my - 4, [
                 "..BBBBB..",
                 ".BBBBBBB.",

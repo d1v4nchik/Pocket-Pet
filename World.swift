@@ -2444,6 +2444,13 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         case .other(let s): return snackImage(s, own)
         }
     }
+    /// What it can come down with; nil where there's nothing to show.
+    func floatImage(_ f: Floater?, _ sp: Species) -> NSImage? {
+        let key = "float-\(f?.rawValue ?? "usual-\(sp.rawValue)")"
+        if let i = imageCache[key] { return i }
+        guard let p = Floater.picture(f, sp) else { return nil }
+        return cached(key) { p.cells.image(p.palette, scale: 8) }
+    }
     func capImage(_ s: Nightcap) -> NSImage { cached("nightcap-\(s.rawValue)") { capPicture(s).image(basePalette, scale: 8) } }
     func laptopImage(_ s: Laptop) -> NSImage { cached("laptop-\(s.rawValue)") { laptopPicture(s).image(basePalette, scale: 8) } }
     /// The pet using one of them: listening (0), watching a video (1), asleep (2) or typing (3).

@@ -78,7 +78,7 @@ func renderSheet(_ path: String, only: String? = nil) {
     }
     if only == "lantern" {             // Lunar New Year: the ones that float down on a lantern, and the tortoise's balloons
         for sp in [Species.ginger, .siamese, .tuxedo, .calico, .dalmatian, .fox, .redPanda, .rat] {
-            add(sanitize(sp.title), sp) { $0.stance = .umbrella; $0.eyes = .happy; $0.lantern = true }
+            add(sanitize(sp.title), sp) { $0.stance = .umbrella; $0.eyes = .happy; $0.float = .lantern }
         }
         for u in [0.3, 0.65, 0.85, 1.15, 1.4, 1.85, 2.1] { add("POP \(u)", .turtle) { $0.stance = .squash; $0.balloons = balloonPops.map { u - $0 }; $0.tuck = 1 } }
         for k in 0..<4 { add("SWAY \(k + 1)", .turtle) { $0.stance = .umbrella; $0.eyes = .happy; $0.phase = Double(k) * 1.57 } }

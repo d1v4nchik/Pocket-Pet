@@ -47,7 +47,13 @@ enum Col: UInt8, CaseIterable {
          grass, grassLight, grassDark, grassLine, // the grass Puff grazes on: a dark green line of its own, no outline
          capTrim, capShade, catBand, fluff, fluffLight, fluffDark, mint, mintDeep,     // a nightcap's trim and stripes; the closet's other headphones, snacks and nightcaps (Gear.swift)
          lapLid, lapEdge, lapKeys, lapGlow, lapLogo,    // a laptop, in its usual look
-         chipBag                                 // the bag of chips: purple for the bat too, whose witch hat is dark
+         chipBag,                                 // the bag of chips: purple for the bat too, whose witch hat is dark
+         // places for the colours of whatever it comes down with (FloatDown.swift); the soft ones get no outline
+         floatA, floatB, floatC, floatD, floatE, floatF, floatG, floatH, floatI,
+         floatJ, floatK, floatL, floatM, floatN, floatO, floatP, floatQ, floatR,
+         floatS, floatT, floatU, floatV, floatW, floatX, floatY, floatZ,
+         floatSoftA, floatSoftB, floatSoftC, floatSoftD, floatSoftE, floatSoftF, floatSoftG, floatSoftH, floatSoftI,
+         floatSoftJ, floatSoftK, floatSoftL, floatSoftM, floatSoftN
 }
 
 private let baseHex: [Col: UInt32] = [
@@ -319,7 +325,7 @@ struct Canvas {
         let thin: Set<Col> = [.propLine, .fluff, .fluffLight, .fluffDark, .whisker, .spin1, .spin2, .spin3, .smear, .smearFaint, .heartSoft, .steam,
                               .plume, .plumeShade, .plumeStem, .plumeLine, .quill, .confGold, .confPink, .confBlue,
                               .confGreen, .grass, .grassLight, .grassDark, .grassLine]
-        let thinCells = Set(thin.map(\.rawValue))
+        let thinCells = Set(thin.map(\.rawValue)).union(Col.floatSoftA.rawValue...Col.floatSoftN.rawValue)
         return (0...255).map { $0 != 0 && !thinCells.contains(UInt8($0)) }
     }()
 

@@ -173,6 +173,9 @@ final class Pet {
     var apexY: CGFloat = 0
     var inAir = false               // birds flying
     var umbrella = false
+    var floating: Floater?          // what it's coming down with, if it isn't the usual (FloatDown.swift)
+    var floated = false             // the shark's trail or the giraffe's cloud (FloatShow.swift), once for each way down
+    var floatShow: FloatShow?
     // the sheep hopping down like a goat down a cliff: zigzagging from ledge to ledge, a little stop on each one
     var perchUntil = -1.0, ledgeY: CGFloat = 0, onLedge = false
     /// Puff hopping down: the little clouds it lands on (where the next one forms, when it touched down on the
@@ -379,6 +382,7 @@ final class Pet {
         if hopV != 0 { return 30 }                        // a quick crouch for a jump
         if t - landedAt < 0.17 { return 20 }              // just landed: its legs give a little
         if climbing != 0 { return 30 }                    // half a second up onto a friend's back, or down again
+        if floatShow != nil { return 30 }                 // what came down with it is still fading
         if neck != 0 { return 30 }                        // the giraffe's neck easing back
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
         if stillness == 2 && !inAir && !leavingBox && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
@@ -457,6 +461,7 @@ final class Pet {
 
     func close() {
         releaseFood()
+        endFloat()
         bubble.hide()
         panel.orderOut(nil)
     }
@@ -687,7 +692,7 @@ final class Pet {
             think(dt)
             physics(dt)
         } else if hopY > 0 || hopV != 0, riding == nil, family != .bat { physics(dt) }      // caught mid-hop: it lands first
-        if species == .giraffe { neckSettle(dt) } else if tall != 0 || aloft != 0 { neck = 0; aloft = 0; setTall(0) }
+        if species == .giraffe { neckSettle(dt) } else if (tall != 0 || aloft != 0) && !(family == .rodent && umbrella) { neck = 0; aloft = 0; setTall(0) }
         updateParticles(dt)
         let old = canvas.px
         renderCanvas()
@@ -696,6 +701,7 @@ final class Pet {
             if resized { view.needsDisplay = true } else { view.showPicture() }
         }
         place()
+        floatAlong(dt)
         letTypingShow(dt)
         updateMouse(dt)
         // its window just changed size: the new picture goes up right away, or the old one would flash up stretched
@@ -1571,6 +1577,7 @@ final class Pet {
                     world.synth.play("boing")
                 }
             } else if !quickDrop && modeT > 0.15 && vy < 0 {
+                if ledgeY == 0 { takeFloater() }
                 if ledgeY == 0 || ledgeY < fl { ledgeY = y + drop * 0.5 }           // first hop: wherever it was let go
                 let next = ledgeY - drop
                 if y <= next && next - fl > drop * 0.6 {                  // lands on the next ledge down (not the floor yet)
@@ -1586,8 +1593,9 @@ final class Pet {
             if !onLedge { vy = max(vy - 900 * fdt * s / 4, -420 * s / 4) }
         } else if !umbrella && !tumbling && !quickDrop && modeT > 0.2 && vy < 0 && y - fl > 60 {
             umbrella = true
-            if species == .turtle { popAt = balloonPops.map { _ in .infinity } }
-            world.synth.play(family == .rodent ? "whoosh" : "pop")       // the rat's tail starts whirling
+            takeFloater()
+            if species == .turtle { popAt = floating == .propeller ? [] : balloonPops.map { _ in .infinity } }
+            world.synth.play(family == .rodent && floating == nil ? "whoosh" : "pop")       // the rat's tail starts whirling
         }
         if species == .sheep {
         } else if umbrella {
@@ -1612,7 +1620,7 @@ final class Pet {
             x += (inX - x) * min(1, fdt * 6)
             if (x < inX && vx < 0) || (x > inX && vx > 0) { vx *= CGFloat(pow(0.05, dt)) }
         }
-        let top = world.area(near: CGPoint(x: x, y: y)).maxY - CGFloat(canvasH) * s
+        let top = world.area(near: CGPoint(x: x, y: y)).maxY - CGFloat(chh) * s
         if y > top { y += (top - y) * min(1, fdt * 6); vy = min(vy, 0) }
         if y <= fl {
             y = fl; vx = 0; vy = 0
@@ -2460,7 +2468,7 @@ final class Pet {
     func popBalloon(at m: CGPoint) -> Bool {
         guard species == .turtle, umbrella || balloons else { return false }
         let k = turtleKnot(cx: cx, g: g)
-        let reach = balloonSpots(sway: sin(t * 2)).enumerated().filter { popAt.indices.contains($0.offset) && popAt[$0.offset] > t }.map { i, b -> (Int, CGFloat) in
+        let reach = balloonSpots(sway: sin(t * 2), big: floating?.art != nil).enumerated().filter { popAt.indices.contains($0.offset) && popAt[$0.offset] > t }.map { i, b -> (Int, CGFloat) in
             let c = cellToScreen(localX(k.x + b.dx) + 0.5, Double(k.y + b.dy) + 0.5)
             return (i, hypot(m.x - c.x, m.y - c.y))
         }
@@ -2962,9 +2970,9 @@ final class Pet {
             p.bob = 0; p.mouth = .closed
         case .glide:
             p.stance = umbrella ? .umbrella : .held; p.bob = 0
-            p.phase = t * (umbrella ? (family == .rodent ? 5 : 2) : 10)     // the rat's tail whirls
+            p.phase = t * (umbrella ? (family == .rodent && floating == nil ? 5 : 2) : 10)     // the rat's tail whirls
             p.eyes = umbrella ? .happy : .wide
-            p.lantern = umbrella && world.seasonalLooks && Season.lunarNewYear.isOn
+            p.float = umbrella ? floating : nil
             if family == .dog && umbrella { p.mouth = .tongue }
             if species == .turtle && (umbrella || tumbling) {
                 p.stance = .umbrella; p.phase = t * 2
@@ -2977,7 +2985,7 @@ final class Pet {
         case .landing:
             p.stance = .squash; p.eyes = .closed; p.bob = 0
             if balloons {                              // peeking out of its shell, with a start at every pop
-                p.balloons = popAt.map { t - $0 }; p.phase = t * 2
+                p.balloons = popAt.map { t - $0 }; p.phase = t * 2; p.float = floating
                 p.eyes = .open
                 p.wiggle = popAt.contains { t >= $0 && t < $0 + 0.2 } ? 1 : 0
             }
@@ -3589,6 +3597,7 @@ final class Pet {
     var cloudSink: Int {
         guard cloudRoom > 0, onLedge else { return 0 }
         let k = t - cloudLandT
+        if let pad = floating, pad.art != nil { return max(0, Int(pad.padSag(k).rounded())) }
         return k < 0.06 ? 1 : k < 0.18 ? 2 : k < 0.26 ? 1 : 0
     }
 
@@ -3598,20 +3607,24 @@ final class Pet {
         func col(_ wx: CGFloat) -> Int { cx + Int(((wx - x) / s).rounded()) }
         if room > 0 {
             let drop = 80 * s / 4, next = ledgeY - drop, fl = world.floorY(x, y)
-            if onLedge {
+            if onLedge, let pad = floating, pad.art != nil {
+                pad.drawPad(&c, x: col(cloudX), feet: row(ledgeY), grow: 1, landed: t - cloudLandT, left: nil)
+            } else if onLedge {
                 drawCloud(&c, x: col(cloudX), top: row(ledgeY) - 2, grow: 1, squish: cloudSink, front: row(ledgeY))
             } else if ledgeY != 0 && vy < 0 && next - fl > drop * 0.6 {
                 // puffs into view below it as it comes down: small and growing, full size a moment before it lands
                 let d = (y - next) / s
                 let grow = Double(min(1, max(0, (11 - d) / 8)))
-                if grow > 0 { drawCloud(&c, x: col(cloudX), top: row(next) - 2, grow: grow, squish: 0, front: nil) }
+                if grow > 0, let pad = floating, pad.art != nil { pad.drawPad(&c, x: col(cloudX), feet: row(next), grow: grow, landed: nil, left: nil) }
+                else if grow > 0 { drawCloud(&c, x: col(cloudX), top: row(next) - 2, grow: grow, squish: 0, front: nil) }
             }
         }
         for l in cloudsLeft {
             let age = t - l.t0
-            if age < 0.7 { drawCloud(&c, x: col(l.x), top: row(l.y) - 2, grow: 1, squish: 0, front: nil, drift: age / 0.7) }
+            if let pad = floating, pad.art != nil { pad.drawPad(&c, x: col(l.x), feet: row(l.y), grow: 1, landed: age + 0.33, left: age) }
+            else if age < 0.7 { drawCloud(&c, x: col(l.x), top: row(l.y) - 2, grow: 1, squish: 0, front: nil, drift: age / 0.7) }
         }
-        cloudsLeft.removeAll { t - $0.t0 >= 0.7 }
+        cloudsLeft.removeAll { t - $0.t0 >= (floating?.art == nil ? 0.7 : floating!.padLife) }
     }
 
     /// A little fluffy cloud, 35 wide and 10 tall, its top-centre at (x, top): cream with a white top and a soft grey

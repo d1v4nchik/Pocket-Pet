@@ -1,0 +1,727 @@
+import Cocoa
+
+// Bubbles and Noodle hold nothing on their way down: something happens round them instead. Bubbles trails fish, jellyfish,
+// ink or ice behind it, Noodle's head comes out of a cloud or has a dragon coiling round it. That needs more room and finer
+// steps than a pet's own window, so it gets clear windows of its own, over the whole screen but with only a small picture
+// in them. They're there while it comes down, 30 times a second, and gone a moment after it lands.
+
+// MARK: - The picture
+
+/// A see-through picture, four dots to a cell so that things move smoothly.
+struct FloatRaster {
+    static let k = 4
+    let w: Int, h: Int                           // in cells
+    private(set) var px: [UInt32]                // premultiplied 0xAARRGGBB
+    private(set) var used = false                // anything in it at all
+    private var line: Int { w * Self.k }
+
+    init(_ w: Int, _ h: Int) {
+        self.w = w; self.h = h
+        px = [UInt32](repeating: 0, count: w * h * Self.k * Self.k)
+    }
+
+    mutating func clear() {
+        guard used else { return }
+        used = false
+        px.withUnsafeMutableBufferPointer { $0.update(repeating: 0) }
+    }
+
+    /// `c` (0xAARRGGBB) over what's there, a rectangle in dots.
+    mutating func fill(_ x: Int, _ y: Int, _ rw: Int, _ rh: Int, _ c: UInt32, _ a: Double = 1) {
+        let alpha = UInt32((Double(c >> 24) * a).rounded())
+        let x0 = max(0, x), x1 = min(line, x + rw), y0 = max(0, y), y1 = min(h * Self.k, y + rh)
+        guard alpha > 0, x0 < x1, y0 < y1 else { return }
+        used = true
+        func part(_ v: UInt32, _ shift: UInt32, _ by: UInt32) -> UInt32 { ((v >> shift & 255) * by / 255) << shift }
+        let src = alpha << 24 | part(c, 16, alpha) | part(c, 8, alpha) | part(c, 0, alpha)
+        let rest = 255 - alpha, wide = line
+        px.withUnsafeMutableBufferPointer { p in
+            for yy in y0..<y1 {
+                for i in yy * wide + x0..<yy * wide + x1 {
+                    if rest == 0 || p[i] == 0 { p[i] = src; continue }
+                    let d = p[i]
+                    p[i] = src &+ (part(d, 24, rest) | part(d, 16, rest) | part(d, 8, rest) | part(d, 0, rest))
+                }
+            }
+        }
+    }
+
+    /// A picture with its middle at a spot (in cells).
+    mutating func stamp(_ pic: FloatPic, _ x: Double, _ y: Double, _ a: Double = 1) {
+        guard a > 0.03 else { return }
+        let k = Self.k, x0 = Int((x * Double(k) - Double(pic.w * k) / 2).rounded()), y0 = Int((y * Double(k) - Double(pic.h * k) / 2).rounded())
+        for r in 0..<pic.h { for i in 0..<pic.w where pic.cells[r * pic.w + i] != 0 { fill(x0 + i * k, y0 + r * k, k, k, pic.cells[r * pic.w + i], a) } }
+    }
+
+    /// The same, turned by `angle` (clockwise). `cell`: how big one of its cells is; `at` can bend it: from a spot in the
+    /// picture's room to a spot in the picture.
+    mutating func turned(_ pic: FloatPic, _ x: Double, _ y: Double, _ angle: Double, cell: Double = 1, reach: Double,
+                         at: (Double, Double) -> (Double, Double)) {
+        let k = Double(Self.k), ca = cos(angle) / cell, sa = sin(angle) / cell
+        for py in Int((y - reach) * k)...Int((y + reach) * k) {
+            for pxl in Int((x - reach) * k)...Int((x + reach) * k) {
+                var n = 0.0, a = 0.0, r = 0.0, g = 0.0, b = 0.0
+                for q in 0..<4 {                             // four looks for each dot: smooth edges
+                    let dx = (Double(pxl) + (q & 1 == 0 ? 0.25 : 0.75)) / k - x, dy = (Double(py) + (q < 2 ? 0.25 : 0.75)) / k - y
+                    let (u, v) = at(dx * ca + dy * sa, dy * ca - dx * sa)
+                    let i = Int(u.rounded(.down)), j = Int(v.rounded(.down))
+                    guard i >= 0, i < pic.w, j >= 0, j < pic.h else { continue }
+                    let c = pic.cells[j * pic.w + i], ca = Double(c >> 24)
+                    guard c != 0 else { continue }
+                    n += 1; a += ca; r += Double(c >> 16 & 255) * ca; g += Double(c >> 8 & 255) * ca; b += Double(c & 255) * ca
+                }
+                guard n > 0 else { continue }
+                fill(pxl, py, 1, 1, UInt32(a / 4) << 24 | UInt32(r / a) << 16 | UInt32(g / a) << 8 | UInt32(b / a))
+            }
+        }
+    }
+
+    /// A round dot in whole cells, lighter on top if `light` is given.
+    mutating func disc(_ x: Double, _ y: Double, _ r: Double, _ c: UInt32, light: UInt32? = nil) {
+        let k = Self.k, x0 = Int((x * Double(k)).rounded()) - k / 2, y0 = Int((y * Double(k)).rounded()) - k / 2, n = Int(r)
+        for j in -n...n {
+            let half = Int((r * r - Double(j * j)).squareRoot())
+            fill(x0 - half * k, y0 + j * k, (2 * half + 1) * k, k, 0xff000000 | (Double(j) < -r * 0.35 ? light ?? c : c))
+        }
+    }
+
+    /// Soft puffs that melt together into three flat tones (ink, smoke).
+    mutating func puffs(_ all: [Puff], tones: [(over: Float, c: UInt32)], t: Double, flat: Double = 1) {
+        let fw = w * 2, fh = h * 2
+        var lo = fh, hi = 0, field = [Float](repeating: 0, count: fw * fh)
+        field.withUnsafeMutableBufferPointer { f in
+            for q in all where q.r > 0.3 && q.dark > 0 {
+                let x0 = max(0, Int((q.x - 1.6 * q.r) * 2)), x1 = min(fw, Int((q.x + 1.6 * q.r) * 2) + 2)
+                let y0 = max(0, Int((q.y - 1.6 * q.r / flat) * 2)), y1 = min(fh, Int((q.y + 1.6 * q.r / flat) * 2) + 2)
+                guard x0 < x1, y0 < y1 else { continue }
+                lo = min(lo, y0); hi = max(hi, y1)
+                let r = Float(q.r), dark = Float(q.dark), ph = Float(q.ph), age = Float(q.age), reach = (1.56 * r) * (1.56 * r)
+                for yy in y0..<y1 {
+                    let dy = (Float(yy) / 2 - Float(q.y)) * Float(flat)
+                    for xx in x0..<x1 {
+                        let dx = Float(xx) / 2 - Float(q.x), d2 = dx * dx + dy * dy
+                        if d2 > reach { continue }
+                        let v = 1.25 - d2.squareRoot() / r - 0.165 * wave(dx * 1.13 + dy * 0.6 + ph + age * 2) - 0.14 * wave(dy * 1.3 - dx * 0.5 + ph * 2 - age * 1.6)
+                        if v > 0 { f[yy * fw + xx] += dark * min(1, v) }
+                    }
+                }
+            }
+        }
+        guard lo < hi else { return }
+        for yy in lo..<hi {
+            var xx = 0
+            while xx < fw {                                  // runs of one tone at a time
+                let tone = tones.last { field[yy * fw + xx] > $0.over }?.c, from = xx
+                repeat { xx += 1 } while xx < fw && tones.last(where: { field[yy * fw + xx] > $0.over })?.c == tone
+                if let tone { fill(from * 2, yy * 2, (xx - from) * 2, 2, tone) }
+            }
+        }
+    }
+    struct Puff { var x, y, r, dark, ph, age: Double }
+}
+
+/// A sine out of a table: the ink asks for thousands of them.
+private let waves = (0..<512).map { Float(sin(Double($0) / 512 * 2 * .pi)) }
+@inline(__always) private func wave(_ v: Float) -> Float {
+    waves.withUnsafeBufferPointer { $0[Int((v * (512 / (2 * .pi))).rounded(.down)) & 511] }
+}
+
+private func ease(_ u: Double) -> Double { let u = clamp(u, 0, 1); return u * u * (3 - 2 * u) }
+
+/// Pictures for these effects that are too small to be in FloatArt.swift.
+private let bubblePics: [FloatPic] = [
+    FloatPic([0xdff4ff], ["A"]),
+    FloatPic([0xdff4ff, 0xffffff], [".A.", "ABA", ".A."]),
+    FloatPic([0xdff4ff, 0xffffff, 0xa9dcf5], [".AAA.", "ABCCA", "ACCCA", "ACCCA", ".AAA."]),
+]
+private let koi = floatPics["koi"]!, fish = floatPics["fish"]!, bonePics = floatPics["bones"]!, dragonHead = floatPics["dragonHead"]![0],
+            heartPics = floatPics["hearts"]!, petalPics = floatPics["petals"]!, butterflyPics = floatPics["butterflies"]!,
+            blossomPics = floatPics["blossoms"]!, batPics = floatPics["bats"]!, specks = floatPics["goldSpecks"]!, flakes = floatPics["flakes"]!
+
+// MARK: - Behind the shark
+
+/// Where the shark has been, in cells (down is down), and what follows it there.
+struct SharkTrail {
+    static let w = 112, h = 92
+    /// How fast it usually goes: the things behind it keep their distance when it slows down.
+    private static let speed = 27.0
+    private var way: [(x: Double, y: Double, far: Double)] = []      // `far`: how far it had swum by then
+    private var tails: [(x: Double, y: Double, t: Double)] = []
+    private var ice: [(x: Double, y: Double, t0: Double, kind: Int, part: Int)] = [], nextIce = 0.0, iced = 0
+    private(set) var origin = (x: 0, y: 0)                           // the picture's top left corner, in whole cells
+    var landed: Double?
+
+    mutating func swim(x: Double, y: Double, tail: (Double, Double), t: Double) {
+        if let l = way.last {
+            let d = hypot(x - l.x, y - l.y)
+            if d > 0.2 { way.append((x, y, l.far + d)) }
+        } else { way.append((x, y, 0)) }
+        if way.count > 600 { way.removeFirst(200) }
+        // the end of its tail, without the little jumps between the drawings
+        let l = tails.last, soft = 0.3
+        tails.append((l.map { $0.x + (tail.0 - $0.x) * soft } ?? tail.0, l.map { $0.y + (tail.1 - $0.y) * soft } ?? tail.1, t))
+        if tails.count > 200 { tails.removeFirst(80) }
+        // the shark sits towards one end of the picture, so there's room for what's behind it
+        let h = heading(0)
+        let gx = x - 30 * cos(h) - Double(Self.w) / 2, gy = y - 28 * sin(h) - Double(Self.h) / 2
+        origin = way.count < 3 ? (Int(gx), Int(gy)) : (origin.x + Int((gx - Double(origin.x)) * 0.12), origin.y + Int((gy - Double(origin.y)) * 0.12))
+    }
+
+    /// The spot `d` cells back along its way, `side` cells to the side of it.
+    private func at(_ d: Double, _ side: Double) -> (x: Double, y: Double) {
+        let (x, y) = spot(d), h = heading(d)
+        return (x - sin(h) * side - Double(origin.x), y + cos(h) * side - Double(origin.y))
+    }
+    private func spot(_ d: Double) -> (Double, Double) {
+        guard let l = way.last, way.count > 1 else { return (way.last?.x ?? 0, way.last?.y ?? 0) }
+        let far = l.far - d
+        if far <= way[0].far {                               // before it began: straight on back
+            let b = way[min(way.count - 1, 12)], a = way[0], len = max(0.1, hypot(b.x - a.x, b.y - a.y)), back = way[0].far - far
+            return (a.x - (b.x - a.x) / len * back, a.y - (b.y - a.y) / len * back)
+        }
+        var lo = 0, hi = way.count - 1
+        while hi - lo > 1 { let m = (lo + hi) / 2; if way[m].far <= far { lo = m } else { hi = m } }
+        let u = (far - way[lo].far) / max(0.001, way[hi].far - way[lo].far)
+        return (way[lo].x + (way[hi].x - way[lo].x) * u, way[lo].y + (way[hi].y - way[lo].y) * u)
+    }
+    private func heading(_ d: Double) -> Double { let a = spot(d + 2.5), b = spot(max(0, d - 2.5)); return atan2(b.1 - a.1, b.0 - a.0) }
+    /// Where its tail was at a moment.
+    private func tail(_ when: Double) -> (x: Double, y: Double)? {
+        guard let i = tails.lastIndex(where: { $0.t <= when }) else { return nil }
+        return (tails[i].x - Double(origin.x), tails[i].y - Double(origin.y))
+    }
+
+    mutating func draw(_ r: inout FloatRaster, _ kind: Floater, t: Double) {
+        switch kind {
+        case .jellyfish: bubbles(&r, t); for (j, s) in Self.school.enumerated() { let p = swimmer(j, s, t, wide: 1.1, back: 1.12); jelly(&r, j, p.x, p.y, t) }
+        case .fishes, .koi:
+            bubbles(&r, t)
+            for (j, s) in Self.school.enumerated() {
+                let p = swimmer(j, s, t), beat = t * Double(13 + j % 3) + Double(j) * 1.3, pic = (kind == .koi ? koi : fish)[j], half = Double(pic.h) / 2
+                let squeeze = 0.72 + 0.28 * cos(beat)                // the tail end narrows and widens as it beats
+                let l = Self.lean(p.a)
+                r.turned(pic, p.x, p.y, l.angle - 4 * sin(beat) * .pi / 180, reach: 8.5) { u, v in
+                    let u = u * l.flip
+                    return (u >= -2 ? u + 5 : 3 + (u + 2) / squeeze, v + half)
+                }
+            }
+        case .bones: bones(&r, t)
+        case .iceNeedles: needles(&r, t)
+        case .heartTrail:
+            shed(t, every: 0.34, life: 2.3, wide: 11) { k, x, y, u, a, _ in r.stamp(heartPics[k % 3 * 3 + [0, 1, 1, 2][k / 3]], x, y - u * 9, a) }
+        case .blossoms:
+            shed(t, every: 0.085, life: 2.2, wide: 13) { k, x, y, u, a, b in
+                let pic = [3, 5, 8].contains(k) ? blossomPics[k > 5 ? 5 : 4] : k % 2 == 1 ? petalPics[k % 4 * 6 + Int(b * 6 + t * 5) % 6] : blossomPics[k % 4]
+                r.stamp(pic, x, y + u * 6, a)
+            }
+        default: break
+        }
+    }
+
+    private static let school = [(0.88, -7.0), (0.95, 6.0), (1.2, -1.0), (1.42, -10.0), (1.5, 6.0)]
+    private func swimmer(_ j: Int, _ s: (Double, Double), _ t: Double, wide: Double = 1, back: Double = 1) -> (x: Double, y: Double, a: Double) {
+        let j = Double(j), d = (s.0 * back + 0.06 * sin(t * 1.9 + j * 1.7)) * Self.speed + 5
+        let p = at(d, s.1 * wide + 1.4 * sin(t * 2.3 + j * 2))
+        return (p.x, p.y, heading(d))
+    }
+
+    /// How a fish that swims that way is turned: never on its back, so to the left it's the mirror of to the right.
+    private static func lean(_ a: Double) -> (angle: Double, flip: Double) {
+        let flip = cos(a) < 0 ? -1.0 : 1
+        return (atan2(sin(a), abs(cos(a))) * 0.8 * flip, flip)
+    }
+
+    /// Things its tail leaves behind, which hang in the water, spread out and fade.
+    private func shed(_ t: Double, every: Double, life: Double, wide: Double, _ draw: (Int, Double, Double, Double, Double, Double) -> Void) {
+        for i in stride(from: max(0, Int((t - life) / every)), through: Int(t / every), by: 1) {
+            let t0 = Double(i) * every, u = (t - t0) / life
+            guard u > 0, u < 1, t0 < landed ?? .infinity, let p = tail(t0) else { continue }
+            let k = Int(dice(i, 3) * 12), h = headingThen(t0), side = (dice(i, 1) * 2 - 1) * wide * (0.35 + 0.9 * u)
+            draw(k, p.x - sin(h) * side + 1.3 * sin((t - t0) * 2.4 + Double(k)), p.y + cos(h) * side, u, ease(u / 0.08) * (1 - ease((u - 0.6) / 0.4)), dice(i, 2))
+        }
+    }
+    private func headingThen(_ when: Double) -> Double {
+        guard let i = tails.lastIndex(where: { $0.t <= when }), i > 4 else { return heading(10) }
+        return atan2(tails[i].y - tails[i - 4].y, tails[i].x - tails[i - 4].x)
+    }
+
+    private func bubbles(_ r: inout FloatRaster, _ t: Double) {
+        for i in max(0, Int((t - 2.4) / 0.38))...max(0, Int(t / 0.38)) {
+            let t0 = Double(i) * 0.38, life = 1.4 + 0.9 * dice(i, 11), u = (t - t0) / life
+            guard u > 0, u < 1, t0 < landed ?? .infinity, let p = tail(t0) else { continue }
+            let side = (i % 2 == 0 ? 1 : -1) * (2 + 9 * dice(i, 12)) * 0.7, h = headingThen(t0), big = [0.3, 0.45, 0.6, 0.74][i % 4] * ease((t - t0) / 0.6)
+            if big > 0.08 { r.stamp(bubblePics[u > 0.93 ? 1 : min(2, Int(big * 4))], p.x - sin(h) * side, p.y + cos(h) * side - u * u * 9 - u * 3) }
+        }
+    }
+
+    // a moon jelly that glows: the bell squeezes and opens, the tentacles follow in a slow wave
+    private static let glows: [(UInt32, UInt32, UInt32, UInt32)] = [
+        (0x5a9cf5, 0x9cc8ff, 0xe2f1ff, 0x425b98), (0xf07fb8, 0xffb3d8, 0xffe4f1, 0x8d4c79), (0x46c8c8, 0x92e8e2, 0xdcfaf6, 0x387181), (0xa66bf0, 0xc79cff, 0xe9d6ff, 0x684295),
+    ]
+    private func jelly(_ r: inout FloatRaster, _ j: Int, _ x: Double, _ y: Double, _ t: Double) {
+        let c = Self.glows[j % 4], beat = t * 3.6 + Double(j) * 1.4, big = [1, 0.8, 0.62, 0.8, 0.62][j], q = 0.5 + 0.5 * sin(beat)
+        let w = (3.3 + 0.9 * q) * big, h = (4.4 - 0.8 * q) * big, left = Int((x * 4).rounded()), top = Int((y * 4).rounded())
+        for (reach, a) in [(7.5, UInt32(30)), (6.5, 12), (5.5, 14)] {        // the glow, in rings
+            let rr = reach * big * 4
+            for yy in stride(from: -Int(rr), through: Int(rr), by: 2) {
+                let half = Int((rr * rr - Double(yy * yy)).squareRoot() / 2) * 2
+                r.fill(left - half, top + 4 + yy, half * 2, 2, a << 24 | c.0)
+            }
+        }
+        for (k, u) in [-0.75, -0.3, 0.15, 0.6].enumerated() {
+            for s in 0..<Int(13 * big) {
+                let z = Double(s) / 2, xx = u * w * (1 - 0.03 * z) + 0.9 * sin(beat - 1 - z * 0.55 + Double(k)) * z / 7
+                r.fill(left + Int((xx * 2).rounded(.down)) * 2, top + Int(1.2 + z * 0.95) * 4, 4, 4, UInt32(230 * (1 - z / 9)) << 24 | (k % 2 == 1 ? c.1 : c.2))
+            }
+        }
+        for line in [true, false] {
+            for row in 0..<8 where Double(row) <= h + 0.6 {
+                let v = Double(row), wide = v < h - 0.7 ? w * max(0, 1 - pow((v + 0.7 - h) / h, 2)).squareRoot() : w - 0.4, half = Int(wide.rounded())
+                let yy = top + Int((1.4 - h + v).rounded()) * 4
+                if line {
+                    r.fill(left - (half + 1) * 4, yy, (2 * half + 3) * 4, 4, 0xff000000 | c.3)
+                    if row == 0 { r.fill(left - half * 4, yy - 4, (2 * half + 1) * 4, 4, 0xff000000 | c.3) }
+                } else {
+                    for xx in -half...max(-half, half) {
+                        let lit = row <= 2 && xx < 0 || abs(xx) <= 1 && (row == 2 || row == 3)
+                        r.fill(left + xx * 4, yy, 4, 4, 0xff000000 | (lit ? c.2 : v < h - 1 ? c.1 : c.0))
+                    }
+                }
+            }
+        }
+    }
+
+    // fish skeletons in dark ink
+    private static let ghosts = [(0.93, -8.0, 0), (1.0, 7.0, 1), (1.27, -0.5, 2), (1.55, -10.0, 1), (1.62, 8.5, 2)]
+    private func bones(_ r: inout FloatRaster, _ t: Double) {
+        var ink: [FloatRaster.Puff] = []
+        for i in max(0, Int((t - 2.1) / 0.05))...max(0, Int(t / 0.05)) {
+            let t0 = Double(i) * 0.05, life = 1.5 + 0.6 * dice(i, 21), age = t - t0, u = age / life
+            guard u > 0, u < 1, t0 < landed ?? .infinity, let p = tail(t0) else { continue }
+            let ph = dice(i, 22) * 6.3, side = (dice(i, 23) * 22 - 11) * (0.75 + 0.35 * u), h = headingThen(t0)
+            ink.append(.init(x: p.x - sin(h) * side + 2.6 * u * sin(age * 2.3 + ph), y: p.y + cos(h) * side + 2.2 * u * cos(age * 1.9 + ph) - 3 * u * u,
+                             r: (2 + 4.6 * pow(u, 0.7)) * (0.75 + 0.5 * dice(i, 24)), dark: ease(u / 0.1) * pow(1 - u, 1.1) * 1.15, ph: ph, age: age))
+        }
+        r.puffs(ink, tones: [(0.16, 0x464a3a70), (0.5, 0x872c204e), (1.0, 0xc3140d28)], t: t)
+        for (j, g) in Self.ghosts.enumerated() {
+            let j2 = Double(j), d = (g.0 + 0.05 + 0.05 * sin(t * 1.6 + j2 * 1.7)) * Self.speed + 5, p = at(d, g.1 + 1.3 * sin(t * 2 + j2 * 2))
+            let snap = (t * 0.9 + j2 * 0.37).truncatingRemainder(dividingBy: 1) < 0.16, long = Double([22, 18, 14][g.2]), skull = [18.0, 19, 21][g.2]
+            let beat = t * (8.5 + Double(j % 3)) + j2 * 2, pic = bonePics[g.2 * 2 + (snap ? 1 : 0)]
+            let l = Self.lean(heading(d))
+            r.turned(pic, p.x, p.y, l.angle, cell: 0.5, reach: 8) { u, v in      // its body bends as it swims, down to the tail
+                let x = u * l.flip + 15, bend = 1.5 * pow(max(0, (skull + 3 - x) / 14), 1.4) * sin(beat + (x - 26 + long) * 0.27)
+                return (x, v + 12 - bend.rounded())
+            }
+        }
+    }
+
+    // ice needles that grow off the end of its tail, every branch at 60 degrees like real ice
+    private struct Needle { let x: Int, y: Int, far: Double, c: UInt32 }
+    private static let crystals: [(ice: [Needle], edge: [Needle])] = (0..<12).map { n in
+        let long = [24.0, 13, 19, 30, 11, 17][n % 6], arms = n % 3 == 0 ? 6 : 3, turn = Double(n % 6) * .pi / 3 + [0, 0.12, -0.12][n % 3]
+        var cells: [Int: Needle] = [:], roll = 0
+        func grow(_ ox: Double, _ oy: Double, _ ang: Double, _ long: Double, _ far: Double, _ depth: Int) {
+            func put(_ x: Double, _ y: Double, _ f: Double, _ rgb: UInt32, _ a: Int) {
+                let xi = Int((ox + x).rounded()), yi = Int((oy + y).rounded()), key = yi * 1000 + xi, a = UInt32(a - 20 * depth), old = cells[key]
+                if let old, old.c >> 24 >= a { if far + f < old.far { cells[key] = Needle(x: xi, y: yi, far: far + f, c: old.c) }; return }
+                cells[key] = Needle(x: xi, y: yi, far: min(far + f, old?.far ?? .infinity), c: a << 24 | rgb)
+            }
+            for s in 0...Int(long) {
+                let d = Double(s), x = cos(ang) * d, y = sin(ang) * d
+                put(x, y, d, depth == 1 && s > 1 ? 0xe8f5ff : 0xffffff, 255)
+                if d < long * 0.55 { put(x - sin(ang), y + cos(ang), d, 0xa9d3f2, 235) }        // thicker at the bottom, with a shaded side
+            }
+            guard depth < 2 else { return }
+            let step = depth == 0 ? 6.0 : 5
+            for s in stride(from: step, to: long - 3, by: step) {
+                for side in [-1.0, 1] {
+                    roll += 1
+                    let l = (long - s) * (depth == 0 ? 0.62 : 0.5) * (0.75 + 0.3 * dice(roll, 31 + n))
+                    if l >= 2.5 { grow(ox + cos(ang) * s, oy + sin(ang) * s, ang + side * .pi / 3, l, far + s, depth + 1) }
+                }
+            }
+        }
+        for k in 0..<arms { grow(0, 0, turn + Double(k) * 2 * .pi / Double(arms), long * (k % 2 == 0 ? 1 : 0.62), 0, 0) }
+        var edge: [Int: Needle] = [:]
+        for c in cells.values {
+            for dx in -1...1 { for dy in -1...1 where cells[(c.y + dy) * 1000 + c.x + dx] == nil {
+                let key = (c.y + dy) * 1000 + c.x + dx
+                if c.far < edge[key]?.far ?? .infinity { edge[key] = Needle(x: c.x + dx, y: c.y + dy, far: c.far, c: 0x504678b2) }
+            } }
+        }
+        return (Array(cells.values), Array(edge.values))
+    }
+    private mutating func needles(_ r: inout FloatRaster, _ t: Double) {
+        if t >= nextIce, landed == nil, let l = tails.last {
+            nextIce = t + (iced % 2 == 1 ? 0.2 : 0.27)
+            ice.append((l.x, l.y, t, iced % 12, 0)); iced += 1
+        }
+        ice.removeAll { t - $0.t0 > 2.8 }
+        for edges in [true, false] {
+            for c in ice {
+                let ox = Int(((c.x - Double(origin.x)) * 2).rounded()), oy = Int(((c.y - Double(origin.y)) * 2).rounded()), shape = Self.crystals[c.kind]
+                for n in edges ? shape.edge : shape.ice {
+                    let age = t - c.t0 - n.far / 80, a = edges ? (age - 0.04) / 0.15 : age / 0.08
+                    if a > 0 { r.fill((ox + n.x) * 2, (oy + n.y) * 2, 2, 2, n.c, min(1, a) * clamp(1 - (age - 1.6) / 0.7, 0, 1)) }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Round the giraffe's neck
+
+/// Everything round its neck, in a picture whose top is `top` cells above its head. It's drawn twice: what's behind it,
+/// and what's in front.
+struct NeckShow {
+    static let w = 72, h = 88, top = 17, mid = 37.0
+    /// How far down its feet are, and the floor, in rows of the picture; and when its head started to come down.
+    var feet = 0.0, floor = 200.0, headDown: Double?
+    private var clouds: [Int: (back: [UInt32], front: [UInt32])] = [:]
+
+    /// It's over, whatever happens.
+    func done(_ kind: Floater, _ t: Double) -> Bool {
+        guard let d = headDown else { return false }
+        return kind == .dragon ? t > max(4.75, d + 0.2) : t > d + (Self.lingers(kind) ? 1.55 : 1.9)
+    }
+    private static func lingers(_ k: Floater) -> Bool { [.cloud, .snowCloud, .smoke].contains(k) }
+
+    mutating func draw(_ r: inout FloatRaster, _ kind: Floater, front: Bool, t: Double) {
+        let left = headDown.map { t - $0 } ?? 0, x0 = Self.mid
+        if Self.lingers(kind) {
+            let o = ease(t / 0.45) * (1 - ease((left - 0.8) / 0.7)), bob = 0.8 * sin(t * 1.9)
+            switch kind {
+            case .smoke: smoke(&r, front, t, o, bob)
+            case .snowCloud:
+                func snow() {
+                    let s = ease((o - 0.75) / 0.25)
+                    for i in 0..<22 where (i % 2 == 0) == front {
+                        let u = (t * (0.26 + 0.05 * Double(i % 3)) + Double(i) * 0.381).truncatingRemainder(dividingBy: 1), z = i % 5
+                        let x = (Double(i) * 7.31).truncatingRemainder(dividingBy: 27) - 13.5 + 1.7 * sin(t * 1.6 + Double(i) * 1.3)
+                        r.stamp(flakes[z == 0 ? 0 : z < 3 ? 1 : 2], x0 + x, 35 + bob + u * 42, s * ease(u / 0.08) * (1 - ease((u - 0.75) / 0.25)))
+                    }
+                }
+                if front { snow(); cloud(&r, o, front, snowy: true, bob) } else { cloud(&r, o, front, snowy: true, bob * 0.6); snow() }
+            default: cloud(&r, o, front, snowy: false, 1 + bob * (front ? 1 : 0.6))
+            }
+            return
+        }
+        let o = ease((t - 0.1) / 0.6) * (1 - ease((left - 1.15) / 0.7))
+        switch kind {
+        case .heartSwirl:
+            flow(6, 5, rise: 0.27, spin: 2, 10, 13, front, t, o) { p, x, y, z, a in r.stamp(heartPics[p % 3 * 3 + min(2, p % 3 + (z < -0.3 ? 1 : 0))], x, y, a) }
+        case .petals:
+            flow(22, 8, rise: -0.27, spin: 2.1, 8, 15, front, t, o) { p, x, y, _, a in
+                r.stamp(petalPics[p % 4 * 6 + Int(dice(p, 44) * 6 + t * 5) % 6], x + 0.8 * sin(t * 3 + dice(p, 44) * 6), y, a)
+            }
+            for j in 0..<3 {
+                let j2 = Double(j), th = 1.35 * t + j2 * 2.1, z = sin(th), wing = [0, 1, 2, 1][Int(t * 13 + j2 * 1.3) % 4]
+                if (z > 0) == front { r.stamp(butterflyPics[j * 3 + wing], x0 + 15 * cos(th), Double(Self.top) + 16 + j2 * 7 + 3.2 * sin(t * 1.7 + j2 * 2) + z * 2 + (wing == 2 ? 0.8 : 0), o) }
+            }
+        case .dragon:
+            flow(12, 3, rise: 0.33, spin: 1.7, 10, 17, front, t, o) { p, x, y, _, a in r.stamp(specks[p % 2], x, y, a * (0.45 + 0.55 * pow(sin(t * 7 + dice(p, 44) * 6), 2))) }
+            dragon(&r, front, t)
+        default: break
+        }
+    }
+
+    /// Little things winding their way up or down round its neck.
+    private func flow(_ n: Int, _ seed: Int, rise: Double, spin: Double, _ r0: Double, _ r1: Double, _ front: Bool, _ t: Double, _ o: Double,
+                      _ draw: (Int, Double, Double, Double, Double) -> Void) {
+        let top = Double(Self.top) + 3, bottom = min(floor - 4, Double(Self.h) - 6, max(top + 22, feet + 30))
+        for i in 0..<n {
+            var u = ((Double(i) + 0.6 * dice(i, seed) - 0.3) / Double(n) + rise * t).truncatingRemainder(dividingBy: 1)
+            if u < 0 { u += 1 }
+            let th = Double(i) * 2.4 + spin * t, z = sin(th)
+            guard (z > 0) == front else { continue }
+            let wide = (r0 + (r1 - r0) * dice(i, seed + 50)) * (0.75 + 0.35 * sin(.pi * u))
+            draw(i, Self.mid + cos(th) * wide, bottom - (bottom - top) * u + z * 2, z, min(1, u / 0.12, (1 - u) / 0.14) * o * (z > -0.1 ? 1 : 0.8))
+        }
+    }
+
+    // MARK: Clouds
+
+    private static let ring = (back: [(-6.0, -2.0, 3.6), (7, -2, 3.6), (0, -1.5, 4)], front: [(-11.0, 1.5, 3.4), (-5.5, 2, 4), (0.5, 2.6, 4.2), (6.5, 2, 4), (12, 1.5, 3.2)])
+    private static let heap = (back: [(-6.5, -3.0, 3.6), (6.8, -2.8, 3.7), (-1.6, -2.6, 3.6), (2.6, -3, 3.4)],
+                               front: [(-13.0, 2.6, 2.9), (12.8, 2.4, 2.8), (-8.6, 0.8, 3.9), (8.6, 1, 3.8), (-3.2, 2.6, 3.9), (3.6, 2.8, 4), (-10.5, 4, 2.6), (0.2, 4.6, 3.2), (9.8, 4.2, 2.7)])
+    /// The cloud, open by `o`, half of it behind its neck. Every size is drawn once and kept.
+    private mutating func cloud(_ r: inout FloatRaster, _ o: Double, _ front: Bool, snowy: Bool, _ dy: Double) {
+        let step = Int((o * 16).rounded())
+        guard step > 0 else { return }
+        if clouds[step] == nil { clouds[step] = Self.make(Double(step) / 16, snowy) }
+        let rows = front ? clouds[step]!.front : clouds[step]!.back, w = 48, shift = Int((dy * 4).rounded())
+        for i in rows.indices where rows[i] != 0 { r.fill((i % w + 13) * 4, (i / w + 12) * 4 + shift, 4, 4, 0xff000000 | rows[i]) }
+    }
+    private static func make(_ o: Double, _ snowy: Bool) -> (back: [UInt32], front: [UInt32]) {
+        let w = 48, h = 32, cy = snowy ? 30 : 29
+        func body(_ lumps: [(Double, Double, Double)], _ tones: [UInt32]) -> [UInt32] {
+            var out = [UInt32](repeating: 0, count: w * h)
+            for y in 0..<h {
+                for x in 0..<w {
+                    let dx = Double(x + 13 - 37), dy = Double(y + 12 - cy)
+                    if !snowy && dy > 5 { continue }                         // the plain one has a flat bottom
+                    for (a, b, r) in lumps where r * o >= 0.6 {
+                        let u = (dx - a * o) / (r * o), v = (dy - b * o) / (r * o * (snowy ? 0.95 : 0.88))
+                        guard u * u + v * v <= 1 else { continue }
+                        let light = 0.12 - u * 0.42 - v * 0.85               // from the top left
+                        out[y * w + x] = snowy ? tones[light > 0.72 ? 0 : light > 0.3 ? 1 : light > -0.18 ? 2 : light > -0.6 ? 3 : 4] : tones[0]
+                    }
+                }
+            }
+            guard !snowy else { return out }
+            let shape = out
+            func on(_ x: Int, _ y: Int) -> Bool { y < h && shape[y * w + x] != 0 }
+            for y in 0..<h { for x in 0..<w where on(x, y) { out[y * w + x] = !on(x, y + 1) || !on(x, y + 2) ? tones[2] : !on(x, y + 4) ? tones[1] : tones[0] } }
+            return out
+        }
+        /// A line round it; softer where there's cloud behind.
+        func lined(_ c: [UInt32], over: [UInt32]?, _ line: UInt32, _ soft: UInt32) -> [UInt32] {
+            var out = c
+            for i in w..<c.count - w where c[i] == 0 && (c[i - 1] != 0 || c[i + 1] != 0 || c[i - w] != 0 || c[i + w] != 0) { out[i] = over?[i] ?? 0 != 0 ? soft : line }
+            return out
+        }
+        let shape = snowy ? heap : ring
+        let back = body(shape.back, snowy ? [0xe9f2fb, 0xdce9f6, 0xc8daed, 0xb3c9e2, 0xa3bbd8] : [0xf1f5fc, 0xe4ebf6, 0xd6e0f0])
+        let front = body(shape.front, snowy ? [0xffffff, 0xf7fbff, 0xe6f0fa, 0xcbdcef, 0xb0c6e0] : [0xffffff, 0xeef3fb, 0xcfdaec])
+        let line: UInt32 = snowy ? 0x4a5f86 : 0x2b2738
+        return (lined(back, over: nil, line, line), lined(front, over: back, line, snowy ? 0x9db6d6 : 0xbccbe2))
+    }
+
+    /// Halloween: dark smoke that turns round its neck and drips down, with bats.
+    private func smoke(_ r: inout FloatRaster, _ front: Bool, _ t: Double, _ o: Double, _ bob: Double) {
+        func bats() {
+            for j in 0..<3 {
+                let j2 = Double(j), th = 1.7 * t + j2 * 2.1, z = sin(th)
+                if (z > 0) == front { r.stamp(batPics[Int(t * 7 + j2) % 2], Self.mid + cos(th) * 21, 18 + j2 * 2 + 4 * z + 1.5 * sin(t * 3 + j2), o) }
+            }
+        }
+        if !front { bats() }
+        let tones: [(over: Float, c: UInt32)] = [(0.2, 0x96541e96), (0.55, 0xcd301860), (1.05, 0xf50d061c)]
+        r.puffs((0..<20).filter { ($0 % 2 == 0) == front }.map { i in
+            let v = (dice(i, 61) + t * (0.3 + 0.12 * dice(i, 62))).truncatingRemainder(dividingBy: 1), ph = dice(i, 63) * 6, s = 0.7 + 0.4 * dice(i, 64)
+            return .init(x: Self.mid + dice(i, 65) * 26 - 13 + 2 * sin(t * 1.7 + ph), y: 33 + bob + v * 19, r: (3.4 - 1.2 * v) * s,
+                         dark: 0.95 * ease(v / 0.15) * pow(1 - v, 1.2) * o, ph: ph, age: t)
+        }, tones: tones, t: t, flat: 1.25)
+        r.puffs((0..<26).compactMap { i in
+            let a = dice(i, 71) * 6.28 + t * 0.75, wide = 0.85 + 0.3 * dice(i, 72)
+            guard (sin(a) > 0) == front else { return nil }
+            return .init(x: Self.mid + 13.5 * wide * cos(a) * (0.3 + 0.7 * o), y: 28 + bob + 4 * dice(i, 73) + 4 * sin(a), r: (front ? 4.6 : 4.2) * (0.8 + 0.4 * dice(i, 74)) * o,
+                         dark: 1, ph: dice(i, 75) * 6, age: t)
+        }, tones: tones, t: t, flat: 1.25)
+        if front { bats() }
+    }
+
+    // MARK: The dragon
+
+    /// Its way: in from the left, down round the neck in tilted rings, each at a height of its own, and off up to the right.
+    private static let way: (at: [(x: Double, y: Double, z: Double)], far: [Double]) = {
+        var pts = [(-34.0, 6.0, 0.6), (-16, 14, 0.6), (4, 25, 0.8)]
+        let tilt = [0.30, 0.12, 0.34, 0.18, 0.30]
+        for i in 0...44 {
+            let a = Double(i) / 16, th = .pi * 0.62 - a * 2 * .pi, n = Int(a), tl = tilt[n] + (tilt[n + 1] - tilt[n]) * (a - Double(n))
+            let r = 12.5 + 1.3 * sin(a * 2.3), c = cos(th)
+            pts.append((mid + r * c, 33 + 10.5 * a - c * r * tl + sin(th) * 3.4, sin(th)))
+        }
+        let e = pts.last!
+        pts += [(e.0 + 9, e.1 - 9, 0.6), (66, 40, 0.6), (76, 22, 0.6), (90, 4, 0.6), (118, -26, 0.6)]
+        let p = [pts[0]] + pts + [pts.last!]
+        var at: [(x: Double, y: Double, z: Double)] = []
+        for i in 1..<p.count - 2 {                                           // a smooth curve through all of them
+            for k in 0..<10 {
+                let u = Double(k) / 10
+                func mix(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double {
+                    let first = (c - a) * u, second = (2 * a - 5 * b + 4 * c - d) * u * u, third = (3 * b - a - 3 * c + d) * u * u * u
+                    return 0.5 * (2 * b + first + second + third)
+                }
+                let (a, b, c, d) = (p[i - 1], p[i], p[i + 1], p[i + 2])
+                at.append((mix(a.0, b.0, c.0, d.0), mix(a.1, b.1, c.1, d.1), mix(a.2, b.2, c.2, d.2)))
+            }
+        }
+        var far = [0.0]
+        for i in 1..<at.count { far.append(far[i - 1] + hypot(at[i].x - at[i - 1].x, at[i].y - at[i - 1].y)) }
+        return (at, far)
+    }()
+    private static func along(_ s: Double) -> (x: Double, y: Double, z: Double) {
+        let (at, far) = way
+        if s <= 0 { return (at[0].x + s, at[0].y, at[0].z) }
+        var lo = 0, hi = far.count - 1
+        if s >= far[hi] { return at[hi] }
+        while hi - lo > 1 { let m = (lo + hi) / 2; if far[m] <= s { lo = m } else { hi = m } }
+        let u = (s - far[lo]) / max(0.001, far[hi] - far[lo]), a = at[lo], b = at[hi]
+        return (a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u)
+    }
+
+    private func dragon(_ r: inout FloatRaster, _ front: Bool, _ t: Double) {
+        let nose = (t + 0.1) / 4.7 * Self.way.far.last!, n = 74, long = 62.0
+        func seg(_ d: Double) -> (x: Double, y: Double, z: Double) {
+            let p = Self.along(nose - d)
+            guard nose > d else { return p }
+            let a = Self.along(max(0, nose - d - 0.6)), b = Self.along(nose - d + 0.6), h = max(0.01, hypot(b.x - a.x, b.y - a.y))
+            let sway = 0.6 * ease(d / 9) * sin(d / 4 - t * 8)
+            return (p.x - (b.y - a.y) / h * sway, p.y + (b.x - a.x) / h * sway, p.z)
+        }
+        let body = (1...n).reversed().map { (j: $0, p: seg(Double($0) * long / Double(n))) }.filter { ($0.p.z > 0) == front }
+        for layer in 0..<3 {
+            for (j, p) in body {
+                let thick = 1.95 * (1 - 0.75 * pow(Double(j) / Double(n), 2.6))
+                switch layer {
+                case 0: r.disc(p.x, p.y, thick + 1, 0x6e1420)
+                case 1: r.disc(p.x, p.y, j == n ? 1.6 : thick, j == n ? 0xffc84a : p.z > -0.35 ? 0xe23b35 : 0xc22e30, light: j == n || p.z <= 0 ? nil : 0xf4604e)
+                default: if j % 4 == 0 { r.disc(p.x, p.y - thick * 0.55, j < 50 ? 0.9 : 0.5, 0xffc84a) }
+                }
+            }
+        }
+        let p = seg(0)
+        guard (p.z > 0) == front else { return }
+        let a = seg(1.5), b = seg(-1.5), h = max(0.01, hypot(b.x - a.x, b.y - a.y)), vx = (b.x - a.x) / h, vy = (b.y - a.y) / h
+        let wide = clamp(abs(vx) * 1.6, 0.62, 1), turn = clamp(atan2(vy, abs(vx) + 0.12), -1.15, 1.15), flip = vx < 0 ? -1.0 : 1
+        let hw = Double(dragonHead.w) / 2, hh = Double(dragonHead.h) / 2
+        r.turned(dragonHead, p.x + vx * 1.5, p.y + vy * 1.5 - 0.5, turn * flip, reach: 8.5) { u, v in (u * flip / wide + hw, v + hh) }
+    }
+}
+
+// MARK: - On the screen
+
+/// Covers the screen without being in the way: clear, clicks go through it, and only `picture` in it is ever drawn.
+private final class FloatView: NSView {
+    let picture = CALayer()
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        picture.magnificationFilter = .nearest
+        layer?.addSublayer(picture)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// `at`: its top left corner on the screen.
+    func show(_ r: FloatRaster, at p: CGPoint, scale s: CGFloat, opacity: Double) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let wide = CGFloat(r.w) * s, high = CGFloat(r.h) * s
+        if let o = window?.frame.origin { picture.frame = CGRect(x: p.x - o.x, y: p.y - high - o.y, width: wide, height: high) }
+        picture.opacity = Float(opacity)
+        picture.contents = r.used ? r.image() : nil
+        CATransaction.commit()
+    }
+}
+
+extension FloatRaster {
+    func image() -> CGImage? {
+        let wide = w * Self.k, high = h * Self.k
+        guard let data = px.withUnsafeBytes({ CGDataProvider(data: Data($0) as CFData) }) else { return nil }
+        return CGImage(width: wide, height: high, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: wide * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                       provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+}
+
+/// One way down: from when it lets go of the top till everything has faded.
+final class FloatShow {
+    let kind: Floater
+    private let neck: Bool, area: CGRect
+    private var t = 0.0, since = 1.0, landed: Double?
+    private var trail = SharkTrail(), ring = NeckShow(), raster: FloatRaster
+    private var windows: [(panel: Panel, view: FloatView)] = []
+    private var top = CGPoint.zero                                           // where the giraffe's head was, till its feet were down
+
+    /// `neck`: round the giraffe's neck, or else behind the shark.
+    init(_ kind: Floater, neck: Bool, on area: CGRect) {
+        self.kind = kind; self.neck = neck; self.area = area
+        raster = neck ? FloatRaster(NeckShow.w, NeckShow.h) : FloatRaster(SharkTrail.w, SharkTrail.h)
+        for off in neck ? [-1, 1] : [-1] {                                   // behind the pets, and in front of them
+            let panel = Panel(size: area.size), view = FloatView(frame: NSRect(origin: .zero, size: area.size))
+            panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + off)
+            panel.ignoresMouseEvents = true
+            panel.contentView = view
+            panel.setFrameOrigin(area.origin)
+            panel.orderFrontRegardless()
+            windows.append((panel, view))
+        }
+    }
+
+    func close() { windows.forEach { $0.panel.orderOut(nil) }; windows = [] }
+
+    /// The shark, its middle and the end of its tail on the screen. False once it's all over.
+    func swim(_ middle: CGPoint, tail: CGPoint, down: Bool, _ s: CGFloat, _ dt: Double) -> Bool {
+        t += dt; since += dt
+        if down && landed == nil { landed = t; trail.landed = t }
+        let gone = landed.map { (t - $0) / 0.9 } ?? 0
+        guard gone < 1 else { return false }
+        let cell = { (p: CGPoint) in (Double((p.x - self.area.minX) / s), Double((self.area.maxY - p.y) / s)) }
+        let m = cell(middle)
+        trail.swim(x: m.0, y: m.1, tail: cell(tail), t: t)
+        guard since > 0.03 else { return true }                              // 30 times a second is plenty
+        since = 0
+        raster.clear()
+        trail.draw(&raster, kind, t: t)
+        windows[0].view.show(raster, at: CGPoint(x: area.minX + CGFloat(trail.origin.x) * s, y: area.maxY - CGFloat(trail.origin.y) * s), scale: s,
+                             opacity: min(1, t / 0.5) * (1 - gone))
+        return true
+    }
+
+    /// The giraffe: its head, its feet, the floor, and whether its head is on its way down too.
+    func hang(_ head: CGPoint, facing: Int, feet: CGFloat, floor: CGFloat, held: Bool, leaving: Bool, _ s: CGFloat, _ dt: Double) -> Bool {
+        t += dt; since += dt
+        if leaving && landed == nil { landed = t; ring.headDown = t }
+        guard !ring.done(kind, t) else { return false }
+        if held { top = CGPoint(x: head.x - CGFloat(2 * facing) * s, y: head.y) }
+        guard since > 0.03 else { return true }
+        since = 0
+        let corner = CGPoint(x: top.x - CGFloat(NeckShow.mid) * s, y: top.y + CGFloat(NeckShow.top) * s)
+        ring.feet = Double((corner.y - feet) / s) - 22
+        ring.floor = Double((corner.y - floor) / s)
+        for (i, w) in windows.enumerated() {
+            raster.clear()
+            ring.draw(&raster, kind, front: i == 1, t: t)
+            w.view.show(raster, at: corner, scale: s, opacity: 1)
+        }
+        return true
+    }
+}
+
+extension Pet {
+    /// Each frame, for the shark and the giraffe: something of its own on the way down, and only then.
+    func floatAlong(_ dt: Double) {
+        guard species == .shark || species == .giraffe else { endFloat(); return }
+        let neck = species == .giraffe, falling = neck ? mode == .glide : inAir && mode == .fly && flyGoal == .land
+        if floatShow == nil {
+            guard falling, !floated else { floated = falling; return }
+            floated = true                                                   // once for each way down
+            let far = y - world.floorY(x, y)
+            guard !world.hidden, far > 40 * s, let kind = floater else { return }
+            floatShow = FloatShow(kind, neck: neck, on: world.area(near: CGPoint(x: x, y: y)))
+        }
+        floated = falling
+        guard let show = floatShow else { return }
+        let going: Bool
+        if world.hidden { going = false }
+        else if neck {
+            let head = hang ?? CGPoint(x: x, y: y + 22 * s)
+            going = show.hang(head, facing: facing, feet: y, floor: world.floorY(x, y), held: falling && !feetDown,
+                              leaving: !falling || feetDown && t - feetAt > 0.3, s, dt)
+        } else {
+            let (middle, tail) = sharkEnds()
+            going = show.swim(middle, tail: tail, down: !falling, s, dt)
+        }
+        if !going { endFloat() }
+    }
+
+    func endFloat() {
+        floatShow?.close()
+        floatShow = nil
+    }
+
+    /// The middle of the shark and the end of its tail, wherever its drawing has them now.
+    private func sharkEnds() -> (CGPoint, CGPoint) {
+        let c = canvas
+        let h = hypot(vx, vy) > 5 ? atan2(-Double(vy), Double(vx)) : (facing > 0 ? 0 : .pi)
+        var n = 0.0, sx = 0.0, sy = 0.0, ends: [(d: Double, x: Double, y: Double)] = []
+        for yy in 0..<c.h { for xx in 0..<c.w where c.px[yy * c.w + xx] != 0 {
+            n += 1; sx += Double(xx); sy += Double(yy)
+            ends.append((Double(xx) * cos(h) + Double(yy) * sin(h), Double(xx), Double(yy)))
+        } }
+        guard n > 0 else { return (centerPoint(), centerPoint()) }
+        let last = ends.map(\.d).min()! + 4, tip = ends.filter { $0.d < last }, m = Double(tip.count)
+        return (cellToScreen(sx / n, sy / n), cellToScreen(tip.map(\.x).reduce(0, +) / m, tip.map(\.y).reduce(0, +) / m))
+    }
+}

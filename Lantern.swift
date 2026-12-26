@@ -4,9 +4,10 @@ import Cocoa
 // fox, Maple and Pip). The ones that fly, swim, hop or stretch their way down do that as always.
 
 extension Pose {
-    /// What it floats down on: the umbrella, or the lantern while Lunar New Year is on. `top` is the umbrella's tip.
+    /// What it floats down on: the umbrella, or what it picked (FloatDown.swift). `top` is the umbrella's tip.
     func drawFloat(_ c: inout Canvas, ux: Int, top: Int, handleTo: (Int, Int)) {
-        if lantern { drawLantern(&c, x: ux, bottom: top + 4, cordTo: handleTo) }
+        if let art = float?.art { art.draw(&c, x: handleTo.0, y: handleTo.1) }
+        else if float == .lantern { drawLantern(&c, x: ux, bottom: top + 4, cordTo: handleTo) }
         else { drawUmbrella(&c, ux: ux, top: top, handleTo: handleTo) }
     }
 }
