@@ -138,6 +138,15 @@ enum Cup: String, Codable, CaseIterable {
         }
     }
 
+    /// Tipped up to a mouth, a bit and then all the way, as you see it from the front: a shorter side, and its bottom.
+    var tipped: [[String]] {
+        self == .teacup
+            ? [["..GGGGG..", "..WWBWWGG", "..WBYBW.G", "..SWBWSGG", "..SGGGS..", "...SSS..."],
+               ["..GGGGG..", "..WWBWWGG", "..WBYBWGG", "..SGGGS..", "..GWWWG..", "...GGG..."]]
+            : [["hhhhhhhhh", "ggggggddd", "ggghghgdd", "gghhhhhdd", "gggghggdd", ".dgggggd.", "..ddddd.."],
+               ["hhhhhhhhh", "ggggggddd", "ggghghgdd", "ggghhhgdd", "gggghggdd", ".dgggggd.", "..ddddd.."]]
+    }
+
     /// Nine wide and up to eleven tall, like the other snacks.
     var picture: (rows: [String], map: [Character: Col]) {
         /// Cream with something on it, on a mug with a heart.
@@ -376,19 +385,9 @@ private struct Arms {
     }
 }
 
-/// Art turned to the left by `angle` round one of its own cells, which lands on `at`.
-private func turned(_ c: Canvas, _ rows: [String], _ map: [Character: Col], round o: (x: Int, y: Int), at: (x: Int, y: Int), _ angle: Double) -> Canvas {
-    var m = Canvas(c.w, c.h)
-    let art = rows.map(Array.init), s = sin(angle), k = cos(angle)
-    for dy in -12...12 { for dx in -12...12 {
-        let x = Int((Double(dx) * k - Double(dy) * s).rounded()) + o.x, y = Int((Double(dx) * s + Double(dy) * k).rounded()) + o.y
-        if art.indices.contains(y), art[y].indices.contains(x), let col = map[art[y][x]] { m.set(at.x + dx, at.y + dy, col) }
-    } }
-    return m
-}
-
-/// Its snack in both paws. A drink with a straw stays low and the straw comes up to its mouth. A mug goes up beside its face
-/// and tips over to its open mouth, in one paw; with a teacup the other paw keeps the saucer.
+/// Its snack in both paws. A drink with a straw stays low and the straw comes up to its mouth. A cup without one comes straight up
+/// to its open mouth and tips there, so from the front its side gets shorter and its bottom comes into view. It takes both paws to
+/// lift a mug; a teacup goes up in one, and the other one keeps the saucer.
 private func hold(_ c: inout Canvas, _ x: Int, _ y: Int, _ p: Pose, mouth: (x: Int, y: Int), _ arms: Arms) {
     let o = p.outfit, k = Double(p.sip) / Double(sipSteps)
     guard let cup = o.drink, cup.straw == nil, p.sip > 0 else {
@@ -397,27 +396,24 @@ private func hold(_ c: inout Canvas, _ x: Int, _ y: Int, _ p: Pose, mouth: (x: I
         drawSnack(&c, x, y - up, o, tip: straw?.tip, flow: p.steam)
         return
     }
-    let art = cup.picture, tea = cup == .teacup, left = x - 1, top = y + 7 - art.rows.count
-    let rim = tea ? (x: 2, y: 0) : (x: 0, y: 4)                           // the near end of its rim, which goes to the mouth
-    // (most of the cream is gone by the time it tips, or it would be all over its face)
-    let eaten = tea || k < 0.45 ? 0 : k < 0.7 ? 1 : 2
-    let rows = tea ? Array(art.rows.prefix(6)) : art.rows.enumerated().map { $0 < eaten ? "........." : $1 }
-    let rise = min(1, k / 0.7), tip = max(0, (k - 0.5) / 0.5) * 0.45
+    let art = cup.picture, tea = cup == .teacup, top = y + 7 - art.rows.count, cream = tea ? 0 : 4
+    let rise = min(1, k / 0.75), tip = k < 0.7 ? 0 : k < 0.95 ? 1 : 2
     func way(_ a: Int, _ b: Int) -> Int { a + Int((Double(b - a) * rise).rounded()) }
-    let at = (x: way(left + rim.x, mouth.x + 1), y: way(top + rim.y, mouth.y + (tea ? 1 : 2)))
-    if k > 0.6 { c.rect(mouth.x - 1, mouth.y, 2, 2, .mouth) }
-    func spot(_ dx: Double, _ dy: Double) -> (Int, Int) {                 // a place on the cup, from the near end of its rim
-        (at.x + Int((dx * cos(tip) + dy * sin(tip)).rounded()), at.y + Int((dy * cos(tip) - dx * sin(tip)).rounded()))
-    }
+    let mid = way(x + 3, mouth.x), rim = way(top + cream, mouth.y + 1)
+    if k > 0.45 { c.rect(mouth.x - 1, mouth.y - 1, 3, 3, .mouth) }
     if tea {
         var m = Canvas(c.w, c.h)
-        m.sprite(left, top + 6, Array(art.rows.suffix(2)), art.map)
+        m.sprite(x - 1, top + 5, Array(art.rows.suffix(2)), art.map)
         c.layer(m)
-        arms.reach(&c, arms.left, (x - 2, y + 5))
+        arms.reach(&c, arms.left, (x - 2, y + 4))
     }
-    c.layer(turned(c, rows, art.map, round: rim, at: at, tip))
-    if !tea { arms.reach(&c, arms.left, (way(x - 3, x - 1), way(y + 3, y + 5))) }          // the other paw goes down on its knee
-    arms.reach(&c, arms.right, spot(tea ? 5 : 7, tea ? 3 : 3))
+    // the cream goes down as the cup comes up, or it would be all over its face
+    let left = tip > 0 ? 0 : max(0, min(cream, rim - mouth.y - 2))
+    var m = Canvas(c.w, c.h)
+    m.sprite(mid - 4, rim - left, Array(art.rows[(cream - left)..<cream]) + (tip > 0 ? cup.tipped[tip - 1] : Array(art.rows[cream...].prefix(tea ? 6 : 7))), art.map)
+    c.layer(m)
+    if !tea { arms.reach(&c, arms.left, (mid - 6, rim + 3)) }
+    arms.reach(&c, arms.right, (mid + (tea ? 4 : 5), rim + (tea ? 2 : 3)))
 }
 
 /// Two little curls of steam that wander as they rise.
@@ -505,8 +501,12 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, bare: Bool
         a = ta; a.headTop -= 5; a.eyes = ta.eyes.map { ($0.0, $0.1 - 5) }
         var tail = piece(c, .body, [(41, 51, 51), (42, 50, 51), (43, 50, 51), (44, 49, 51), (45, 49, 51), (46, 48, 50), (47, 48, 50),
                                     (48, 47, 49), (49, 44, 50), (50, 44, 52)])
+        if bare {                                                             // no blanket over where it joins on, so it has to show
+            tail = piece(c, .body, [(41, 48, 48), (42, 47, 48), (43, 47, 48), (44, 46, 48), (45, 46, 48), (46, 36, 39), (46, 45, 47),
+                                    (47, 36, 47), (48, 36, 47), (49, 36, 48), (50, 36, 49)])
+        }
         let whole = tail
-        for y in 41...50 { for x in 44...52 where whole.get(x, y) != 0 && (whole.get(x + 1, y) == 0 || y == 50) { tail.set(x, y, .bodyShade) } }
+        for y in 41...50 { for x in 36...52 where whole.get(x, y) != 0 && (whole.get(x + 1, y) == 0 || y == 50) { tail.set(x, y, .bodyShade) } }
         c.layer(tail)
         c.layer(piece(c, .belly, (40...50).map { ($0, 27, 37) }))
         wrap(&c, left: Hem((39, 24), (41, 22), (45, 21), (50, 19)), right: Hem((39, 40), (41, 42), (45, 43), (50, 45)),
