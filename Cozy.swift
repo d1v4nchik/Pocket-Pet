@@ -380,6 +380,20 @@ private struct Arms {
     }
 }
 
+private extension Arms {
+    /// Lifts something: the arm comes up from the elbow in one piece, a round paw (three cells, its middle at `to`) over the edge
+    /// of it. On its own fur the arm runs on into the body, without a line across.
+    func lift(_ c: inout Canvas, elbow: (Int, Int), _ to: (Int, Int)) {
+        var m = Canvas(c.w, c.h)
+        m.thick(elbow.0, elbow.1, to.0 - (elbow.0 < to.0 ? 1 : 0), to.1, 2, fur)
+        m.rect(to.0 - 1, to.1 - 1, 3, 3, paw)
+        for x in [to.0 - 1, to.0 + 1] { m.set(x, to.1 - 1, .clear) }
+        let under = [c.get(elbow.0, elbow.1 + 1), c.get(elbow.0 + 1, elbow.1 + 1)]
+        c.layer(m)
+        for (i, v) in under.enumerated() where [Col.body, .bodyShade, .belly, fur].map(\.rawValue).contains(v) { c.set(elbow.0 + i, elbow.1 + 1, fur) }
+    }
+}
+
 /// Its snack in both paws. A drink with a straw stays low and the straw comes up to its mouth. A cup without one comes straight up
 /// to its open mouth. The big mug stays level, in both paws. A teacup goes up in one paw while the other one keeps the saucer, and
 /// tips, so from the front its side gets shorter and its bottom comes into view.
@@ -407,8 +421,15 @@ private func hold(_ c: inout Canvas, _ x: Int, _ y: Int, _ p: Pose, mouth: (x: I
     var m = Canvas(c.w, c.h)
     m.sprite(mid - 4, rim - left, Array(art.rows[(cream - left)..<cream]) + (tip > 0 ? Cup.tipped[tip - 1] : Array(art.rows[cream...].prefix(tea ? 6 : 7))), art.map)
     c.layer(m)
-    if !tea { arms.reach(&c, arms.left, (mid - 6, rim + 3)) }
-    arms.reach(&c, arms.right, (mid + (tea ? 4 : 5), rim + (tea ? 2 : 3)))
+    if tea { arms.reach(&c, arms.right, (mid + 4, rim + 2)); return }
+    let low = min(rim + 9, c.h - 5), wide = arms.left.0 < mid - 7                          // (flippers and wings come in from the side)
+    arms.lift(&c, elbow: wide ? arms.left : (mid - 7, low), (mid - 5, rim + 4))
+    arms.lift(&c, elbow: wide ? arms.right : (mid + 6, low), (mid + 5, rim + 4))
+    // no single cells of cloth left over between two lines
+    let line = Col.outline.rawValue, was = c
+    for y in rim...(low + 2) { for x in Array((mid - 12)...(mid - 5)) + Array((mid + 5)...(mid + 12)) where was.get(x, y) != 0 {
+        if [was.get(x - 1, y), was.get(x + 1, y), was.get(x, y - 1), was.get(x, y + 1)].allSatisfy({ $0 == line || $0 == 0 }) { c.set(x, y, .outline) }
+    } }
 }
 
 /// Two thin wisps of steam, one after the other: each leaves the cup, bends one way and then the other as it rises, and fades.
