@@ -92,6 +92,79 @@ struct GlassGroup<Content: View>: View {
     }
 }
 
+/// The part of a long row that shows. Swiped sideways with two fingers, the row follows them and settles on a page. How far
+/// it's dragged is kept here, so only the row moves and the menu isn't drawn again for every step.
+struct SwipePages: ViewModifier {
+    let from: Int, page: Int, pages: Int
+    let start: () -> Void
+    let turn: (Int) -> Void
+    @State private var drag: CGFloat = 0
+    func body(content: Content) -> some View {
+        content
+            .offset(x: CGFloat(from) * -50 + drag)
+            .frame(width: 246, alignment: .leading)
+            .padding(.horizontal, 3).padding(.vertical, 8)          // room for the art around a tile
+            .clipped()
+            .background(SwipeCatcher(move: { x in
+                if drag == 0 { start() }
+                let edge = x > 0 ? page == 0 : page == pages - 1    // nothing further that way: it gives a little and springs back
+                drag = edge ? x / 4 : max(-250, min(250, x))
+            }, end: { way in
+                smoothly { drag = 0; turn(max(0, min(pages - 1, page + way))) }
+            }))
+            .padding(.horizontal, -3).padding(.vertical, -8)
+    }
+}
+
+/// Two-finger swipes to the side that begin over this view. Up and down goes on to whatever scrolls that way.
+struct SwipeCatcher: NSViewRepresentable {
+    let move: (CGFloat) -> Void
+    let end: (Int) -> Void          // -1: a page back, 1: a page on, 0: stay
+    func makeNSView(context: Context) -> Catcher { Catcher() }
+    func updateNSView(_ v: Catcher, context: Context) { v.move = move; v.end = end }
+
+    final class Catcher: NSView {
+        var move: (CGFloat) -> Void = { _ in }, end: (Int) -> Void = { _ in }
+        private var monitor: Any?
+        private var gone = CGSize.zero, last = (dx: CGFloat(0), t: 0.0)
+        private var watching = false, sideways = false
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
+                self?.takes(e) == true ? nil : e
+            }
+        }
+        deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
+
+        /// Whether the event is part of a swipe to the side. The Mac has already turned it around for natural scrolling.
+        private func takes(_ e: NSEvent) -> Bool {
+            if e.phase.contains(.began) {
+                watching = e.window != nil && e.window === window && bounds.contains(convert(e.locationInWindow, from: nil))
+                sideways = false; gone = .zero; last = (0, 0)
+            }
+            guard watching else { return false }
+            if !e.momentumPhase.isEmpty { return sideways }          // the glide after a swipe: it has settled already
+            gone.width += e.scrollingDeltaX; gone.height += e.scrollingDeltaY
+            if !sideways && abs(gone.width) + abs(gone.height) > 4 {
+                if abs(gone.width) > abs(gone.height) { sideways = true } else { watching = false }
+            }
+            guard sideways else { return false }
+            if e.phase.contains(.ended) || e.phase.contains(.cancelled) {
+                let flick = e.timestamp - last.t < 0.1 && abs(last.dx) > 3 && last.dx * gone.width > 0
+                let far = abs(gone.width) > 80 || flick && abs(gone.width) > 12
+                end(!far || e.phase.contains(.cancelled) ? 0 : gone.width < 0 ? 1 : -1)
+            } else {
+                if e.scrollingDeltaX != 0 { last = (e.scrollingDeltaX, e.timestamp) }
+                move(gone.width)
+            }
+            return true
+        }
+    }
+}
+
 /// The x over a row of pets, and where along the row the cursor is (nil: it left).
 struct HomeButtons<X: View>: ViewModifier {
     let point: (CGFloat?) -> Void
@@ -818,7 +891,7 @@ struct RootView: View {
             if crowd {
                 HStack(alignment: .top, spacing: 4) {
                     arrow("chevron.left", "More of your pets", height: size) { smoothly { m.minePage = (page + pages - 1) % pages } }
-                    windowOfFive(from) {
+                    windowOfFive(from, page: page, of: pages, turn: { m.minePage = $0 }) {
                         HStack(alignment: .top, spacing: gap) {
                             ForEach(Array(world.pets.enumerated()), id: \.element.id) { i, p in
                                 let showing = i >= from && i < from + 5
@@ -891,13 +964,10 @@ struct RootView: View {
     }
 
     /// One long row behind a window five pets wide; the arrows beside it slide it along.
-    func windowOfFive<C: View>(_ from: Int, @ViewBuilder _ row: @escaping () -> C) -> some View {
+    /// A two-finger swipe does too, a page at a time.
+    func windowOfFive<C: View>(_ from: Int, page: Int, of pages: Int, turn: @escaping (Int) -> Void, @ViewBuilder _ row: @escaping () -> C) -> some View {
         GlassGroup(content: row)
-            .offset(x: CGFloat(from) * -50)
-            .frame(width: 246, alignment: .leading)
-            .padding(.horizontal, 3).padding(.vertical, 8)          // room for the art around a tile
-            .clipped()
-            .padding(.horizontal, -3).padding(.vertical, -8)
+            .modifier(SwipePages(from: from, page: page, pages: pages, start: { if m.pointed != nil { m.pointed = nil } }, turn: turn))
     }
 
     /// Finds the pet under the cursor in a row of them and puts its x on top of the whole row: in the shared glass layer
@@ -957,7 +1027,7 @@ struct RootView: View {
         return VStack(spacing: 9) {
             HStack(spacing: 4) {
                 arrow("chevron.left", "More pets", height: 46) { smoothly { m.page = (page + pages - 1) % pages } }
-                windowOfFive(from) {
+                windowOfFive(from, page: page, of: pages, turn: { m.page = $0 }) {
                     HStack(spacing: 4) {
                         ForEach(Array(all.enumerated()), id: \.element) { i, sp in
                             let showing = i >= from && i < from + 5
