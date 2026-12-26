@@ -366,8 +366,6 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var recentKeys: [Double] = []
     var lastKeyT = -1000.0, tapUntil = 0.0
     var videoPID: pid_t?, videoFrame: CGRect?, lastVideoSeen = -1000.0
-    /// All winter, videos are watched under a blanket with cocoa. The popcorn comes back by itself when it's over.
-    var cozyMovie: Bool { seasonalLooks && Season.winter.isOn }
     /// New Year's Eve (Countdown.swift).
     var partyClock = PartyClock()
     let sky = SkyShow()                  // ... the fireworks after it, and the first sunrise (NewYearMoments.swift)
@@ -2421,24 +2419,28 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     /// The closet's movie night: these keep their colors in the gray menu, since the color is what you're choosing.
     func clothImage(_ b: Blanket) -> NSImage { cached("cloth-\(b.rawValue)") { clothSwatch(b).image(basePalette, scale: 8) } }
-    func cupImage(_ own: Cozy, top: Bool = false) -> NSImage {
-        cached("cup-\(own.cup.rawValue)-\(own.topping.rawValue)-\(top)") { cupPicture(own, top: top).image(basePalette, scale: 8) }
+    func cupImage(_ own: Cozy) -> NSImage {
+        cached("cup-\(own.cup.rawValue)-\(own.topping.rawValue)") { cupPicture(own).image(basePalette, scale: 8) }
     }
     /// ... and its everyday things: headphones, snack and nightcap, in color for the same reason.
     func phonesImage(_ s: Phones) -> NSImage { cached("phones-\(s.rawValue)") { phonesPicture(s).image(basePalette, scale: 8) } }
     func snackImage(_ s: Snack, _ own: Cozy) -> NSImage { s == .cocoa ? cupImage(own) : cached("snack-\(s.rawValue)") { snackPicture(s, own).image(basePalette, scale: 8) } }
     func capImage(_ s: Nightcap) -> NSImage { cached("nightcap-\(s.rawValue)") { capPicture(s).image(basePalette, scale: 8) } }
-    /// The pet using one of them: listening (0), watching a video (1) or asleep (2).
+    func laptopImage(_ s: Laptop) -> NSImage { cached("laptop-\(s.rawValue)") { laptopPicture(s).image(basePalette, scale: 8) } }
+    /// The pet using one of them: listening (0), watching a video (1), asleep (2) or typing (3).
     func gearImage(_ sp: Species, _ o: Outfit, _ part: Int, cozy: Bool) -> NSImage {
         if part == 1 && cozy { return cozyImage(sp, o) }
         let own = o.gear ?? Gear()
-        let key = "gear-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)-\(part)-" + [own.phones.rawValue, own.snack?.rawValue ?? "", own.cap.rawValue][part]
+        let key = "gear-\(sp.rawValue)-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)-\(part)-" + [own.phones.rawValue, own.snack?.rawValue ?? "", own.cap.rawValue, own.laptop.rawValue][part]
         return cached(key) {
             var p = Pose()
             p.outfit = o; p.tailUp = false; p.stance = .sit
             switch part {
             case 0: p.phones = true; p.eyes = .happy; if sp.isBird { p.stance = .stand }
             case 1: p.prop = .popcorn; p.eyes = .up; if sp.isBird { p.arm = .forward }
+            case 3:
+                p.prop = .laptop; p.arm = .tap
+                if sp == .turtle { p.stance = .upright } else if sp == .goose { p.headDX = 2; p.headDY = 7 } else { p.headDY = 1 }
             default:
                 p.eyes = .closed; p.nightcap = true; p.asleep = true
                 if !sp.isBird { p.stance = .curl } else if sp == .goose { p.headDX = -6; p.headDY = 8 }
@@ -2450,8 +2452,6 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             return c.trimmed(1).image(makePalette(sp.colors), scale: 6)
         }
     }
-    /// The plain cup on the closet's button.
-    var cupIcon: NSImage { cached("cup-icon") { cupPicture(Cozy()).image(menuPalette(basePalette), scale: 8) } }
     /// The pet under its blanket with its cup.
     func cozyImage(_ sp: Species, _ o: Outfit) -> NSImage {
         let own = o.cozy ?? Cozy()

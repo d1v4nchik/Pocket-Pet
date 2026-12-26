@@ -1,4 +1,4 @@
-// What a pet uses every day, in its own style: its headphones, what it snacks on during videos, and its nightcap. Every
+// What a pet uses every day, in its own style: its headphones, its laptop, what it snacks on during videos, and its nightcap. Every
 // pet still draws the usual ones where they fit it; this restyles them afterwards, so each style fits every pet in every
 // pose. Nothing picked is the usual look, and costs nothing.
 
@@ -6,9 +6,18 @@ import Cocoa
 
 struct Gear: Codable, Equatable {
     var phones = Phones.classic
-    var snack: Snack? = nil            // nil: the usual, popcorn (cocoa in winter)
+    var snack: Snack? = nil            // nil: the usual, cocoa under a blanket
     var cap = Nightcap.classic
-    static func any() -> Gear { Gear(phones: Phones.allCases.randomElement()!, snack: Snack.allCases.randomElement()!, cap: Nightcap.allCases.randomElement()!) }
+    var laptop = Laptop.classic
+}
+
+extension Gear {
+    /// (Gear saved before there were laptops to pick has none.)
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(phones: try c.decodeIfPresent(Phones.self, forKey: .phones) ?? .classic, snack: try c.decodeIfPresent(Snack.self, forKey: .snack),
+                  cap: try c.decodeIfPresent(Nightcap.self, forKey: .cap) ?? .classic, laptop: try c.decodeIfPresent(Laptop.self, forKey: .laptop) ?? .classic)
+    }
 }
 
 enum Phones: String, Codable, CaseIterable {
@@ -47,9 +56,12 @@ enum Phones: String, Codable, CaseIterable {
 }
 
 enum Snack: String, Codable, CaseIterable {
-    case popcorn, candy, fries, iceCream, cookies, cocoa
-    init(from decoder: Decoder) throws { self = Snack(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .popcorn }
-    /// Seven wide (the bowl and the cookie nine) and eleven tall, where the tub of popcorn stands.
+    case popcorn, candy, fries, iceCream, chips, cocoa
+    init(from decoder: Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        self = Snack(rawValue: s) ?? (s == "cookies" ? .chips : .popcorn)       // the chips took the cookie's place
+    }
+    /// Seven wide (the bowl and the bag nine) and eleven tall, where the tub of popcorn stands.
     var picture: (rows: [String], map: [Character: Col])? {
         switch self {
         case .popcorn, .cocoa: return nil                  // the usual tub; the mug and blanket are in Cozy.swift
@@ -62,9 +74,9 @@ enum Snack: String, Codable, CaseIterable {
         case .iceCream:                                    // a tub with two scoops and a cherry
             return (["...R...", "..MMM..", ".PPMMM.", "PPPPMMM", "PPPPMMM", "BBBBBBB", "WWWWWWW", ".BWBWB.", ".BWBWB.", ".BWBWB.", ".BWBWB."],
                     ["R": .berry, "P": .bowPink, "M": .mint, "B": .partyBlue, "W": .page])
-        case .cookies:                                     // one great big one with a bite out of it, stood up on a plate
-            return ([".........", ".........", "..CCCC...", ".CCKCC...", "CCCCCK.C.", "CKCCCCCC.", "CCCCKCCD.", "CCKCCCCD.", ".CCCCKD..", "..CDDD...", "EEEEEEEEE"],
-                    ["C": .cookie, "D": .cookieDark, "K": .choc, "E": .glassEdge])
+        case .chips:                                       // an open bag, crimped along the edges, chips poking out of the top
+            return (["..CC.CC..", ".CCcCCcC.", "bBbBbBbBb", "BBBBBBBBD", ".BWBBBBD.", ".BWCCCBD.", ".BCCcCCD.", ".BBCCCBD.", ".BBBBBBD.", "BBBBBBBBD", "bDbDbDbDb"],
+                    ["B": .witch, "b": .note, "D": .catBand, "W": .zzz, "C": .popYellow, "c": .cheeseDark])
         }
     }
     /// The bit it's holding or munching, and its other colour.
@@ -74,7 +86,7 @@ enum Snack: String, Codable, CaseIterable {
         case .candy: return (.heart, .page)
         case .fries: return (.popYellow, .cheeseDark)
         case .iceCream: return (.bowPink, .mint)
-        case .cookies: return (.cookie, .choc)
+        case .chips: return (.popYellow, .cheeseDark)
         }
     }
 }
@@ -106,6 +118,33 @@ enum Nightcap: String, Codable, CaseIterable {
     }
 }
 
+enum Laptop: String, Codable, CaseIterable {
+    case classic, heart, star, leaf, cloud, paw
+    init(from decoder: Decoder) throws { self = Laptop(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .classic }
+    /// Its lid, the lid's edge, its keyboard and its logo.
+    var cols: (lid: Col, edge: Col, keys: Col, logo: Col) {
+        switch self {
+        case .classic: return (.lapLid, .lapEdge, .lapKeys, .lapLogo)
+        case .heart: return (.bowPink, .petal, .petal, .page)
+        case .star: return (.catBand, .zzz, .zzz, .gold)
+        case .leaf: return (.mintDeep, .mint, .mint, .page)
+        case .cloud: return (.partyBlue, .fishLight, .fishLight, .page)
+        case .paw: return (.bread, .popCream, .popCream, .cookieDark)
+        }
+    }
+    /// What's in the middle of its lid.
+    var logo: [String] {
+        switch self {
+        case .classic: return ["X"]
+        case .heart: return ["XX.XX", "XXXXX", ".XXX.", "..X.."]
+        case .star: return ["..X..", "XXXXX", ".XXX.", ".X.X."]
+        case .leaf: return ["X...X", "XX.XX", ".XXX.", "..X.."]
+        case .cloud: return ["..XX..", ".XXXX.", "XXXXXX"]
+        case .paw: return [".X.X.", "X...X", ".XXX.", ".XXX."]
+        }
+    }
+}
+
 // MARK: - Pictures for the closet
 
 /// A pair of headphones by itself.
@@ -120,9 +159,17 @@ func phonesPicture(_ s: Phones) -> Canvas {
 
 func snackPicture(_ s: Snack, _ cozy: Cozy) -> Canvas {
     if s == .cocoa { return cupPicture(cozy) }
-    var c = Canvas(11, 15)
+    var c = Canvas(13, 15)
     drawPopcorn(&c, bx: 2, g: 12)
     if let art = s.picture { swapSnack(&c, s, art, (2, 2)) }
+    c.outline()
+    return c.trimmed(0)
+}
+
+func laptopPicture(_ s: Laptop) -> Canvas {
+    var c = Canvas(21, 12)
+    drawLaptopFront(&c, cx: 10, bottom: 10)
+    styleLaptop(&c, s)
     c.outline()
     return c.trimmed(0)
 }
@@ -144,6 +191,7 @@ var popcornAt: (x: Int, y: Int)?
 func dressGear(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ g: Gear, popcorn: (x: Int, y: Int)?) {
     if g.phones != .classic && p.phones { stylePhones(&c, g.phones, sp, topped: p.outfit.hat == .none && !p.nightcap) }
     if g.cap != .classic { styleCap(&c, g.cap) }
+    if g.laptop != .classic && p.prop == .laptop { styleLaptop(&c, g.laptop) }
     if let at = popcorn, let snack = g.snack, let art = snack.picture { swapSnack(&c, snack, art, at) }
 }
 
@@ -194,6 +242,27 @@ private func pompoms(_ c: inout Canvas, _ pads: [(x: Int, y: Int)]) {
     if r - l > 5 {
         c.sprite(l + 3 - w, y, puff.map { String($0.reversed()) }, map); c.sprite(r - 2, y, puff, map)
     } else { c.sprite(l - w / 2 + 1, y, puff, map) }          // side on: only the near one
+}
+
+private func styleLaptop(_ c: inout Canvas, _ s: Laptop) {
+    let look = s.cols, lid = Col.lapLid.rawValue
+    var logo: (x: Int, y: Int)?
+    for y in 0..<c.h { for x in 0..<c.w where c.get(x, y) == Col.lapLogo.rawValue { logo = (x, y) } }
+    if let at = logo {
+        c.set(at.x, at.y, .lapLid)
+        for (j, row) in s.logo.enumerated() { for (i, ch) in row.enumerated() where ch == "X" {
+            let x = at.x - row.count / 2 + i, y = at.y - s.logo.count / 2 + j
+            if c.get(x, y) == lid { c.set(x, y, look.logo) }          // (its paws can be in front)
+        } }
+    }
+    for y in 0..<c.h { for x in 0..<c.w {
+        switch c.get(x, y) {
+        case lid: c.set(x, y, look.lid)
+        case Col.lapEdge.rawValue: c.set(x, y, look.edge)
+        case Col.lapKeys.rawValue: c.set(x, y, look.keys)
+        default: break
+        }
+    } }
 }
 
 private func styleCap(_ c: inout Canvas, _ s: Nightcap) {

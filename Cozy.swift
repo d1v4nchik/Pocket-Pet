@@ -1,4 +1,4 @@
-// Movie night in winter: a blanket over the pet's shoulders and a mug of cocoa, instead of the popcorn. How it's drawn
+// Movie night: a blanket over the pet's shoulders and a mug of cocoa, instead of the popcorn. How it's drawn
 // for every pet. Each one is its own drawing (its head, outfit and all) with the blanket and the mug put on over it.
 //
 // Most of them sit facing you, the blanket hanging open at the front and the mug in both paws. Side on (the parrot, the
@@ -108,11 +108,11 @@ func clothSwatch(_ b: Blanket) -> Canvas {
     return c
 }
 
-/// The cup by itself, for the closet; `top`: only what's on it.
-func cupPicture(_ own: Cozy, top: Bool = false) -> Canvas {
+/// The cup by itself, for the closet.
+func cupPicture(_ own: Cozy) -> Canvas {
     var c = Canvas(20, 16)
     drawMug(&c, 4, 5, own, handle: true)
-    return top ? c.cropped(2, 1, 13, 6) : c.trimmed(0)
+    return c.trimmed(0)
 }
 
 // MARK: - Blanket

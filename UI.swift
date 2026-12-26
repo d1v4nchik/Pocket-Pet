@@ -22,7 +22,7 @@ final class UIModel: ObservableObject {
     @Published var link = ""
     @Published var ownGoogle = false   // the steps for a Google Cloud client of your own are open
     @Published var songQuery = ""
-    @Published var closetPart = 0              // 0: hat, glasses and neck; 4: headphones, snack and nightcap; 3: blanket, cup and topping
+    @Published var closetPart = 0              // 0: hat, glasses and neck; 4: headphones, laptop and nightcap; 3: movie night (snack, blanket and cup)
     @Published var gearPart = 0                // which of its everyday things you touched last, so the picture shows it in use
     @Published var spotifyID = ""
     @Published var habitText = ""
@@ -142,7 +142,7 @@ struct Tile: View {
 
 /// Small pixel pictures in one color, for buttons.
 enum Glyph {
-    case snowflake, sound, gravity, pets, drop, paw, gear, phones, cup, hat
+    case snowflake, sound, gravity, pets, drop, paw, gear, phones, blanket, hat
     var rows: [String] {
         switch self {
         case .snowflake: return [".....#.#.....",
@@ -212,17 +212,15 @@ enum Glyph {
                         "###.....###",
                         "###.....###",
                         "##.......##"]
-        case .cup: return ["..#..#....",
-                        ".#..#.....",
-                        "..#..#....",
-                        "..........",
-                        "########..",
-                        "#########.",
-                        "########.#",
-                        "########.#",
-                        "#########.",
-                        "########..",
-                        ".######..."]
+        case .blanket: return ["###########",
+                               "#..#...#..#",
+                               "###########",
+                               "#..#...#..#",
+                               "#..#...#..#",
+                               "###########",
+                               "#..#...#..#",
+                               "###########",
+                               "#.#.#.#.#.#"]
         case .hat: return ["...#####...",
                         "...#####...",
                         "...#####...",
@@ -938,47 +936,50 @@ struct RootView: View {
         m.refresh()
     }
 
-    /// Dress-up: your pet on the left in its outfit, and a row to spin through for each kind of thing. The last button turns
-    /// the rows into its everyday things, then (when it watches videos with cocoa) its blanket and cup, then back, so the
-    /// page never grows.
+    /// Dress-up: your pet on the left in its outfit, and a row to spin through for each kind of thing. The buttons under it
+    /// turn the page: its clothes, its everyday things, and its movie night.
     func closetTab(_ world: World, _ pet: Pet) -> some View {
-        let movie = m.closetPart == 3 && pet.cozyMovie, gear = m.closetPart == 4
+        let movie = m.closetPart == 3, gear = m.closetPart == 4
         return HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 7) {
-                Pixel(img: movie ? world.cozyImage(pet.species, pet.outfit)
-                    : gear ? world.gearImage(pet.species, pet.outfit, m.gearPart, cozy: pet.cozyMovie) : world.bodyImage(pet.species, pet.outfit))
+                Pixel(img: movie ? world.gearImage(pet.species, pet.outfit, 1, cozy: pet.cozyMovie)
+                    : gear ? world.gearImage(pet.species, pet.outfit, m.gearPart == 1 ? 0 : m.gearPart, cozy: false) : world.bodyImage(pet.species, pet.outfit))
                     .padding(8)
                     .frame(width: 88, height: 84)
                     .glass(16)
-                HStack(spacing: 5) {
-                    Tile(symbol: "dice", help: "Surprise me", size: 26) {
-                        dress(world, pet) { o in
-                            if movie { o.cozy = .any() } else if gear { o.gear = .any() }
-                            else { o.hat = Hat.allCases.randomElement()!; o.glasses = Glasses.allCases.randomElement()!; o.neck = Neckwear.allCases.randomElement()! }
+                    .overlay(alignment: .topLeading) {
+                        corner("dice", "Surprise me") {
+                            dress(world, pet) { o in
+                                if movie { o.cozy = .any(); var g = o.gear ?? Gear(); g.snack = Snack.allCases.randomElement()!; o.gear = g }
+                                else if gear { o.gear = Gear(phones: Phones.allCases.randomElement()!, snack: o.gear?.snack, cap: Nightcap.allCases.randomElement()!, laptop: Laptop.allCases.randomElement()!) }
+                                else { o.hat = Hat.allCases.randomElement()!; o.glasses = Glasses.allCases.randomElement()!; o.neck = Neckwear.allCases.randomElement()! }
+                            }
                         }
                     }
-                    Tile(symbol: "xmark", help: movie ? "Back to the usual blanket and cup" : gear ? "Back to the usual ones" : "Take everything off", size: 26) {
-                        dress(world, pet) { o in if movie { o.cozy = nil } else if gear { o.gear = nil } else { o = Outfit(cozy: o.cozy, gear: o.gear) } }
+                    .overlay(alignment: .topTrailing) {
+                        corner("xmark", movie || gear ? "Back to the usual ones" : "Take everything off") {
+                            if movie { dress(world, pet) { $0.cozy = nil }; dressGear(world, pet) { $0.snack = nil } }
+                            else if gear { dressGear(world, pet) { $0 = Gear(snack: $0.snack) } }
+                            else { dress(world, pet) { $0 = Outfit(cozy: $0.cozy, gear: $0.gear) } }
+                        }
                     }
-                    let next = movie ? 0 : gear ? (pet.cozyMovie ? 3 : 0) : 4            // the button shows what comes next
-                    Tile(glyph: next == 4 ? .phones : next == 3 ? .cup : .hat,
-                         help: next == 4 ? "Headphones, movie snack and nightcap" : next == 3 ? "Blanket and cup for movie nights" : "Hats, glasses and neck", size: 26) {
-                        smoothly { m.closetPart = next }
-                    }
+                HStack(spacing: 5) {
+                    page(.hat, 0, "Hat, glasses and neck")
+                    page(.phones, 4, "Headphones, laptop and nightcap")
+                    page(.blanket, 3, "Movie night: snack, blanket and cup")
                 }
             }
             VStack(spacing: 6) {
                 if movie {
                     let own = pet.outfit.cozy ?? Cozy()
+                    let cups = Cup.allCases.flatMap { k in Topping.allCases.map { Cozy(cup: k, topping: $0) } }
+                    reel(Snack.allCases, pet.outfit.gear?.snack ?? .cocoa, title, { world.snackImage($0, own) }) { s in dressGear(world, pet) { $0.snack = s == .cocoa ? nil : s } }
                     reel(Blanket.allCases, own.blanket, title, { world.clothImage($0) }) { b in dressCozy(world, pet) { $0.blanket = b } }
-                    reel(Cup.allCases, own.cup, title, { world.cupImage(Cozy(cup: $0, topping: own.topping)) }) { k in dressCozy(world, pet) { $0.cup = k } }
-                    reel(Topping.allCases, own.topping, title, { world.cupImage(Cozy(cup: own.cup, topping: $0), top: true) }) { k in dressCozy(world, pet) { $0.topping = k } }
+                    reel(cups, Cozy(cup: own.cup, topping: own.topping), title, { world.cupImage($0) }) { k in dressCozy(world, pet) { $0.cup = k.cup; $0.topping = k.topping } }
                 } else if gear {
-                    let own = pet.outfit.gear ?? Gear(), usual: Snack = world.cozyMovie ? .cocoa : .popcorn
+                    let own = pet.outfit.gear ?? Gear()
                     reel(Phones.allCases, own.phones, title, { world.phonesImage($0) }) { h in m.gearPart = 0; dressGear(world, pet) { $0.phones = h } }
-                    reel(Snack.allCases, own.snack ?? usual, title, { world.snackImage($0, pet.outfit.cozy ?? Cozy()) }) { s in
-                        m.gearPart = 1; dressGear(world, pet) { $0.snack = s == usual ? nil : s }
-                    }
+                    reel(Laptop.allCases, own.laptop, title, { world.laptopImage($0) }) { l in m.gearPart = 3; dressGear(world, pet) { $0.laptop = l } }
                     reel(Nightcap.allCases, own.cap, title, { world.capImage($0) }) { n in m.gearPart = 2; dressGear(world, pet) { $0.cap = n } }
                 } else {
                     reel(Hat.allCases, pet.outfit.hat, title, { world.accessoryImage(Outfit(hat: $0)) }) { h in dress(world, pet) { $0.hat = h } }
@@ -987,6 +988,20 @@ struct RootView: View {
                 }
             }
         }
+    }
+
+    /// One of the closet's pages.
+    func page(_ glyph: Glyph, _ part: Int, _ help: String) -> some View {
+        Tile(glyph: glyph, help: help, selected: m.closetPart == part, size: 26) { smoothly { m.closetPart = part } }
+    }
+
+    /// A small quiet button in a corner of the pet's picture.
+    func corner(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                .frame(width: 22, height: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(help).accessibilityLabel(help)
     }
 
     func dress(_ world: World, _ pet: Pet, _ change: (inout Outfit) -> Void) {
@@ -1002,12 +1017,14 @@ struct RootView: View {
             o.gear = g == Gear() ? nil : g
         }
     }
+    /// (A blanket or cup of its own brings the cocoa back, or it would never be seen.)
     func dressCozy(_ world: World, _ pet: Pet, _ change: (inout Cozy) -> Void) {
         dress(world, pet) { o in
             var c = o.cozy ?? Cozy()
             change(&c)
             o.cozy = c
         }
+        dressGear(world, pet) { $0.snack = nil }
     }
 
     /// One place in a row of the closet; nothing in it past the end of a short row.
@@ -1068,7 +1085,6 @@ struct RootView: View {
     /// The fill of a quiet button or row.
     var quiet: Color { look?.tile ?? Color.primary.opacity(0.08) }
 
-    func title(_ t: Topping) -> String { t == .cream ? "Whipped cream" : "Marshmallows" }
     func title(_ b: Blanket) -> String {
         ["plaid": "Red plaid", "snow": "Snowfall", "stripes": "Green stripes", "hearts": "Pink hearts", "night": "Night sky", "knit": "Knitted"][b.rawValue] ?? b.rawValue
     }
@@ -1079,8 +1095,12 @@ struct RootView: View {
     func title(_ p: Phones) -> String {
         ["classic": "Usual headphones", "cat": "Cat ears", "bear": "Bear ears", "frog": "Frog", "fluffy": "Fluffy", "sprout": "Sprout"][p.rawValue] ?? p.rawValue
     }
+    func title(_ c: Cozy) -> String { title(c.cup) + (c.topping == .cream ? " with whipped cream" : " with marshmallows") }
+    func title(_ l: Laptop) -> String {
+        ["classic": "Usual laptop", "heart": "Pink heart", "star": "Night star", "leaf": "Mint sprout", "cloud": "Sky cloud", "paw": "Paw print"][l.rawValue] ?? l.rawValue
+    }
     func title(_ s: Snack) -> String {
-        ["popcorn": "Popcorn", "candy": "Candy", "fries": "Fries", "iceCream": "Ice cream", "cookies": "Cookie", "cocoa": "Cocoa and a blanket"][s.rawValue] ?? s.rawValue
+        ["popcorn": "Popcorn", "candy": "Candy", "fries": "Fries", "iceCream": "Ice cream", "chips": "Chips", "cocoa": "Cocoa and a blanket"][s.rawValue] ?? s.rawValue
     }
     func title(_ n: Nightcap) -> String {
         ["classic": "Usual nightcap", "night": "Night sky", "cloud": "Clouds", "candy": "Candy stripes", "dots": "Mint dots", "bee": "Bee"][n.rawValue] ?? n.rawValue

@@ -1685,8 +1685,8 @@ final class Pet {
     }
 
     /// Cocoa: how far into a sip it is (0 = mug in its lap, 1 = at its mouth). One every 15 seconds, each pet at its own time.
-    /// Watches videos under its blanket with cocoa: when that's its snack, or all winter if it hasn't picked one.
-    var cozyMovie: Bool { outfit.gear?.snack.map { $0 == .cocoa } ?? world.cozyMovie }
+    /// Watches videos under its blanket with cocoa: the usual, unless it has another snack.
+    var cozyMovie: Bool { (outfit.gear?.snack ?? .cocoa) == .cocoa }
 
     var sipping: Double {
         let c = (popT + Double(petIndex) * 4.7).truncatingRemainder(dividingBy: 15)

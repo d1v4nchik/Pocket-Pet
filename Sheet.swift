@@ -59,7 +59,7 @@ func renderSheet(_ path: String, only: String? = nil) {
             for (fn, f) in frames { add(kn + fn, .sheep) { $0.stance = .sit; $0.prop = .popcorn; $0.tailUp = false; f(&$0); kit(&$0) } }
         }
     }
-    if only == "cozy" {                // movie nights in winter: every pet with its blanket and cocoa, and mid-sip in a hat
+    if only == "cozy" {                // movie nights: every pet with its blanket and cocoa, and mid-sip in a hat
         for sp in Species.allCases {
             add(sanitize(sp.title), sp) { $0.stance = .sit; $0.prop = .cocoa; $0.eyes = .up }
             add("SIP", sp) { $0.stance = .sit; $0.prop = .cocoa; $0.sip = 4; $0.eyes = .happy; $0.outfit.hat = .santa }
@@ -324,7 +324,7 @@ func renderSheet(_ path: String, only: String? = nil) {
     w.ui.tab = tab >= 10 ? 3 : tab          // 11-13: Settings with a calendar way open
     if tab >= 10 && tab < 20 { w.ui.calWay = tab - 10 }
     if tab == 30 { w.ui.tab = 1; w.ui.closetPart = 3 }                                     // 30: the closet's movie night
-    if tab >= 31 && tab <= 33 { w.ui.tab = 1; w.ui.closetPart = 4; w.ui.gearPart = tab - 31 }        // 31-33: its headphones, snack and nightcap
+    if tab >= 31 && tab <= 34 { w.ui.tab = 1; w.ui.closetPart = tab == 32 ? 3 : 4; w.ui.gearPart = tab - 31 }        // 31-34: its headphones, snack, nightcap and laptop
     if tab == 40 { w.ui.tab = 0; w.ui.choosing = true }                                    // 40: every pet, after the Pets tab's +
     if tab == 41 { w.ui.tab = 0; w.ui.pointed = w.pet.id }                                 // 41: the cursor on your main pet, with its x
     if tab == 42 || tab == 43 {                                                            // 42: three more pets out (not saved); 43: after the +

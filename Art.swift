@@ -45,7 +45,8 @@ enum Col: UInt8, CaseIterable {
          witchDark, witchLight,                  // ... and its big floppy witch hat
          pomDark, pomPith,                       // the pomegranate's deep red and its pale walls
          grass, grassLight, grassDark, grassLine, // the grass Puff grazes on: a dark green line of its own, no outline
-         capTrim, capShade, catBand, fluff, fluffLight, fluffDark, mint, mintDeep      // a nightcap's trim and stripes; the closet's other headphones, snacks and nightcaps (Gear.swift)
+         capTrim, capShade, catBand, fluff, fluffLight, fluffDark, mint, mintDeep,     // a nightcap's trim and stripes; the closet's other headphones, snacks and nightcaps (Gear.swift)
+         lapLid, lapEdge, lapKeys, lapGlow, lapLogo     // a laptop, in its usual look
 }
 
 private let baseHex: [Col: UInt32] = [
@@ -56,7 +57,7 @@ private let baseHex: [Col: UInt32] = [
     .mouth: 0x8a3b45, .tongue: 0xff8a9b,
     .wing: 0xeef1f5, .wingDark: 0xa9b3c1, .beak: 0xff9a2e, .beakDark: 0xd36f12, .feet: 0xff9a2e,
     .ring: 0xffffff, .speculum: 0x4f7be0,
-    .heart: 0xff5f80, .lapDark: 0x4b5161, .lapLight: 0x9aa3b5, .screen: 0x8fe3ff,
+    .heart: 0xff5f80, .lapDark: 0x4b5161, .lapLight: 0x9aa3b5, .lapLid: 0x4b5161, .lapEdge: 0x9aa3b5, .lapKeys: 0x9aa3b5, .lapGlow: 0x8fe3ff, .lapLogo: 0x9aa3b5, .screen: 0x8fe3ff,
     .popRed: 0xe5504f, .popCream: 0xfff4d6, .popYellow: 0xffcf4a,
     .star: 0xffe066, .zzz: 0x9fb0ff, .sweat: 0x7cc8ff, .note: 0xa57cff, .ink2: 0x7a6f7e,
     .umbA: 0xff7f9b, .umbB: 0xfff0f5, .handle: 0x7a5236, .phones: 0x4a4458, .phonesPad: 0xff7fb2,

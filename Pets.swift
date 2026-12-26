@@ -33,7 +33,7 @@ struct Outfit: Codable, Equatable {
     var glasses = Glasses.none
     var neck = Neckwear.none
     var cozy: Cozy? = nil           // its blanket and cup for movie nights (Cozy.swift); nil, also in anything saved before: the usual ones
-    var gear: Gear? = nil           // its headphones, movie snack and nightcap (Gear.swift); nil: the usual ones
+    var gear: Gear? = nil           // its headphones, laptop, movie snack and nightcap (Gear.swift); nil: the usual ones
 }
 
 struct Pose {
@@ -398,10 +398,18 @@ enum Species: String, CaseIterable, Identifiable, Codable {
 // MARK: - Props
 
 func drawLaptop(_ c: inout Canvas, lx: Int, g: Int) {
-    c.thick(lx + 9, g - 2, lx + 11, g - 11, 1, .screen)
-    c.thick(lx + 10, g - 1, lx + 12, g - 11, 2, .lapDark)
-    c.hline(lx, lx + 10, g, .lapDark)
-    c.hline(lx, lx + 9, g - 1, .lapLight)
+    c.thick(lx + 9, g - 2, lx + 11, g - 11, 1, .lapGlow)
+    c.thick(lx + 10, g - 1, lx + 12, g - 11, 2, .lapLid)
+    c.hline(lx, lx + 10, g, .lapLid)
+    c.hline(lx, lx + 9, g - 1, .lapKeys)
+}
+
+/// The same laptop from the front, for the pets that sit facing you: the back of its lid towards you, a light edge along the
+/// top and a little logo in the middle, the keyboard below. 17 wide; `bottom`: the keyboard's last row.
+func drawLaptopFront(_ c: inout Canvas, cx: Int, bottom: Int) {
+    c.rect(cx - 6, bottom - 7, 13, 6, .lapLid)
+    c.hline(cx - 6, cx + 6, bottom - 8, .lapEdge); c.set(cx, bottom - 4, .lapLogo)
+    c.rect(cx - 8, bottom - 1, 17, 2, .lapKeys)
 }
 
 func drawPopcorn(_ c: inout Canvas, bx: Int, g: Int) {
@@ -1764,9 +1772,7 @@ private func drawSittingTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
     // (headDY 99: just the face, for the Pets tab's picture)
     if p.prop == .laptop && p.headDY != 99 {
         let tap = p.arm == .tap
-        c.rect(cx - 6, g - 9, 13, 7, .lapDark)                                         // the lid
-        c.hline(cx - 6, cx + 6, g - 9, .lapLight); c.set(cx, g - 6, .lapLight)          // its edge and a little logo
-        c.rect(cx - 8, g - 2, 17, 2, .lapLight)                                        // the keyboard
+        drawLaptopFront(&c, cx: cx, bottom: g - 1)
         let up = Int(p.phase * 10) % 2 == 0
         c.rect(cx - 9, g - 4 - (tap && up ? 1 : 0), 3, 2, .body); c.rect(cx + 7, g - 4 - (tap && !up ? 1 : 0), 3, 2, .body)
     }
@@ -2510,9 +2516,7 @@ private func drawSharkFront(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         // typing, like the turtle: the laptop in front of it, the back of its screen towards you; its face peeks over
         // the lid and its fins rest on the keyboard either side, tapping away
         let tap = p.arm == .tap
-        c.rect(ox + 3, oy + 11, 15, 6, .lapDark)                                       // the lid
-        c.hline(ox + 3, ox + 17, oy + 11, .lapLight); c.set(cx, oy + 14, .lapLight)     // its top edge and a little logo
-        c.rect(ox + 1, g - 1, 19, 2, .lapLight)                                        // the keyboard
+        drawLaptopFront(&c, cx: cx, bottom: g)
         let up = Int(p.phase * 10) % 2 == 0
         let fin: [Character: Col] = ["B": .body, "D": .bodyShade]
         c.sprite(ox, g - 4 - (tap && up ? 1 : 0), [".BB", "BBB", "DBB"], fin)
@@ -3790,12 +3794,10 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         }
         if p.arm == .raised && hoof == nil { hoof = (ox + 20, oy + 9) }       // a wave (typing: hooray, done!)
         if p.prop == .laptop {
-            // the same laptop everyone has, from the front: dark lid with a light edge and a little logo, the light
-            // keyboard on its lap below; its hooves rest on the keyboard's two ends, tapping in turn
+            // the same laptop everyone has, from the front, the keyboard on its lap; its hooves
+            // rest on its two ends, tapping in turn
             let tap = p.arm == .tap, up = Int(p.phase * 10) % 2 == 0
-            c.rect(cx - 6, g - 7, 13, 5, .lapDark)
-            c.hline(cx - 6, cx + 6, g - 7, .lapLight); c.set(cx, g - 5, .lapLight)
-            c.rect(cx - 8, g - 2, 17, 2, .lapLight)
+            drawLaptopFront(&c, cx: cx, bottom: g - 1)
             for (hx, lift) in [(cx - 10, tap && up ? 1 : 0), (cx + 8, tap && !up ? 1 : 0)] where !(hoof != nil && hx > cx) {
                 c.rect(hx, g - 4 - lift, 3, 2, .mark2); c.hline(hx, hx + 2, g - 4 - lift, .markShade)
             }
