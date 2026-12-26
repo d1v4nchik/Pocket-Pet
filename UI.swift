@@ -99,40 +99,72 @@ struct SwipePages: ViewModifier {
     let start: () -> Void
     let turn: (Int) -> Void
     @State private var drag: CGFloat = 0
+    @State private var grabbed: CGFloat = 0         // how far off its page the row was when the fingers took it
+    @State private var spot = Slide.Spot()
     func body(content: Content) -> some View {
         content
-            .offset(x: CGFloat(from) * -50 + drag)
+            .modifier(Slide(x: CGFloat(from) * -50 + drag, spot: spot))
             .frame(width: 246, alignment: .leading)
             .padding(.horizontal, 3).padding(.vertical, 8)          // room for the art around a tile
             .clipped()
-            .background(SwipeCatcher(move: { x in
-                if drag == 0 { start() }
-                let edge = x > 0 ? page == 0 : page == pages - 1    // nothing further that way: it gives a little and springs back
-                drag = edge ? x / 4 : max(-250, min(250, x))
-            }, end: { way in
-                smoothly { drag = 0; turn(max(0, min(pages - 1, page + way))) }
+            .background(SwipeCatcher(begin: {
+                start()
+                grabbed = spot.x + CGFloat(from) * 50               // it may still be sliding: take it from where it is
+                hold(grabbed)
+            }, move: { hold(grabbed + $0) }, end: { way, speed in
+                let to = max(0, min(pages - 1, page + way))
+                // it goes on as fast as the fingers let go of it, and slows down on its page
+                let left = CGFloat(page - to) * 250 - drag
+                let push = abs(left) < 1 ? 0 : max(0, min(12, speed / left))
+                let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                withAnimation(still ? nil : .interpolatingSpring(mass: 1, stiffness: 200, damping: 28.5, initialVelocity: push)) {
+                    drag = 0
+                    if to != page { turn(to) }
+                }
             }))
             .padding(.horizontal, -3).padding(.vertical, -8)
+    }
+    private func hold(_ x: CGFloat) {
+        let edge = x > 0 ? page == 0 : page == pages - 1            // nothing further that way: it gives a little and springs back
+        var now = Transaction()
+        now.disablesAnimations = true
+        withTransaction(now) { drag = edge ? x / 4 : max(-250, min(250, x)) }
+    }
+}
+
+/// Moves the row, and remembers where it is on the screen right now, also halfway through a slide.
+struct Slide: GeometryEffect {
+    final class Spot { var x: CGFloat = 0 }
+    var x: CGFloat
+    let spot: Spot
+    var animatableData: CGFloat { get { x } set { x = newValue } }
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        spot.x = x
+        return ProjectionTransform(CGAffineTransform(translationX: x, y: 0))
     }
 }
 
 /// Two-finger swipes to the side that begin over this view. Up and down goes on to whatever scrolls that way.
 struct SwipeCatcher: NSViewRepresentable {
+    let begin: () -> Void
     let move: (CGFloat) -> Void
-    let end: (Int) -> Void          // -1: a page back, 1: a page on, 0: stay
+    let end: (Int, CGFloat) -> Void         // -1: a page back, 1: a page on, 0: stay; and how fast it was going, in points a second
     func makeNSView(context: Context) -> Catcher { Catcher() }
-    func updateNSView(_ v: Catcher, context: Context) { v.move = move; v.end = end }
+    func updateNSView(_ v: Catcher, context: Context) { v.begin = begin; v.move = move; v.end = end }
 
     final class Catcher: NSView {
-        var move: (CGFloat) -> Void = { _ in }, end: (Int) -> Void = { _ in }
+        var begin: () -> Void = {}, move: (CGFloat) -> Void = { _ in }, end: (Int, CGFloat) -> Void = { _, _ in }
+        private enum Stage { case idle, deciding, swiping, gliding }
+        private var stage = Stage.idle
         private var monitor: Any?
-        private var gone = CGSize.zero, last = (dx: CGFloat(0), t: 0.0)
-        private var watching = false, sideways = false
+        private var gone = CGSize.zero
+        private var trail: [(t: Double, x: CGFloat)] = []       // the last moments of the swipe, for its speed
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if let monitor { NSEvent.removeMonitor(monitor) }
+            stage = .idle
             monitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
                 self?.takes(e) == true ? nil : e
             }
@@ -141,25 +173,35 @@ struct SwipeCatcher: NSViewRepresentable {
 
         /// Whether the event is part of a swipe to the side. The Mac has already turned it around for natural scrolling.
         private func takes(_ e: NSEvent) -> Bool {
-            if e.phase.contains(.began) {
-                watching = e.window != nil && e.window === window && bounds.contains(convert(e.locationInWindow, from: nil))
-                sideways = false; gone = .zero; last = (0, 0)
+            if !e.momentumPhase.isEmpty { return stage == .gliding }        // the glide after a swipe: the row has its own
+            if e.phase.contains(.mayBegin) || e.phase.contains(.began) {
+                if stage == .swiping { end(0, 0) }
+                let here = e.window != nil && e.window === window && bounds.contains(convert(e.locationInWindow, from: nil))
+                stage = here ? .deciding : .idle
+                gone = .zero; trail = []
             }
-            guard watching else { return false }
-            if !e.momentumPhase.isEmpty { return sideways }          // the glide after a swipe: it has settled already
+            guard stage == .deciding || stage == .swiping else { return false }
+            let over = e.phase.contains(.ended) || e.phase.contains(.cancelled)
             gone.width += e.scrollingDeltaX; gone.height += e.scrollingDeltaY
-            if !sideways && abs(gone.width) + abs(gone.height) > 4 {
-                if abs(gone.width) > abs(gone.height) { sideways = true } else { watching = false }
+            if stage == .deciding {
+                let (w, h) = (abs(gone.width), abs(gone.height))
+                if w > 3 && w > h { stage = .swiping; gone.width = 0; begin() }     // from here on, so the row doesn't jump
+                else if over || h > 12 { stage = .idle }
+                if stage != .swiping { return false }
             }
-            guard sideways else { return false }
-            if e.phase.contains(.ended) || e.phase.contains(.cancelled) {
-                let flick = e.timestamp - last.t < 0.1 && abs(last.dx) > 3 && last.dx * gone.width > 0
-                let far = abs(gone.width) > 80 || flick && abs(gone.width) > 12
-                end(!far || e.phase.contains(.cancelled) ? 0 : gone.width < 0 ? 1 : -1)
-            } else {
-                if e.scrollingDeltaX != 0 { last = (e.scrollingDeltaX, e.timestamp) }
+            if !over {
+                trail.removeAll { e.timestamp - $0.t >= 0.08 }
+                trail.append((t: e.timestamp, x: gone.width))
                 move(gone.width)
+                return true
             }
+            stage = .gliding
+            var speed: CGFloat = 0
+            if let a = trail.first, let b = trail.last, b.t > a.t, e.timestamp - b.t < 0.08 { speed = (b.x - a.x) / CGFloat(b.t - a.t) }
+            // where it was heading decides: a short quick flick counts as much as a long slow drag, and going back cancels it
+            let heading = gone.width + speed * 0.15
+            let way = abs(heading) < 60 || heading * gone.width < 0 ? 0 : heading < 0 ? 1 : -1
+            end(e.phase.contains(.cancelled) ? 0 : way, speed)
             return true
         }
     }
