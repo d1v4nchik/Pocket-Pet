@@ -243,14 +243,22 @@ struct SharkTrail {
 
     mutating func draw(_ r: inout FloatRaster, _ kind: Floater, t: Double) {
         switch kind {
-        case .jellyfish: bubbles(&r, t); for (j, s) in Self.school.enumerated() { let p = swimmer(j, s, t, wide: 1.1, back: 1.12); jelly(&r, j, p.x, p.y, t) }
+        case .jellyfish:
+            bubbles(&r, t)
+            for (j, s) in Self.school.enumerated() {
+                let p = swimmer(j, s, t, wide: 1.1, back: 1.12), v = visit(j, t)
+                if v.size > 0.08 { jelly(&r, j, p.x, p.y, t, v.size) }
+                inBubble(&r, j, p.x, p.y + 1, 7.5 * Self.jellies[j], v)
+            }
         case .fishes, .koi:
             bubbles(&r, t)
             for (j, s) in Self.school.enumerated() {
-                let p = swimmer(j, s, t), beat = t * Double(13 + j % 3) + Double(j) * 1.3, pic = (kind == .koi ? koi : fish)[j], half = Double(pic.h) / 2
+                let p = swimmer(j, s, t), beat = t * Double(13 + j % 3) + Double(j) * 1.3, pic = (kind == .koi ? koi : fish)[j], half = Double(pic.h) / 2, v = visit(j, t)
+                defer { inBubble(&r, j, p.x, p.y, Double(pic.w) / 2 + 2, v) }
+                guard v.size > 0.08 else { continue }
                 let squeeze = 0.72 + 0.28 * cos(beat)                // the tail end narrows and widens as it beats
                 let l = Self.lean(p.a)
-                r.turned(pic, p.x, p.y, l.angle - 4 * sin(beat) * .pi / 180, reach: 8.5) { u, v in
+                r.turned(pic, p.x, p.y, l.angle - 4 * sin(beat) * .pi / 180, cell: v.size, reach: 8.5 * max(0.3, v.size)) { u, v in
                     let u = u * l.flip
                     return (u >= -2 ? u + 5 : 3 + (u + 2) / squeeze, v + half)
                 }
@@ -278,6 +286,49 @@ struct SharkTrail {
         }
     }
 
+    /// Each one comes in a bubble that swells till it pops, and springs out of it; a while later the next. When the shark is
+    /// down, they go the same way. `size`: how big it is, `bubble`: how big the bubble round it, `burst`: since that popped.
+    private func visit(_ j: Int, _ t: Double) -> (size: Double, bubble: Double, burst: Double?, gone: Bool) {
+        let from = 0.15 + 0.3 * Double(j), q = t - from, swell = 0.45
+        guard q > 0, from < landed ?? .infinity else { return (0, 0, nil, false) }
+        if q < swell { return (0.45 * ease(q / swell), ease(q / swell), nil, false) }
+        let p = q - swell, size = 1 - 0.55 * exp(-6.5 * p) * cos(15 * p)
+        var e = -1.0
+        if let l = landed { let start: Double = max(l + 0.1 + 0.15 * Double(j), from + swell + 0.3); e = t - start }
+        if e > 0.4 { return (0, 0, e - 0.4, true) }
+        if e > 0 { return (size * (1 - 0.55 * ease(e / 0.3)), ease(e / 0.25), nil, false) }
+        return (size, 0, p, false)
+    }
+
+    /// The bubble one comes or goes in (`big`: from its middle to its rim), the drops as it pops, and what's left at the end.
+    private func inBubble(_ r: inout FloatRaster, _ j: Int, _ x: Double, _ y: Double, _ big: Double, _ v: (size: Double, bubble: Double, burst: Double?, gone: Bool)) {
+        if v.bubble > 0.1 {
+            let rad = big * v.bubble, n = Int(rad), x0 = Int((x * 4).rounded()), y0 = Int((y * 4).rounded())
+            func half(_ row: Int, _ rad: Double) -> Int { Int(max(0, rad * rad - Double(row * row)).squareRoot().rounded()) }
+            for row in -n...n {
+                let out = half(row, rad), next = abs(row) == n ? 0 : max(0, min(out - 1, half(abs(row) + 1, rad)))      // the rim, one cell wide
+                if abs(row) == n { r.fill(x0 - out * 4, y0 + row * 4, (2 * out + 1) * 4, 4, 0xffdff4ff); continue }
+                r.fill(x0 - out * 4, y0 + row * 4, (out - next) * 4, 4, 0xffdff4ff)
+                r.fill(x0 + (next + 1) * 4, y0 + row * 4, (out - next) * 4, 4, 0xffdff4ff)
+                r.fill(x0 - next * 4, y0 + row * 4, (2 * next + 1) * 4, 4, 0x58a9dcf5)
+            }
+            if rad > 3 { r.fill(x0 - (n / 2 + 1) * 4, y0 - (n / 2 + 1) * 4, 8, 4, 0xffffffff); r.fill(x0 - (n / 2 + 1) * 4, y0 - n / 2 * 4, 4, 4, 0xffffffff) }
+        }
+        guard let q = v.burst else { return }
+        if q < 0.2 {
+            for k in 0..<8 {
+                let a = Double(k) * .pi / 4 + 0.3, far = big + 14 * q
+                r.stamp(bubblePics[q < 0.1 && k % 2 == 0 ? 1 : 0], x + cos(a) * far, y + sin(a) * far)
+            }
+        }
+        if v.gone {
+            for k in 0..<3 where q < 0.45 + 0.15 * Double(k) {
+                r.stamp(bubblePics[[2, 1, 1][k]], x + Double(k - 1) * 3.5 + sin(q * 7 + Double(j + k)), y - q * (9 + 3 * Double(k)))
+            }
+        }
+    }
+
+    private static let jellies = [1, 0.8, 0.62, 0.8, 0.62]
     private static let school = [(0.88, -7.0), (0.95, 6.0), (1.2, -1.0), (1.42, -10.0), (1.5, 6.0)]
     private func swimmer(_ j: Int, _ s: (Double, Double), _ t: Double, wide: Double = 1, back: Double = 1) -> (x: Double, y: Double, a: Double) {
         let j = Double(j), d = (s.0 * back + 0.06 * sin(t * 1.9 + j * 1.7)) * Self.speed + 5
@@ -346,8 +397,8 @@ struct SharkTrail {
     private static let glows: [(UInt32, UInt32, UInt32, UInt32)] = [
         (0x5a9cf5, 0x9cc8ff, 0xe2f1ff, 0x425b98), (0xf07fb8, 0xffb3d8, 0xffe4f1, 0x8d4c79), (0x46c8c8, 0x92e8e2, 0xdcfaf6, 0x387181), (0xa66bf0, 0xc79cff, 0xe9d6ff, 0x684295),
     ]
-    private func jelly(_ r: inout FloatRaster, _ j: Int, _ x: Double, _ y: Double, _ t: Double) {
-        let c = Self.glows[j % 4], beat = t * 3.6 + Double(j) * 1.4, big = [1, 0.8, 0.62, 0.8, 0.62][j], q = 0.5 + 0.5 * sin(beat)
+    private func jelly(_ r: inout FloatRaster, _ j: Int, _ x: Double, _ y: Double, _ t: Double, _ size: Double) {
+        let c = Self.glows[j % 4], beat = t * 3.6 + Double(j) * 1.4, big = Self.jellies[j] * size, q = 0.5 + 0.5 * sin(beat)
         let w = (3.3 + 0.9 * q) * big, h = (4.4 - 0.8 * q) * big, left = Int((x * 4).rounded()), top = Int((y * 4).rounded())
         for (reach, a) in [(7.5, UInt32(30)), (6.5, 12), (5.5, 14)] {        // the glow, in rings
             let rr = reach * big * 4
@@ -793,7 +844,8 @@ final class FloatShow {
     func swim(_ middle: CGPoint, tail: CGPoint, down: Bool, _ s: CGFloat, _ dt: Double) -> Bool {
         t += dt; since += dt
         if down && landed == nil { landed = t; trail.landed = t }
-        let gone = landed.map { (t - $0) / 0.9 } ?? 0
+        let popping = [.fishes, .koi, .jellyfish, .bubbles].contains(kind)       // these come and go in bubbles, no fading
+        let gone = landed.map { (t - $0) / (popping ? 2.3 : 0.9) } ?? 0
         guard gone < 1 else { return false }
         let cell = { (p: CGPoint) in (Double((p.x - self.area.minX) / s), Double((self.area.maxY - p.y) / s)) }
         let m = cell(middle)
@@ -803,7 +855,7 @@ final class FloatShow {
         raster.clear()
         trail.draw(&raster, kind, t: t)
         windows[0].view.show(raster, at: CGPoint(x: area.minX + CGFloat(trail.origin.x) * s, y: area.maxY - CGFloat(trail.origin.y) * s), scale: s,
-                             opacity: min(1, t / 0.5) * (1 - gone))
+                             opacity: popping ? 1 : min(1, t / 0.5) * (1 - gone))
         return true
     }
 
