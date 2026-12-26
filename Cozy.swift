@@ -344,16 +344,28 @@ let sipsOffTheFloor: [Species] = [.goose, .giraffe, .parrot]
 
 /// One of those, side on (`p.sip`).
 func drawSip(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, _ pet: (inout Canvas, Pose) -> Anchors) -> Anchors {
-    let from = sp == .parrot ? 11 : 13, mouth = sp == .goose ? (13, 38) : sp == .parrot ? (9, 39) : (11, 39)
+    let from = sp == .parrot ? (p.outfit.drink?.straw == nil ? 9 : 11) : 13, mouth = sp == .goose ? (13, 38) : sp == .parrot ? (9, 39) : (11, 39)
     var q = p
     q.arm = sp == .giraffe ? .rest : .forward; q.prop = .none
     bow(&q, sp)
     let a = pet(&c, q)
     let alone = c, x = cx + from - 3, y = c.h - 8
     drawSnack(&c, x, y, p.outfit, tip: strawTip(p.outfit, x, y, mouth: (cx + mouth.0, mouth.1), p.sip, held: false)?.tip, flow: p.steam)
+    dipIn(&c, alone, p.outfit, y)
     // its line only over the pet: the whole drawing gets its outer one at the very end
     for i in c.px.indices where alone.px[i] == 0 && c.px[i] == Col.outline.rawValue { c.px[i] = 0 }
     return a
+}
+
+/// Its muzzle or beak goes over the near rim into a cup it bows to: the pet is in front of what's in the cup, and the cup's side
+/// is in front of the pet. `y`: where the cup is drawn.
+private func dipIn(_ c: inout Canvas, _ pet: Canvas, _ o: Outfit, _ y: Int) {
+    guard let cup = o.drink, cup.straw == nil else { return }
+    let line = Col.outline.rawValue, was = c
+    for py in 0...(cup == .teacup ? y : y - 1) { for x in 0..<c.w {
+        if pet.get(x, py) != 0 { c.set(x, py, Col(rawValue: pet.get(x, py))!) }
+        else if was.get(x, py) != 0, [(-1, 0), (1, 0), (0, -1), (0, 1)].contains(where: { let v = pet.get(x + $0.0, py + $0.1); return v != 0 && v != line }) { c.set(x, py, .outline) }
+    } }
 }
 
 /// Its head on the way to a cup on the floor, less far when there's a straw.
@@ -362,9 +374,9 @@ private func bow(_ q: inout Pose, _ sp: Species) {
     let k = Double(q.sip) / Double(sipSteps), straw = cup.straw != nil
     func part(_ d: Int) -> Int { Int((Double(d) * k).rounded()) }
     switch sp {
-    case .goose: q.headDX = part(2); q.headDY = part(straw ? 9 : 12)
-    case .giraffe: q.headDX = part(3); q.headDY = part(straw ? 3 : 9)
-    case .parrot: q.headDX = part(straw ? 2 : 3); q.headDY = part(straw ? -2 : 2)
+    case .goose: q.headDX = part(straw ? 2 : 3); q.headDY = part(straw ? 9 : cup == .teacup ? 15 : 13)
+    case .giraffe: q.headDX = part(straw ? 3 : 6); q.headDY = part(straw ? 3 : cup == .teacup ? 8 : 6)
+    case .parrot: q.headDX = part(straw ? 2 : 6); q.headDY = part(straw ? -2 : cup == .teacup ? 1 : 0)
     default: break
     }
 }
@@ -585,8 +597,8 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, bare: Bool
         a = ta; c = t
         drape(&c, own.blanket, back: Hem((42, 26), (43, 25), (44, 24), (46, 23), (48, 21), (50, 19)), front: Hem((42, 28), (44, 30), (47, 30), (50, 28)), threads: 2)
         c.paste(t) { _, y in y <= 41 }
-        let x = p.outfit.drink == nil ? 38 : 40                               // (a drink stands a little further off)
-        drawSnack(&c, x, 44, p.outfit, tip: strawTip(p.outfit, x, 44, mouth: (41, 39), p.sip, held: false)?.tip, flow: p.steam); steamy = (x, 44)
+        let x = p.outfit.drink?.straw == nil ? 38 : 40                        // (one with a straw stands a little further off)
+        drawSnack(&c, x, 44, p.outfit, tip: strawTip(p.outfit, x, 44, mouth: (41, 39), p.sip, held: false)?.tip, flow: p.steam); dipIn(&c, t, p.outfit, 44); steamy = (x, 44)
 
     case .giraffe:
         bow(&q, sp)
@@ -594,7 +606,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, bare: Bool
         a = ta; c = t
         drape(&c, own.blanket, back: Hem((42, 27), (43, 26), (45, 25), (47, 24), (50, 22)), front: Hem((42, 32), (44, 32), (47, 31), (50, 30)), threads: 2)
         c.paste(t) { _, y in y <= 40 }
-        drawSnack(&c, 42, 44, p.outfit, tip: strawTip(p.outfit, 42, 44, mouth: (43, 39), p.sip, held: false)?.tip, flow: p.steam); steamy = (42, 44)
+        drawSnack(&c, 42, 44, p.outfit, tip: strawTip(p.outfit, 42, 44, mouth: (43, 39), p.sip, held: false)?.tip, flow: p.steam); dipIn(&c, t, p.outfit, 44); steamy = (42, 44)
 
     default:
         // the cats, the dog and the fox: turned to face you like their heads are, tail curled out on the floor
