@@ -138,14 +138,9 @@ enum Cup: String, Codable, CaseIterable {
         }
     }
 
-    /// Tipped up to a mouth, a bit and then all the way, as you see it from the front: a shorter side, and its bottom.
-    var tipped: [[String]] {
-        self == .teacup
-            ? [["..GGGGG..", "..WWBWWGG", "..WBYBW.G", "..SWBWSGG", "..SGGGS..", "...SSS..."],
-               ["..GGGGG..", "..WWBWWGG", "..WBYBWGG", "..SGGGS..", "..GWWWG..", "...GGG..."]]
-            : [["hhhhhhhhh", "ggggggddd", "ggghghgdd", "gghhhhhdd", "gggghggdd", ".dgggggd.", "..ddddd.."],
-               ["hhhhhhhhh", "ggggggddd", "ggghghgdd", "ggghhhgdd", "gggghggdd", ".dgggggd.", "..ddddd.."]]
-    }
+    /// The teacup tipped up to a mouth, a bit and then all the way, as you see it from the front: a shorter side, and its bottom.
+    static let tipped = [["..GGGGG..", "..WWBWWGG", "..WBYBW.G", "..SWBWSGG", "..SGGGS..", "...SSS..."],
+                         ["..GGGGG..", "..WWBWWGG", "..WBYBWGG", "..SGGGS..", "..GWWWG..", "...GGG..."]]
 
     /// Nine wide and up to eleven tall, like the other snacks.
     var picture: (rows: [String], map: [Character: Col]) {
@@ -386,8 +381,8 @@ private struct Arms {
 }
 
 /// Its snack in both paws. A drink with a straw stays low and the straw comes up to its mouth. A cup without one comes straight up
-/// to its open mouth and tips there, so from the front its side gets shorter and its bottom comes into view. It takes both paws to
-/// lift a mug; a teacup goes up in one, and the other one keeps the saucer.
+/// to its open mouth. The big mug stays level, in both paws. A teacup goes up in one paw while the other one keeps the saucer, and
+/// tips, so from the front its side gets shorter and its bottom comes into view.
 private func hold(_ c: inout Canvas, _ x: Int, _ y: Int, _ p: Pose, mouth: (x: Int, y: Int), _ arms: Arms) {
     let o = p.outfit, k = Double(p.sip) / Double(sipSteps)
     guard let cup = o.drink, cup.straw == nil, p.sip > 0 else {
@@ -397,7 +392,7 @@ private func hold(_ c: inout Canvas, _ x: Int, _ y: Int, _ p: Pose, mouth: (x: I
         return
     }
     let art = cup.picture, tea = cup == .teacup, top = y + 7 - art.rows.count, cream = tea ? 0 : 4
-    let rise = min(1, k / 0.75), tip = k < 0.7 ? 0 : k < 0.95 ? 1 : 2
+    let rise = min(1, k / 0.75), tip = !tea || k < 0.7 ? 0 : k < 0.95 ? 1 : 2
     func way(_ a: Int, _ b: Int) -> Int { a + Int((Double(b - a) * rise).rounded()) }
     let mid = way(x + 3, mouth.x), rim = way(top + cream, mouth.y + 1)
     if k > 0.45 { c.rect(mouth.x - 1, mouth.y - 1, 3, 3, .mouth) }
@@ -408,9 +403,9 @@ private func hold(_ c: inout Canvas, _ x: Int, _ y: Int, _ p: Pose, mouth: (x: I
         arms.reach(&c, arms.left, (x - 2, y + 4))
     }
     // the cream goes down as the cup comes up, or it would be all over its face
-    let left = tip > 0 ? 0 : max(0, min(cream, rim - mouth.y - 2))
+    let left = max(0, min(cream, rim - mouth.y - 2))
     var m = Canvas(c.w, c.h)
-    m.sprite(mid - 4, rim - left, Array(art.rows[(cream - left)..<cream]) + (tip > 0 ? cup.tipped[tip - 1] : Array(art.rows[cream...].prefix(tea ? 6 : 7))), art.map)
+    m.sprite(mid - 4, rim - left, Array(art.rows[(cream - left)..<cream]) + (tip > 0 ? Cup.tipped[tip - 1] : Array(art.rows[cream...].prefix(tea ? 6 : 7))), art.map)
     c.layer(m)
     if !tea { arms.reach(&c, arms.left, (mid - 6, rim + 3)) }
     arms.reach(&c, arms.right, (mid + (tea ? 4 : 5), rim + (tea ? 2 : 3)))
