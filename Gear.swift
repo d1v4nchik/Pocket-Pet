@@ -71,9 +71,9 @@ enum Snack: String, Codable, CaseIterable {
         case .fries:
             return (["...Y...", ".Y.Y.Y.", "YYdYYdY", "YYdYdYY", "RYdYdYR", "RRYYYRR", "RRRRRRR", "RRRYRRR", ".RRRRR.", ".RRRRR.", ".DDDDD."],
                     ["Y": .popYellow, "d": .cheeseDark, "R": .popRed, "D": .berryDark])
-        case .iceCream:                                    // a tub with two scoops and a cherry
-            return (["...R...", "..MMM..", ".PPMMM.", "PPPPMMM", "PPPPMMM", "BBBBBBB", "WWWWWWW", ".BWBWB.", ".BWBWB.", ".BWBWB.", ".BWBWB."],
-                    ["R": .berry, "P": .bowPink, "M": .mint, "B": .partyBlue, "W": .page])
+        case .iceCream:                                    // a sundae in a glass on a foot: two scoops, chocolate sauce, cream, a cherry and a wafer
+            return (["....R..k.", "...WWWkK.", "..WWWWkK.", ".CCCCMMM.", "PCPCPMMMM", "pPPPPMMMm", "GGGGGGGGG", ".gPPMMMe.", "..gPMMe..", "....g....", "..GggGe.."],
+                    ["R": .berry, "W": .white, "C": .choc, "P": .bowPink, "p": .petal, "M": .cheeseLight, "m": .cheese, "k": .bread, "K": .crust, "G": .fishLight, "g": .glass, "e": .glassEdge])
         case .chips:                                       // an open bag, crimped along the edges, chips poking out of the top
             return (["..CC.CC..", ".CCcCCcC.", "bBbBbBbBb", "BBBBBBBBB", ".BWBBBBB.", ".BWCCCBB.", ".BCCcCCB.", ".BBCCCBB.", ".BBBBBBB.", "BBBBBBBBB", "bBbBbBbBb"],
                     ["B": .chipBag, "b": .note, "W": .zzz, "C": .popYellow, "c": .cheeseDark])
@@ -86,7 +86,7 @@ enum Snack: String, Codable, CaseIterable {
         case .cocoa: return (.white, .hemShade)            // a marshmallow
         case .candy: return (.heart, .page)
         case .fries: return (.popYellow, .cheeseDark)
-        case .iceCream: return (.bowPink, .mint)
+        case .iceCream: return (.bowPink, .cheeseLight)
         case .chips: return (.popYellow, .cheeseDark)
         }
     }
