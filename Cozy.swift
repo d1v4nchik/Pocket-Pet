@@ -36,8 +36,8 @@ private extension Canvas {
 
     /// Takes off the line round the outside, which `outline()` puts back once everything else is drawn.
     mutating func dropOuterLine() {
-        let line = Col.outline.rawValue, steam = Col.steam.rawValue, old = self
-        func open(_ x: Int, _ y: Int) -> Bool { let v = old.get(x, y); return v == 0 || v == steam }
+        let line = Col.outline.rawValue, steam = Col.steam.rawValue, soft = Col.steamSoft.rawValue, old = self
+        func open(_ x: Int, _ y: Int) -> Bool { let v = old.get(x, y); return v == 0 || v == steam || v == soft }
         for y in 0..<h {
             for x in 0..<w where old.px[y * w + x] == line {
                 if open(x - 1, y) || open(x + 1, y) || open(x, y - 1) || open(x, y + 1) { px[y * w + x] = 0 }
@@ -411,11 +411,15 @@ private func hold(_ c: inout Canvas, _ x: Int, _ y: Int, _ p: Pose, mouth: (x: I
     arms.reach(&c, arms.right, (mid + (tea ? 4 : 5), rim + (tea ? 2 : 3)))
 }
 
-/// Two little curls of steam that wander as they rise.
+/// Two thin wisps of steam, one after the other: each leaves the cup, bends one way and then the other as it rises, and fades.
 private func drawSteam(_ c: inout Canvas, _ x: Int, _ y: Int, frame: Int) {
-    let curls: [[(Int, Int)]] = [[(1, 2), (2, 3), (1, 4), (5, 2), (4, 3)], [(2, 2), (1, 3), (2, 4), (4, 2), (5, 3), (4, 4)],
-                                 [(2, 2), (3, 3), (2, 4), (5, 2), (5, 3), (6, 4)], [(1, 2), (2, 3), (3, 4), (4, 2), (4, 3), (5, 4)]]
-    for (dx, dy) in curls[((frame % 4) + 4) % 4] { c.set(x + dx, y - dy, .steam) }
+    let bend = [0, 0, 1, 1, 1, 0, 0, -1, -1, -1, 0, 0], loop = 16
+    for (at, late, way) in [(1, 0, 1), (4, 8, -1)] {
+        let head = (((frame + late) % loop) + loop) % loop
+        for up in max(0, head - 5)...max(0, head) where up < bend.count && head - up >= 0 {
+            c.set(x + at + bend[up] * way, y - up, up > 6 || up == head || up == head - 5 ? .steamSoft : .steam)
+        }
+    }
 }
 
 /// A piece on its own, from rows of cells.
@@ -619,7 +623,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, bare: Bool
         c.paste(t) { _, y in y <= (bare && q.outfit.neck != .none ? 38 : 36) }
         hold(&c, 30, 42, p, mouth: (33, dog || sp == .fox ? 36 : 35), Arms(left: (27, 43), right: (38, 43), fur: .body, paw: paw))
     }
-    if let s = steamy, p.sip == 0, p.outfit.steams { drawSteam(&c, s.x + 1, s.y - 3, frame: p.steam) }
+    if let s = steamy, p.sip == 0, p.outfit.steams { drawSteam(&c, s.x + 1, s.y - (p.outfit.drink == .teacup ? 3 : 5), frame: p.steam) }
 
     c.dropOuterLine()
     let dx = cx - 32, dy = out.h - c.h

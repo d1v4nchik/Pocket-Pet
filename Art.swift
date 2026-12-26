@@ -40,6 +40,7 @@ enum Col: UInt8, CaseIterable {
          lanRed, lanRib, lanDark, lanWarm, lanGlow, lanGold,        // Lunar New Year lanterns
          balloonRed, balloonYellow, balloonBlue,                    // the tortoise's balloons
          confGold, confPink, confBlue, confGreen,        // New Year's confetti: no outline either
+         steamSoft,                              // where steam fades: see-through, no outline
          heartSoft,                              // the goose's little drawn heart: soft pink, no outline
          santaDark, santaLight, santaCuff,       // Puff's little Santa hat: its shading and the cuff's shadow
          witchDark, witchLight,                  // ... and its big floppy witch hat
@@ -97,7 +98,7 @@ private let baseHex: [Col: UInt32] = [
     .balloonRed: 0xf0504a, .balloonYellow: 0xffcf3f, .balloonBlue: 0x3f9bea,
     .grass: 0x7cc65e, .grassLight: 0xb4e27c, .grassDark: 0x55a552, .grassLine: 0x35734a,
     .confGold: 0xffd84a, .confPink: 0xff7eb0, .confBlue: 0x6fb9ff, .confGreen: 0x8fe0a0,
-    .heartSoft: 0xf28bb0, .santaDark: 0xb83a3e, .santaLight: 0xf27a6e, .santaCuff: 0xc9cbd8, .witchDark: 0x5c36a0, .witchLight: 0x9e76e8,
+    .steamSoft: 0xfffffe, .heartSoft: 0xf28bb0, .santaDark: 0xb83a3e, .santaLight: 0xf27a6e, .santaCuff: 0xc9cbd8, .witchDark: 0x5c36a0, .witchLight: 0x9e76e8,
     .pomDark: 0x5a0512, .pomPith: 0xf9d3b4,
     .bookCover: 0x3b3a6e, .spin1: 0x6e52d0, .spin2: 0xa48fe8, .spin3: 0xd2c8f4,     // pastel lavender spinner
 ]
@@ -113,6 +114,9 @@ func makePalette(_ overrides: [Col: UInt32] = [:]) -> [CGColor] {
         case .smear, .smearFaint:
             let coat = cgColor(overrides[.body] ?? baseHex[.body] ?? 0xffffff)
             return coat.copy(alpha: col == .smear ? 0.5 : 0.22) ?? coat
+        case .steam, .steamSoft:
+            let white = cgColor(baseHex[col] ?? 0xffffff)
+            return white.copy(alpha: col == .steam ? 0.85 : 0.4) ?? white
         default:
             return cgColor(overrides[col] ?? baseHex[col] ?? 0xff00ff)
         }
@@ -322,7 +326,7 @@ struct Canvas {
     /// The colours that get an outline round them: all but the thin lines, smears, steam, feathers, pompoms and confetti. (Looked
     /// up for every cell of every drawing, so it's made once.)
     private static let solidCells: [Bool] = {
-        let thin: Set<Col> = [.propLine, .fluff, .fluffLight, .fluffDark, .whisker, .spin1, .spin2, .spin3, .smear, .smearFaint, .heartSoft, .steam,
+        let thin: Set<Col> = [.propLine, .fluff, .fluffLight, .fluffDark, .whisker, .spin1, .spin2, .spin3, .smear, .smearFaint, .heartSoft, .steam, .steamSoft,
                               .plume, .plumeShade, .plumeStem, .plumeLine, .quill, .confGold, .confPink, .confBlue,
                               .confGreen, .grass, .grassLight, .grassDark, .grassLine]
         let thinCells = Set(thin.map(\.rawValue)).union(Col.floatSoftA.rawValue...Col.floatSoftN.rawValue)

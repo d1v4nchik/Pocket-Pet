@@ -2780,7 +2780,7 @@ final class Pet {
             if cozyMovie {
                 p.stance = .sit; p.prop = .cocoa; p.bob = 0; p.tailUp = false
                 p.sip = stillness == 2 ? 0 : Int((sipping * Double(sipSteps)).rounded())
-                p.steam = stillness == 2 ? 0 : Int(popT * 1.5)
+                p.steam = stillness == 2 ? 0 : Int(popT * 3)
                 p.eyes = p.sip > sipSteps / 2 ? .happy : blink ? .closed : .up
                 break
             }
