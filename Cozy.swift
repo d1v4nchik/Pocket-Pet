@@ -380,56 +380,30 @@ private struct Arms {
     }
 }
 
-private extension Arms {
-    /// Lifts something: the arm comes up from the elbow in one piece, a round paw (three cells, its middle at `to`) over the edge
-    /// of it. On its own fur the arm runs on into the body, without a line across.
-    func lift(_ c: inout Canvas, elbow: (Int, Int), _ to: (Int, Int)) {
-        var m = Canvas(c.w, c.h)
-        m.thick(elbow.0, elbow.1, to.0 - (elbow.0 < to.0 ? 1 : 0), to.1, 2, fur)
-        m.rect(to.0 - 1, to.1 - 1, 3, 3, paw)
-        for x in [to.0 - 1, to.0 + 1] { m.set(x, to.1 - 1, .clear) }
-        let under = [c.get(elbow.0, elbow.1 + 1), c.get(elbow.0 + 1, elbow.1 + 1)]
-        c.layer(m)
-        for (i, v) in under.enumerated() where [Col.body, .bodyShade, .belly, fur].map(\.rawValue).contains(v) { c.set(elbow.0 + i, elbow.1 + 1, fur) }
-    }
-}
-
-/// Its snack in both paws. A drink with a straw stays low and the straw comes up to its mouth. A cup without one comes straight up
-/// to its open mouth. The big mug stays level, in both paws. A teacup goes up in one paw while the other one keeps the saucer, and
-/// tips, so from the front its side gets shorter and its bottom comes into view.
+/// Its snack in both paws. A drink with a straw stays low and the straw comes up to its mouth. The big mug goes up a little, cream
+/// and all, and its face to the cream. A teacup goes up in one paw to its open mouth, while the other one keeps the saucer, and tips,
+/// so from the front its side gets shorter and its bottom comes into view.
 private func hold(_ c: inout Canvas, _ x: Int, _ y: Int, _ p: Pose, mouth: (x: Int, y: Int), _ arms: Arms) {
     let o = p.outfit, k = Double(p.sip) / Double(sipSteps)
-    guard let cup = o.drink, cup.straw == nil, p.sip > 0 else {
+    guard o.drink == .teacup, p.sip > 0 else {
         let straw = strawTip(o, x, y, mouth: mouth, p.sip, held: true), up = straw?.up ?? Int((k * 4).rounded())
         for (from, to) in [(arms.left, x - 3), (arms.right, x + 8)] { arms.reach(&c, from, (to, y + 3 - up)) }
         drawSnack(&c, x, y - up, o, tip: straw?.tip, flow: p.steam)
         return
     }
-    let art = cup.picture, tea = cup == .teacup, top = y + 7 - art.rows.count, cream = tea ? 0 : 4
-    let rise = min(1, k / 0.75), tip = !tea || k < 0.7 ? 0 : k < 0.95 ? 1 : 2
+    let art = Cup.teacup.picture, top = y + 7 - art.rows.count
+    let rise = min(1, k / 0.75), tip = k < 0.7 ? 0 : k < 0.95 ? 1 : 2
     func way(_ a: Int, _ b: Int) -> Int { a + Int((Double(b - a) * rise).rounded()) }
-    let mid = way(x + 3, mouth.x), rim = way(top + cream, mouth.y + 1)
+    let mid = way(x + 3, mouth.x), rim = way(top, mouth.y + 1)
     if k > 0.45 { c.rect(mouth.x - 1, mouth.y - 1, 3, 3, .mouth) }
-    if tea {
-        var m = Canvas(c.w, c.h)
-        m.sprite(x - 1, top + 5, Array(art.rows.suffix(2)), art.map)
-        c.layer(m)
-        arms.reach(&c, arms.left, (x - 2, y + 4))
-    }
-    // the cream goes down as the cup comes up, or it would be all over its face
-    let left = max(0, min(cream, rim - mouth.y - 2))
     var m = Canvas(c.w, c.h)
-    m.sprite(mid - 4, rim - left, Array(art.rows[(cream - left)..<cream]) + (tip > 0 ? Cup.tipped[tip - 1] : Array(art.rows[cream...].prefix(tea ? 6 : 7))), art.map)
+    m.sprite(x - 1, top + 5, Array(art.rows.suffix(2)), art.map)
     c.layer(m)
-    if tea { arms.reach(&c, arms.right, (mid + 4, rim + 2)); return }
-    let low = min(rim + 9, c.h - 5), wide = arms.left.0 < mid - 7                          // (flippers and wings come in from the side)
-    arms.lift(&c, elbow: wide ? arms.left : (mid - 7, low), (mid - 5, rim + 4))
-    arms.lift(&c, elbow: wide ? arms.right : (mid + 6, low), (mid + 5, rim + 4))
-    // no single cells of cloth left over between two lines
-    let line = Col.outline.rawValue, was = c
-    for y in rim...(low + 2) { for x in Array((mid - 12)...(mid - 5)) + Array((mid + 5)...(mid + 12)) where was.get(x, y) != 0 {
-        if [was.get(x - 1, y), was.get(x + 1, y), was.get(x, y - 1), was.get(x, y + 1)].allSatisfy({ $0 == line || $0 == 0 }) { c.set(x, y, .outline) }
-    } }
+    arms.reach(&c, arms.left, (x - 2, y + 4))
+    m = Canvas(c.w, c.h)
+    m.sprite(mid - 4, rim, tip > 0 ? Cup.tipped[tip - 1] : Array(art.rows.prefix(6)), art.map)
+    c.layer(m)
+    arms.reach(&c, arms.right, (mid + 4, rim + 2))
 }
 
 /// Two thin wisps of steam, one after the other: each leaves the cup, bends one way and then the other as it rises, and fades.
