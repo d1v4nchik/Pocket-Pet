@@ -550,7 +550,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, bare: Bool
             if !p.phones { h.hline(30, 33, 19 + drop, .outline) }
         }
         c.paste(h) { _, _ in true }
-        hold(&c, drinks ? 29 : 30, 44, p, mouth: (32, 40), Arms(left: (26, 45), right: (38, 45), fur: .body, paw: .feet))
+        hold(&c, drinks ? 29 : 30, 44, p, mouth: (32, 40), Arms(left: (26, 45), right: (38, 45), fur: .bodyShade, paw: .feet))
 
     case .redPanda, .sheep, .bat:
         // they already sit facing you (Puff up a bit for a drink, its mouth clear of the cup)
@@ -608,6 +608,8 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, bare: Bool
         let dog = sp == .dalmatian
         let tuft: Col = sp == .fox ? .belly : sp == .siamese || sp == .calico ? .mark : .body
         let paw: Col = sp == .siamese ? .mark : .body
+        // one color all the way down, and not the belly's or the mug's: dark legs, or a shade darker on a white coat
+        let limb: Col = sp == .siamese ? .mark : sp == .calico || dog ? .bodyShade : .body
         var tail = piece(c, sp == .siamese ? .mark : .body, [(49, 41, 48), (50, 41, 47)])
         for (x, y) in [(47, 47), (48, 47), (47, 48), (48, 48), (46, 49), (47, 49), (48, 49), (46, 50), (47, 50)] { tail.set(x, y, tuft) }
         c.layer(tail)
@@ -621,7 +623,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, bare: Bool
               open: (Hem((38, 32), (42, 30), (50, 28)), Hem((38, 34), (42, 36), (50, 38))))
         c.hline(32, 34, 38, dog ? .body : .belly)
         c.paste(t) { _, y in y <= (bare && q.outfit.neck != .none ? 38 : 36) }
-        hold(&c, 30, 42, p, mouth: (33, dog || sp == .fox ? 36 : 35), Arms(left: (27, 43), right: (38, 43), fur: .body, paw: paw))
+        hold(&c, 30, 42, p, mouth: (33, dog || sp == .fox ? 36 : 35), Arms(left: (27, 43), right: (38, 43), fur: limb, paw: limb))
     }
     if let s = steamy, p.sip == 0, p.outfit.steams { drawSteam(&c, s.x + 1, s.y - (p.outfit.drink == .teacup ? 3 : 5), frame: p.steam) }
 
