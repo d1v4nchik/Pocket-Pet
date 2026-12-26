@@ -89,6 +89,19 @@ struct GlassGroup<Content: View>: View {
     }
 }
 
+/// The x over a row of pets, and where along the row the cursor is (nil: it left).
+struct HomeButtons<X: View>: ViewModifier {
+    let point: (CGFloat?) -> Void
+    let button: X
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .topLeading) { button }
+            .onContinuousHover { at in
+                if case .active(let p) = at { point(p.x) } else { point(nil) }
+            }
+    }
+}
+
 struct Pixel: View {
     let img: NSImage
     var body: some View { Image(nsImage: img).interpolation(.none).resizable().aspectRatio(contentMode: .fit) }
@@ -811,6 +824,7 @@ struct RootView: View {
                             addPet(world, size).allowsHitTesting(from + 5 > count).accessibilityHidden(from + 5 <= count)
                         }
                     }
+                    .modifier(homeButtons(world, from, size, gap))
                     arrow("chevron.right", "More of your pets", height: size) { smoothly { m.minePage = (page + 1) % pages } }
                 }
             } else {
@@ -820,6 +834,7 @@ struct RootView: View {
                         addPet(world, size)
                     }
                 }
+                .modifier(homeButtons(world, 0, size, gap))
             }
             if let p = world.pets.first(where: { $0.id == m.renaming }) {
                 TextField(p.species.title, text: Binding(get: { m.names[p.id] ?? p.name }, set: { m.names[p.id] = $0 }))
@@ -844,9 +859,6 @@ struct RootView: View {
                  snow: p === pet ? Species.allCases.firstIndex(of: p.species) : nil) {
                 smoothly { lookAfter(world, p, insteadOf: pet) }
             }
-            .overlay(alignment: .bottomTrailing) {          // the season's art lies along the top
-                if several && m.pointed == p.id { homeButton(world, p) }
-            }
             Button { startRenaming(world, p) } label: {
                 Text(p.name).font(.system(size: 11, weight: p === pet ? .semibold : .regular))
                     .foregroundStyle(p === pet ? .primary : .secondary)
@@ -855,9 +867,6 @@ struct RootView: View {
             }
             .buttonStyle(.plain)
             .help("Rename \(p.name)")
-        }
-        .onHover { over in
-            if over { m.pointed = p.id } else if m.pointed == p.id { m.pointed = nil }
         }
         .contextMenu {
             Button("Rename \(p.name)") { startRenaming(world, p) }
@@ -886,6 +895,21 @@ struct RootView: View {
             .padding(.horizontal, 3).padding(.vertical, 8)          // room for the art around a tile
             .clipped()
             .padding(.horizontal, -3).padding(.vertical, -8)
+    }
+
+    /// Finds the pet under the cursor in a row of them and puts its x on top of the whole row: in the shared glass layer
+    /// (GlassGroup) the tile's own glass would cover it. The row follows the cursor itself, so the x can't take it away.
+    func homeButtons(_ world: World, _ from: Int, _ size: CGFloat, _ gap: CGFloat) -> HomeButtons<some View> {
+        let step = size + gap
+        return HomeButtons(point: { x in
+            let i = x.map { from + Int(max(0, $0) / step) }
+            let id = i.flatMap { world.pets.count > 1 && world.pets.indices.contains($0) ? world.pets[$0].id : nil }
+            if m.pointed != id { m.pointed = id }
+        }, button: Group {
+            if world.pets.count > 1, let i = world.pets.firstIndex(where: { $0.id == m.pointed }), (from..<from + 5).contains(i) {
+                homeButton(world, world.pets[i]).offset(x: CGFloat(i - from) * step + size - 15, y: size - 15)
+            }
+        })
     }
 
     /// The small x on the pet under the cursor: one click and it goes home.
