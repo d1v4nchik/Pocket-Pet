@@ -2,7 +2,7 @@
 //
 // The box has a window of its own, just behind the pets' windows. A pet in it is only drawn above its rim (`veilCall`),
 // so the box itself never has to be redrawn while they pop up and down in it. Every so often the flaps close over all of
-// them, with a wiggle now and then and some eyes peeking out; closed, there's next to nothing to draw. The box goes when
+// them, with a wiggle now and then, or one of them lifting a flap for a look; closed, there's next to nothing to draw. The box goes when
 // the call does. What each pet does in it is in Calls.swift.
 //
 // Click it: open or close it. Drag it: it goes along the floor, pets and all. Hold Shift over it: the wheel.
@@ -21,13 +21,18 @@ final class MeetingBox {
     let wide: Int
     /// How far it's up (0 to 1), and how far its flaps are closed (0 to 1), and are going to be.
     private(set) var up = 0.0, lid = 0.0, closing = false
-    private var nextLid = Double.infinity, wiggleUntil = 0.0, nextWiggle = 0.0, peekAt = -10.0
+    private var nextLid = Double.infinity, wiggleUntil = 0.0, nextWiggle = 0.0
+    /// Closed, and one of them has the flap over it up for a look: who, until when, how far up it is (0 to 1).
+    private(set) weak var peeker: Pet?
+    private var peekUntil = 0.0
+    private(set) var ajar = 0.0
+    var peeking: Bool { world.t < peekUntil }
     /// Out of the way of what you're typing: where it's sliding to.
     private var slideTo: CGFloat?
     private var downAt: CGPoint?, dragged = false, grab: CGFloat = 0
     private var shiftTimer: Timer?, shiftAt = -10.0
     private let panel: Panel, view: BoxView
-    private var drawn: [Int] = []
+    private var drawn: [Int] = [], lastFlap = 0
 
     static let flap = 8, above = 12              // cells on either side, and over the top, for the flaps
 
@@ -48,7 +53,7 @@ final class MeetingBox {
     var half: CGFloat { CGFloat(wide / 2 + Self.flap) * scale }
     /// The top edge of its front, where the pets look out over.
     var rim: CGFloat { floor + CGFloat(rows) * scale }
-    private var rows: Int { max(0, boxHigh - Int((Double(boxHigh + 5) * (1 - up)).rounded())) }
+    private var rows: Int { max(0, boxHigh - Int((Double(boxHigh + 5) * (1 - up * up * (3 - 2 * up))).rounded())) }
     var ready: Bool { phase == .on && up >= 1 }
     var isOpen: Bool { lid < 0.05 }
     /// The box, with a bit of room above it for the heads.
@@ -83,7 +88,7 @@ final class MeetingBox {
     func update(_ dt: Double) {
         let t = world.t, fl = world.area(near: CGPoint(x: x, y: floor + 20)).minY
         if fl != floor { floor = fl }
-        if phase != .going { up = min(1, up + dt / 0.4) }
+        if phase != .going { up = min(1, up + dt / 0.6) }
         let inside = world.pets.filter(\.inMeeting)
         if phase == .on {
             if up >= 1 && nextLid == .infinity { nextLid = t + rnd(40, 70) }
@@ -96,18 +101,24 @@ final class MeetingBox {
             }
             if closing && lid >= 1 && !inside.isEmpty && t > nextWiggle {
                 nextWiggle = t + rnd(8, 16)
-                if chance(0.5) { wiggleUntil = t + 1.2 } else { peekAt = t }
+                if chance(0.4) { wiggleUntil = t + 1.2 } else { peeker = inside.randomElement(); peekUntil = t + rnd(2.6, 3.6) }
             }
             keepOffTyping(dt)
         }
+        if !closing { peekUntil = 0 }
+        if peeker != nil || ajar > 0 {
+            let up = closing && lid >= 1 && (peeking || (peeker?.callAct.over ?? 0) > 0)
+            ajar = clamp(ajar + (up ? 1 : -1) * dt / 0.3, 0, 1)
+            if !peeking && ajar <= 0 { peeker = nil }
+        }
         // (they duck before the flaps come down)
-        if !closing { lid = max(0, lid - dt / 0.3) }
-        else if inside.allSatisfy({ $0.callAct.over <= 0 }) { lid = min(1, lid + dt / 0.35) }
+        if !closing { lid = max(0, lid - dt / 0.45) }
+        else if inside.allSatisfy({ $0.callAct.over <= 0 }) { lid = min(1, lid + dt / 0.5) }
         if phase == .free {
             if isOpen { phaseT += dt }
             if phaseT > 2.8 { phase = .going; phaseT = 0 }
         } else if phase == .going && isOpen {
-            up = max(0, up - dt / 0.4)
+            up = max(0, up - dt / 0.8)
         }
         place()
         draw()
@@ -118,7 +129,7 @@ final class MeetingBox {
 
     var fps: Double {
         if up < 1 || phase == .going || slideTo != nil || dragged || lid != (closing ? 1 : 0) { return 24 }
-        return world.t < wiggleUntil || world.t - peekAt < 2.6 ? 12 : 2
+        return ajar > 0 && ajar < 1 ? 24 : world.t < wiggleUntil || peeker != nil ? 12 : 2
     }
 
     /// In front of the box you're typing in: it scoots along to the side with more room.
@@ -190,20 +201,21 @@ final class MeetingBox {
     }
 
     private func draw() {
-        let t = world.t, wiggle = t < wiggleUntil ? [0, 1, 0, -1][Int(t * 12) % 4] : 0, k = t - peekAt
-        let peek = lid >= 1 && k < 2.6 ? (k > 1.1 && k < 1.3 ? 2 : k > 0.15 && k < 2.45 ? 1 : 0) : 0
+        let t = world.t, wiggle = t < wiggleUntil ? [0, 1, 0, -1][Int(t * 12) % 4] : 0
         let stage = lid < 0.05 ? 0 : lid < 0.5 ? 1 : lid < 1 ? 2 : 3
-        let eyes = peek == 0 ? [] : world.pets.filter(\.inMeeting).map { Int(((place(of: $0) - x) / scale).rounded()) }
-        let key = [rows, stage, wiggle, phase == .on ? 0 : 1, peek] + eyes
+        // the flap on the peeking pet's side: how far up (1 to 3), left ones below zero
+        let flap = stage < 3 || ajar <= 0 ? 0 : (ajar < 0.4 ? 1 : ajar < 1 ? 2 : 3) * (peeker.map { place(of: $0) > x } ?? (lastFlap > 0) ? 1 : -1)
+        if flap != 0 { lastFlap = flap }
+        let key = [rows, stage, wiggle, phase == .on ? 0 : 1, flap]
         guard key != drawn else { return }
         drawn = key
-        view.show(boxCanvas(wide: wide, rows: rows, flaps: stage, wiggle: wiggle, free: phase != .on, eyes: eyes, blink: peek == 2))
+        view.show(boxCanvas(wide: wide, rows: rows, flaps: stage, wiggle: wiggle, free: phase != .on, lifted: flap))
     }
 }
 
-/// The box from the front, with `rows` of it up out of the floor. `flaps`: 0 open, 1 and 2 closing, 3 closed. `eyes`: where
-/// somebody's looking out from under the closed flaps, from the middle.
-func boxCanvas(wide w: Int, rows: Int, flaps: Int, wiggle: Int = 0, free: Bool = false, eyes: [Int] = [], blink: Bool = false) -> Canvas {
+/// The box from the front, with `rows` of it up out of the floor. `flaps`: 0 open, 1 and 2 closing, 3 closed. `lifted`:
+/// closed, but one half's up for somebody to look out (1 to 3: how far; below zero it's the left one).
+func boxCanvas(wide w: Int, rows: Int, flaps: Int, wiggle: Int = 0, free: Bool = false, lifted: Int = 0) -> Canvas {
     var c = Canvas(w + 2 * MeetingBox.flap, boxHigh + MeetingBox.above + 1)
     guard rows > 0 else { return c }
     let g = c.h - 2, L = MeetingBox.flap + wiggle, R = L + w - 1, rim = g - rows + 1, mid = (L + R) / 2
@@ -221,14 +233,22 @@ func boxCanvas(wide w: Int, rows: Int, flaps: Int, wiggle: Int = 0, free: Bool =
         for i in 0..<(w / 3) { let y = rim - 5 + i * 4 / (w / 3); row(L + w / 3 - i, L + w / 3 - i, y, .bread); row(L + w / 3 - i, L + w / 3 - i, y + 1, .bread)
             row(R - w / 3 + i, R - w / 3 + i, y, .bread); row(R - w / 3 + i, R - w / 3 + i, y + 1, .bread) }
     default:
-        let top = rim - (eyes.isEmpty ? 3 : 7)
-        if !eyes.isEmpty {
-            for y in (top + 2)...(rim - 2) { row(L, R, y, .crustDark) }
-            if !blink { for e in eyes { for y in (rim - 4)...(rim - 3) { row(mid + e - 3, mid + e - 2, y, .white); row(mid + e + 2, mid + e + 3, y, .white) } } }
+        // two halves that meet in the middle, taped down; or one of them up, hinged at its side
+        let l = lifted < 0 ? mid + 1 : L - 1, r = lifted > 0 ? mid - 1 : R + 1
+        for y in (rim - 3)...(rim - 2) { row(l, r, y, .bread) }
+        guard lifted != 0 else {
+            row(mid, mid, rim - 3, .outline); row(mid, mid, rim - 2, .outline)
+            for y in (rim - 3)...(rim - 2) { row(mid - 3, mid + 3, y, .cheeseLight) }
+            break
         }
-        for y in top...(top + 1) { row(L - 1, R + 1, y, .bread) }
-        row(mid, mid, top, .outline); row(mid, mid, top + 1, .outline)                                    // where they meet
-        if eyes.isEmpty { row(mid - 3, mid + 3, top, .cheeseLight); row(mid - 3, mid + 3, top + 1, .cheeseLight) }
+        let from = lifted < 0 ? L + 1 : mid, to = lifted < 0 ? mid : R - 1, n = abs(lifted), out = lifted < 0 ? -1 : 1
+        for y in (rim - 3)...(rim - 2) { row(from, to, y, .crustDark) }
+        let hinge = lifted < 0 ? L : R, reach = [w * 2 / 5, w / 5, 3][n - 1], high = [4, 8, 9][n - 1]
+        for i in 0...max(reach, high) {                                                               // a slab, from its hinge up and in (all the way up: leaning out)
+            let q = Double(i) / Double(max(reach, high)), dx = Int((q * Double(reach)).rounded()), dy = Int((q * Double(high)).rounded())
+            let x = hinge + (n == 3 ? out * dx : -out * dx)
+            row(x - 1, x + 1, rim - 2 - dy, .bread); row(x - 1, x + 1, rim - 1 - dy, .bread)
+        }
     }
     let sign = free ? "FREE" : "MEETING"
     var tx = L + (w - textWidth(sign) + 1) / 2

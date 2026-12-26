@@ -444,7 +444,7 @@ struct BoxPicker: View {
     private let look = Look.today
     @Environment(\.colorScheme) private var scheme
 
-    static let size: CGFloat = 128, hole: CGFloat = 17
+    static let size: CGFloat = 116, hole: CGFloat = 17
 
     var body: some View {
         ZStack {
@@ -461,16 +461,13 @@ struct BoxPicker: View {
         let shape = WheelSlice(index: i, count: BoxMode.allCases.count, hole: Self.hole + 2)
         let accent = look?.accent ?? Color.accentColor
         let fill = m == now ? accent.opacity(0.28) : (look?.ink ?? Color.primary).opacity(hovered == m ? 0.14 : 0.06)
-        let turn = shape.middle, reach = Self.size * 0.335
+        let turn = shape.middle, reach = (Self.size / 2 - 5 + Self.hole + 2) / 2          // halfway between the hole and the rim
         return Button { pick(m) } label: {
             ZStack {
                 shape.fill(fill)
                 shape.stroke(accent.opacity(m == now ? 1 : 0), lineWidth: 1.5)
-                VStack(spacing: 1) {
-                    Pixel(img: world.iconImage(m.icon)).frame(width: 20, height: 20)
-                    Text(m.title).font(.system(size: 8.5, weight: .medium)).foregroundStyle(look?.ink ?? Color.primary)
-                }
-                .offset(x: cos(turn) * reach, y: sin(turn) * reach)
+                Pixel(img: world.iconImage(m.icon)).frame(width: m == .meeting ? 28 : 26, height: 26).scaleEffect(hovered == m ? 1.12 : 1)
+                    .offset(x: cos(turn) * reach, y: sin(turn) * reach)
             }
             .contentShape(shape)
         }

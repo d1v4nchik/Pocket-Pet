@@ -213,7 +213,7 @@ struct CallAct {
         case comeOut(CGFloat)
         case hello, settle, sleep
         case boxWalk, boxIn, boxRise, boxStay, boxOut    // over to the box and in, or up inside it from below; and out again
-        case goodbye, strollOff, lurk                    // you're leaving, so it leaves too, and peeks round the side of the screen now and then
+        case goodbye, strollOff, lurk, tuckAway                    // you're leaving, so it leaves too, and peeks round the side of the screen now and then
         case wake, bye, leave
     }
     enum Look { case stand, hop, wide, happy, sit, half, lie, asleep }
@@ -231,12 +231,14 @@ struct CallAct {
     // as last drawn, in cells: the whole picture's height, the pet's own, from the top of its head to its eyes, its nose
     var height = 34, tall = 34, eyes = 8, nose = 16
     // in the box: how much of the pet shows over the rim, and is about to; and mid-jump, how high over `base` (points)
-    var over = -4.0, overTo = -4.0, nextPeep = 0.0, hop = 0, lift: CGFloat = 0, from: CGPoint?, greeted = false
+    var over = -4.0, overTo = -4.0, overV = 0.0, nextPeep = 0.0, hop = 0, lift: CGFloat = 0, from: CGPoint?, greeted = false
     var sign = BoxMode.meeting
     /// You've said you're leaving: whether you really have, and when the pet last looked.
     var away = false, looked = Date(), welcome = false
     /// Off the side of the screen (-1 left, 1 right; 0: not), where that side is, and when it last leaned out.
     var off: CGFloat = 0, wall: CGFloat = 0, leanAt = -10.0, goneAt = 0.0
+    /// Which corner it leans in from (0 bottom left, 1 bottom right, 2 top left, 3 top right), and where it walked off.
+    var corner = -1, home: (edge: Int, y: CGFloat)?
     var step: Step { at < steps.count ? steps[at] : .leave }
     /// Sitting on the call's window, or half behind it.
     var atWindow: Bool { perch != nil || behind != nil && off == 0 }
@@ -407,8 +409,8 @@ extension Pet {
         callAct.covering = false
         callAct.at = 0; callAct.stepT = 0
         var steps: [CallAct.Step] = []
-        if out {                            // back in from the side
-            steps = [.walk(callAct.wall - callAct.off * 34 * s)] + (over ? [.bye] : [])
+        if out {                            // back in from the side, where it went off
+            steps = [.tuckAway, .walk(callAct.wall - callAct.off * 34 * s)] + (over ? [.bye] : [])
         } else if inBox {
             steps = [.boxOut]
         } else {
@@ -518,12 +520,12 @@ extension Pet {
             // a hop up over the rim, and down in it goes
             guard let box = world.meetingBox else { endCallAct(false); break }
             guard box.isOpen, callAct.from != nil || !crossing else { callAct.look = .sit; callAct.stepT = 0; break }
-            let j = CGFloat(min(1, k / 0.6)), from = callAct.from ?? callAct.base
+            let j = CGFloat(min(1, k / 0.7)), from = callAct.from ?? callAct.base
             callAct.from = from; callAct.look = .hop
             let to = box.place(of: self), low = box.rim - CGFloat(callAct.height + 4) * s, top = box.rim - box.floor + 26 * s
             if to != from.x { facing = to > from.x ? 1 : -1 }
             leap(x: from.x + (to - from.x) * min(1, j / 0.75), feet: from.y + (low - from.y) * j + 4 * top * j * (1 - j), rim: j > 0.5 ? box.rim : nil, floor: box.floor)
-            if j >= 1 { callAct.from = nil; callAct.over = -4; callNext() }
+            if j >= 1 { callAct.from = nil; callAct.over = -4; callAct.overV = 0; callNext() }
         case .boxRise:
             guard let box = world.meetingBox else { endCallAct(false); break }
             edge = 0
@@ -544,15 +546,16 @@ extension Pet {
                 callAct.from = from
                 callAct.wall = landing(box, from: from.x)
             }
-            let j = CGFloat(min(1, k / 0.75)), side = clamp((j - 0.2) / 0.8, 0, 1), top = box.rim - box.floor + 30 * s
-            callAct.look = .hop
+            // it gathers itself, goes up and over without a jerk, and its legs give a little as it lands
+            let j = CGFloat(clamp((k - 0.14) / 0.85, 0, 1)), side = CGFloat(smooth(Double(clamp((j - 0.12) / 0.88, 0, 1)))), top = box.rim - box.floor + 24 * s
+            callAct.look = k < 0.14 ? .wide : j < 1 ? .hop : .sit
             facing = callAct.wall > from.x ? 1 : -1
             let feet = from.y + (box.floor - from.y) * j + 4 * top * j * (1 - j)
             leap(x: from.x + (callAct.wall - from.x) * side, feet: feet, rim: j < 0.5 ? box.rim : nil, floor: box.floor)
-            if j >= 1 { callAct.from = nil; callAct.wall = 0; callNext() }
+            if k > 1.15 { callAct.from = nil; callAct.wall = 0; callNext() }
         case .goodbye:
             callAct.look = .happy
-            if k - dt <= 0.15 && k > 0.15 { say(["SEE YOU SOON!"], 1.9) }
+            if k - dt <= 0.15 && k > 0.15 && !world.pets.contains(where: { $0 !== self && $0.t < $0.bubbleUntil }) { say(["SEE YOU SOON!"], 1.9) }     // (one says it for all)
             if k > 2.3 { callNext() }
         case .strollOff:
             callAct.look = .stand
@@ -563,10 +566,19 @@ extension Pet {
                 callAct.behind = CGRect(x: callAct.off < 0 ? callAct.wall - 1e5 : callAct.wall, y: -1e5, width: 1e5, height: 2e5)
             }
             if stroll(callAct.wall + callAct.off * 26 * s, dt) {
-                callAct.nextPeep = t + 5; callAct.looked = Date(); callAct.goneAt = t
+                callAct.home = (edge, callAct.base.y); callAct.corner = -1
+                callAct.nextPeep = t + rnd(3, 9); callAct.looked = Date(); callAct.goneAt = t
                 callNext()
             }
         case .lurk: lurk()
+        case .tuckAway:                                 // (out of sight first, if it was just leaning in)
+            callAct.look = .stand
+            let hidden = callAct.wall + callAct.off * CGFloat(callAct.nose + 3) * s, left = hidden - callAct.base.x
+            let step = 90 * s * CGFloat(dt)
+            if left * callAct.off > step { callAct.base.x += callAct.off * step; break }
+            if let h = callAct.home { edge = h.edge; callAct.base.y = h.y }
+            callAct.base.x = callAct.wall + callAct.off * 26 * s
+            callNext()
         case .wake:
             callAct.look = k < 0.5 ? .lie : .sit
             particles.removeAll()
@@ -611,14 +623,14 @@ extension Pet {
     /// you're back it comes back too.
     private func lurk() {
         callAct.look = .stand
-        let side = -callAct.off
         if t > callAct.nextPeep {
             callAct.leanAt = t
             callAct.nextPeep = t + rnd(25, 70)
+            pickCorner()
             if chance(0.4) { say(["BRB"], 2.2) }
         }
-        let k = t - callAct.leanAt
-        let q = min(smooth(k / 0.45), smooth((3.2 - k) / 0.4))
+        let k = t - callAct.leanAt, side = -callAct.off
+        let q = min(smooth(k / 0.6), smooth((3.2 - k) / 0.5))
         facing = Int(side) * (edge == 2 ? -1 : 1)
         callAct.base.x = callAct.wall + side * (CGFloat(min(17, callAct.nose + 4)) * CGFloat(q) - CGFloat(callAct.nose + 3)) * s
         // (a locked screen stops the pets' clock, so the real one is looked at too)
@@ -631,6 +643,23 @@ extension Pet {
             endCallAct(true)
         }
     }
+
+    /// Another corner of the screen every time, and never one that somebody else is at. Up at the top it hangs from the
+    /// edge like the bat; a bird just looks in from up there.
+    private func pickCorner() {
+        guard let h = callAct.home else { return }
+        let others = world.pets.filter { $0 !== self && $0.lurking }.map(\.callAct.corner)
+        let all = [0, 1, 2, 3].filter { $0 != callAct.corner }, free = all.filter { !others.contains($0) }
+        let c = (free.isEmpty ? all : free).randomElement()!, high = c > 1
+        let a = world.area(near: CGPoint(x: callAct.wall - callAct.off * 10, y: h.y + (h.edge == 2 ? -10 : 10)))
+        callAct.corner = c
+        callAct.off = c % 2 == 0 ? -1 : 1
+        callAct.wall = c % 2 == 0 ? a.minX : a.maxX
+        callAct.behind = CGRect(x: callAct.off < 0 ? callAct.wall - 1e5 : callAct.wall, y: -1e5, width: 1e5, height: 2e5)
+        edge = high && !isBird ? 2 : 0
+        callAct.base.y = !high ? a.minY : isBird ? a.maxY - 44 * s : a.maxY
+    }
+
     var lurking: Bool { if case .lurk = callAct.step { return mode == .call }; return false }
 
     /// No more meetings: its notes go up in the air. (The bat's canvas is upside down, so there they fall the other way.)
@@ -689,7 +718,10 @@ extension Pet {
         case .on:
             let k = callAct.stepT
             callAct.look = callAct.greeted && k > 2.8 ? .wide : .happy
-            if box.closing {
+            if box.closing && box.peeker === self {                     // the flap over it is up: a look round
+                callAct.look = .wide
+                if box.ajar >= 1 && box.peeking { overRim(peep: true) } else { callAct.overTo = -4 }
+            } else if box.closing {
                 callAct.overTo = -4; callAct.nextPeep = t + rnd(0.1, 1)
             } else if world.boxCard.visible {                          // choosing: whoever it's for stands up tall
                 if world.wheelPets.contains(where: { $0 === self }) { callAct.look = .happy; overRim(peep: false) } else { overRim(peep: true) }
@@ -728,9 +760,13 @@ extension Pet {
             }
             return
         }
-        // up and down quickly, but never in one jump
-        let d = callAct.overTo - callAct.over
-        callAct.over += abs(d) < 0.5 ? d : d * min(1, dt * 11)
+        // up and down on a soft spring: it sets off gently and slows down before it's there
+        for _ in 0..<2 {
+            let h = min(dt, 0.05) / 2
+            callAct.overV += ((callAct.overTo - callAct.over) * 121 - 22 * callAct.overV) * h
+            callAct.over += callAct.overV * h
+        }
+        if abs(callAct.overTo - callAct.over) < 0.4 && abs(callAct.overV) < 4 { callAct.over = callAct.overTo; callAct.overV = 0 }
         callAct.sunk = max(0, Double(callAct.height) - callAct.over - Double(callAct.hop))
     }
 
@@ -748,7 +784,7 @@ extension Pet {
 
     /// Its window goes where its feet are; whatever is past the edge isn't drawn (`veilCall`).
     private func placeForCall() {
-        let u = up(edge), down = CGFloat(max(callAct.sunk, Double(callAct.height + 2) * smooth(callAct.ducked)).rounded()) * s
+        let u = up(edge), down = CGFloat((max(callAct.sunk, Double(callAct.height + 2) * smooth(callAct.ducked)) * Double(s)).rounded())
         x = callAct.base.x - u.dx * down
         y = callAct.base.y - u.dy * down + callAct.lift
         hopY = 0; hopV = 0; vx = 0; vy = 0
@@ -771,7 +807,9 @@ extension Pet {
 
     /// Something else takes over, from wherever it is. True: it's up on a window, so it comes down first and does it then.
     func quitCall(for m: Mode) -> Bool {
-        let perched = callAct.perch != nil && edge % 2 == 0 && abs(callAct.base.y - (edge == 2 ? area().maxY : area().minY)) > 3
+        // (called away while leaning in at the top of the screen: it comes down from there)
+        let high = callAct.off != 0 && callAct.home.map { abs($0.y - callAct.base.y) > 3 } ?? false
+        let perched = high || callAct.perch != nil && edge % 2 == 0 && abs(callAct.base.y - (edge == 2 ? area().maxY : area().minY)) > 3
         // off to bed or to its book: that's the end of the box. Picked up, or out for a snack, it sets it up again after
         if m == .yawning || m == .study { boxWanted = nil }
         let inBox = boxed
@@ -806,13 +844,14 @@ extension Pet {
         if callAct.ducked > 0 && callAct.ducked < 1 { return 24 }
         switch callAct.step {
         case .sleep: return 4
+        case .boxIn, .boxOut: return 30
         case .wait: return 10
         case .lurk:
             let k = t - callAct.leanAt
-            return k > 3.3 ? 2 : k > 0.5 && k < 2.8 ? 8 : 24
+            return k > 3.3 ? 2 : k > 0.65 && k < 2.65 ? 8 : 30
         case .settle, .hello, .bye, .wake: return 8
         case .boxStay:
-            if world.meetingBox?.phase != .on || abs(callAct.over - callAct.overTo) > 0.3 { return 24 }
+            if world.meetingBox?.phase != .on || callAct.over != callAct.overTo { return 30 }
             return callAct.over < 0 ? 2 : t < bubbleUntil ? 8 : 5
         case .pop, .lean: return callAct.stepT > 0.5 && callAct.stepT < 1.6 ? 8 : 24
         default: return 24
