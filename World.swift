@@ -906,6 +906,11 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         return (candidates, connected)
     }
 
+    /// Safari's sound and microphone go through a helper with a name of its own (com.apple.WebKit.GPU).
+    private static func safariHelper(_ heard: String, of app: String) -> Bool {
+        app.hasPrefix("com.apple.Safari") && heard.hasPrefix("com.apple.WebKit")
+    }
+
     /// Keeping the screen awake isn't enough on its own: browsers do it for a muted clip in a document, and so do some
     /// reading and presenting apps. It's a video when that app is making sound, or when it's clearly a video player
     /// in front of you and you've sat back for a while.
@@ -919,11 +924,11 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
                 let bid = NSRunningApplication(processIdentifier: c.pid)?.bundleIdentifier ?? ""
                 guard !bid.isEmpty, !Self.callApps.contains(where: { bid.hasPrefix($0) }),
                       !["webrtc", "call", "meeting", "screen shar", "present", "camera"].contains(where: { c.name.contains($0) }) else { return false }
-                if call.pid == c.pid || micApps.contains(where: { $0.hasPrefix(bid) }) { return false }      // a call in a browser tab
+                if call.pid == c.pid || micApps.contains(where: { $0.hasPrefix(bid) || Self.safariHelper($0, of: bid) }) { return false }      // a call in a browser tab
                 let browser = DocBrowsers.all.contains { bid.hasPrefix($0) }
                 // a browser's sound is the whole browser's: the music site playing in another tab isn't the video
                 if browser && musicPlaying && tabWatcher.musicSite(in: DocBrowsers.all.first { bid.hasPrefix($0) } ?? bid) != nil { return false }
-                let heard = sounding.contains { $0 == bid || $0.hasPrefix(bid + ".") || $0.hasPrefix(bid) && browser }
+                let heard = sounding.contains { $0 == bid || $0.hasPrefix(bid + ".") || $0.hasPrefix(bid) && browser || Self.safariHelper($0, of: bid) }
                 // silent but clearly a video player in front of you while you've sat back: not a browser, where a
                 // muted clip on a page you're reading keeps the screen awake too (unless that page fills the screen)
                 let videoish = ["video", "movie", "film", "media playback"].contains { c.name.contains($0) }
@@ -1214,7 +1219,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
                 return NSWorkspace.shared.runningApplications.first { ($0.bundleIdentifier ?? "").hasPrefix(id) }?.localizedName ?? "your player"
             }
             // a browser (its audio runs in a helper, hence the prefix): only with a music site open, and no video
-            if videoPID == nil, let id = DocBrowsers.all.first(where: { b.hasPrefix($0) }) {
+            if videoPID == nil, let id = DocBrowsers.all.first(where: { b.hasPrefix($0) })
+                ?? (Self.safariHelper(b, of: "com.apple.Safari") ? "com.apple.Safari" : nil) {
                 browserSound = true
                 if let site = tabWatcher.musicSite(in: id) { return site }
             }
