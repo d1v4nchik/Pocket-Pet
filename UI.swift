@@ -1264,7 +1264,7 @@ struct RootView: View {
         ["popcorn": "Popcorn", "candy": "Candy", "fries": "Fries", "iceCream": "Ice cream", "chips": "Chips", "cocoa": "Cocoa and a blanket"][s.rawValue] ?? s.rawValue
     }
     func title(_ n: Nightcap) -> String {
-        ["classic": "Usual nightcap", "night": "Night sky", "cloud": "Clouds"][n.rawValue] ?? n.rawValue
+        ["classic": "Usual nightcap", "night": "Night sky", "cloud": "Clouds", "stripes": "Stripes", "moon": "Moon and stars", "knit": "Cozy knit", "plaid": "Plaid"][n.rawValue] ?? n.rawValue
     }
 
     func title(_ h: Hat) -> String {
