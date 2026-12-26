@@ -37,6 +37,7 @@ final class UIModel: ObservableObject {
     @Published var pointed: String?                    // the pet under the cursor in the Pets tab, which shows its x
     @Published var focus: String?
     @Published var mbLink = ""                         // a ManageBac calendar link being pasted in                      // several pets: which one the menu is looking after (nil: your main pet)
+    @Published var unfolded: Set<String> = []          // the parts of Advanced Settings you've opened up
     @Published var calWay = 0          // which way to connect Google Calendar is open: 1 link, 2 Mac, 3 sign in
     @Published var link = ""
     @Published var ownGoogle = false   // the steps for a Google Cloud client of your own are open
@@ -349,21 +350,27 @@ struct Pill: ButtonStyle {
 struct AdvancedSettingsView: View {
     @ObservedObject var m: UIModel
     @State private var pane: String?
-    init(m: UIModel, start: String = "General") { self.m = m; _pane = State(initialValue: start) }
-    static let panes = [("General", "gearshape"), ("Behaviour", "pawprint"), ("Water", "drop"), ("Reminders", "checklist"),
-                        ("Sounds", "speaker.wave.2"), ("Holidays", "gift"), ("Connections", "link")]
+    init(m: UIModel, start: String = "Your pet") { self.m = m; _pane = State(initialValue: start) }
+    static let panes = [("Pets", [("Your pet", "pawprint"), ("Behaviour", "figure.walk"), ("Sounds", "speaker.wave.2"), ("Looks", "paintpalette")]),
+                        ("Helping you", [("Water", "drop"), ("Reminders", "checklist"), ("Connections", "link")]),
+                        ("Pocket Pet", [("App", "gearshape")])]
 
     var body: some View {
         if let world = m.world {
             NavigationSplitView {
-                List(Self.panes, id: \.0, selection: $pane) { p in Label(p.0, systemImage: p.1).tag(p.0) }
+                List(selection: $pane) {
+                    ForEach(Self.panes, id: \.0) { group in
+                        Section(group.0) { ForEach(group.1, id: \.0) { p in Label(p.0, systemImage: p.1).tag(p.0) } }
+                    }
+                }
                     .navigationSplitViewColumnWidth(min: 170, ideal: 180, max: 220)
                     .modifier(PaneLook(look: Look.today, art: false))
             } detail: {
-                Form { RootView(m: m).pane(pane ?? "General", world) }
+                Form { RootView(m: m).pane(pane ?? "Your pet", world) }
+                    .id(pane)            // every page starts at its top
                     .formStyle(.grouped)
                     .modifier(PaneLook(look: Look.today, art: true))
-                    .navigationTitle(pane ?? "General")
+                    .navigationTitle(pane ?? "Your pet")
             }
             .frame(minWidth: 640, minHeight: 460)
         }
@@ -1230,7 +1237,7 @@ struct RootView: View {
                 line
                 switchRow(.gravity, "Gravity", "Off: your pet walks on every edge of the screen, and birds fly about", world.gravity) { world.setGravity(!world.gravity) }
                 line
-                switchRow(.snowflake, "Seasonal looks", "The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year. Pick which ones in More settings › Holidays",
+                switchRow(.snowflake, "Seasonal looks", "The menus and cards dress up for the season by themselves, like snow in winter. Off: the normal look all year. Pick which ones in More settings › Looks",
                           world.seasonalLooks) { world.seasonalLooks.toggle(); world.save() }
                 line
                 switchRow(.pets, "Several pets", world.goCrazy ? "As many as you like on your desktop together. Pick them in the Pets tab" : "Up to five on your desktop together. Pick them in the Pets tab", world.multiPets) { world.setMultiPets(!world.multiPets) }
@@ -1336,10 +1343,11 @@ struct RootView: View {
         case "Water": waterPane(world)
         case "Reminders": remindersPane(world)
         case "Sounds": soundsPane(world)
-        case "Holidays": holidaysPane(world)
+        case "Looks": looksPane(world)
+        case "App": appPane(world)
         case "Connections": connectionsPane(world)
         case "Behaviour": behaviourPane(world)
-        default: generalPane(world)
+        default: petPane(world)
         }
     }
 
@@ -1347,46 +1355,66 @@ struct RootView: View {
 
     func save(_ world: World) { world.save(); m.refresh() }
 
+    /// Things you rarely change, folded into one line that says what's in it. Click anywhere on the line to open it.
+    @ViewBuilder
+    func fold<C: View>(_ name: String, _ about: String, @ViewBuilder _ inside: () -> C) -> some View {
+        let open = m.unfolded.contains(name)
+        Button { smoothly { if open { m.unfolded.remove(name) } else { m.unfolded.insert(name) } } } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) { Text(name); caption(about) }
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(open ? "Open" : "Closed")
+        if open { inside() }
+    }
+
     @ViewBuilder
     func behaviourPane(_ world: World) -> some View {
         Section("Sleep") {
-            Picker("Naps by itself after", selection: Binding(get: { Int(world.sleepAfter) }, set: { world.sleepAfter = Double($0); save(world) })) {
+            Picker("Falls asleep after", selection: Binding(get: { Int(world.sleepAfter) }, set: { world.sleepAfter = Double($0); save(world) })) {
                 Text("1 minute").tag(60); Text("2 minutes").tag(120); Text("5 minutes").tag(300); Text("10 minutes").tag(600); Text("Never").tag(0)
             }
-            Picker("Nap button sleeps", selection: Binding(get: { Int(world.napLength) }, set: { world.napLength = Double($0); save(world) })) {
+            Picker("The nap button lasts", selection: Binding(get: { Int(world.napLength) }, set: { world.napLength = Double($0); save(world) })) {
                 Text("Until I wake it").tag(0); Text("5 minutes").tag(300); Text("15 minutes").tag(900); Text("30 minutes").tag(1800); Text("1 hour").tag(3600)
             }
-            Toggle("Music startles it awake", isOn: Binding(get: { world.startleOnMusic }, set: { world.startleOnMusic = $0; save(world) }))
-            caption("Until I wake it: it sleeps through your typing until you press the nap button again. A timed nap ends by itself. Either way, music starting gives it a fright if the switch above is on.")
+            Toggle("Music wakes it up", isOn: Binding(get: { world.startleOnMusic }, set: { world.startleOnMusic = $0; save(world) }))
         }
         Section("Moving around") {
-            Toggle("Gravity", isOn: Binding(get: { world.gravity }, set: { world.setGravity($0); m.refresh() }))
-            Picker("In fullscreen apps", selection: Binding(get: { world.fullscreenClimb }, set: { world.fullscreenClimb = $0; save(world) })) {
-                Text("Goes up to the top edge").tag(true); Text("Stays at the bottom").tag(false)
+            Toggle(isOn: Binding(get: { world.gravity }, set: { world.setGravity($0); m.refresh() })) {
+                Text("Gravity")
+                Text("Off: it walks on every edge of the screen, and birds fly about")
             }
-            .help("Up: cats and dogs climb and hang upside down, birds fly up. Fullscreen videos always keep it in the black bar at the bottom.")
             Picker("Stay in place", selection: Binding(get: { world.stillness }, set: { world.stillness = $0; save(world) })) {
-                Text("Off").tag(0); Text("Stays put, still grooms").tag(1); Text("Completely still").tag(2)
+                Text("No, it roams").tag(0); Text("Yes, but still grooms").tag(1); Text("Yes, completely still").tag(2)
             }
             if world.stillness > 0 {
-                Toggle("Types along with you", isOn: Binding(get: { world.stillTyping }, set: { world.stillTyping = $0; save(world) }))
-                Toggle("Watches videos with you", isOn: Binding(get: { world.stillWatching }, set: { world.stillWatching = $0; save(world) }))
-                Toggle("Listens to music", isOn: Binding(get: { world.stillMusic }, set: { world.stillMusic = $0; save(world) }))
+                Toggle("Still types along with you", isOn: Binding(get: { world.stillTyping }, set: { world.stillTyping = $0; save(world) }))
+                Toggle("Still watches videos with you", isOn: Binding(get: { world.stillWatching }, set: { world.stillWatching = $0; save(world) }))
+                Toggle("Still listens to music", isOn: Binding(get: { world.stillMusic }, set: { world.stillMusic = $0; save(world) }))
             }
         }
-        Section("Come here (the map pin)") {
-            Picker("Speed", selection: Binding(get: { world.followSpeed }, set: { world.followSpeed = $0; save(world) })) {
-                Text("Slow").tag(0); Text("Normal").tag(1); Text("Fast").tag(2)
+        Section("More") {
+            fold("Following your cursor", "What the map pin in the menu does") {
+                Picker("Speed", selection: Binding(get: { world.followSpeed }, set: { world.followSpeed = $0; save(world) })) {
+                    Text("Slow").tag(0); Text("Normal").tag(1); Text("Fast").tag(2)
+                }
+                .pickerStyle(.segmented)
+                Picker("Follows for", selection: Binding(get: { Int(world.followFor) }, set: { world.followFor = Double($0); save(world) })) {
+                    Text("30 seconds").tag(30); Text("1 minute").tag(60); Text("5 minutes").tag(300); Text("Until I stop it").tag(0)
+                }
             }
-            .pickerStyle(.segmented)
-            Picker("Follows for", selection: Binding(get: { Int(world.followFor) }, set: { world.followFor = Double($0); save(world) })) {
-                Text("30 seconds").tag(30); Text("1 minute").tag(60); Text("5 minutes").tag(300); Text("Until I stop it").tag(0)
+            fold("Fullscreen apps, snacks and toys", "Where it goes, and putting things away") {
+                Picker("In fullscreen apps", selection: Binding(get: { world.fullscreenClimb }, set: { world.fullscreenClimb = $0; save(world) })) {
+                    Text("Goes up to the top edge").tag(true); Text("Stays at the bottom").tag(false)
+                }
+                .help("Fullscreen videos always keep it in the black bar at the bottom")
+                Toggle("Double-click a snack or toy to put it away", isOn: Binding(get: { Item.doubleClickRemoves }, set: { Item.doubleClickRemoves = $0; save(world) }))
             }
-            caption("Press the map pin again to stop it any time.")
-        }
-        Section("Extras") {
-            Toggle("Name tag above the pet", isOn: Binding(get: { world.showName }, set: { world.showName = $0; save(world) }))
-            Toggle("Double-click a snack or toy to put it away", isOn: Binding(get: { Item.doubleClickRemoves }, set: { Item.doubleClickRemoves = $0; save(world) }))
         }
     }
 
@@ -1415,10 +1443,27 @@ struct RootView: View {
     @ViewBuilder
     func waterPane(_ world: World) -> some View {
         Section("Today") { waterToday(world) }
-        waterHistorySection(world)
-        Section("Your goal") {
+        Section("Reminders") {
+            Picker("Remind me", selection: Binding(get: { Int(world.waterEvery) }, set: { world.setWater(Double($0)); m.refresh() })) {
+                Text("Off").tag(0)
+                Text("When I fall behind").tag(-1)
+                Divider()
+                Text("Every 15 minutes").tag(900); Text("Every 20 minutes").tag(1200); Text("Every 30 minutes").tag(1800)
+                Text("Every 45 minutes").tag(2700); Text("Every hour").tag(3600); Text("Every 1½ hours").tag(5400)
+                Text("Every 2 hours").tag(7200); Text("Every 3 hours").tag(10800)
+            }
+            if world.waterEvery != 0 {
+                Toggle("Not while I sleep", isOn: Binding(get: { world.quietAtNight }, set: { world.quietAtNight = $0; save(world) }))
+                if world.quietAtNight || world.waterEvery < 0 {
+                    DatePicker("I wake up at", selection: minutesBinding({ world.wakeMinutes }, { world.wakeMinutes = $0; save(world) }), displayedComponents: .hourAndMinute)
+                    DatePicker("I go to bed at", selection: minutesBinding({ world.bedMinutes }, { world.bedMinutes = $0; save(world) }), displayedComponents: .hourAndMinute)
+                }
+                caption("Only while you're at your computer, and never after you've reached your goal.")
+            }
+        }
+        Section("Goal") {
             Picker("Daily goal", selection: Binding(get: { world.waterGoalMode }, set: { world.waterGoalMode = $0; save(world) })) {
-                Text("One I set").tag(0); Text("Tailored to me").tag(1)
+                Text("I pick it").tag(0); Text("Work it out for me").tag(1)
             }
             .pickerStyle(.segmented)
             if world.waterGoalMode == 0 {
@@ -1437,7 +1482,7 @@ struct RootView: View {
                     Text("Light").tag(0); Text("Moderate").tag(1); Text("Very active").tag(2)
                 }
                 Toggle("Hot weather", isOn: Binding(get: { world.hotWeather }, set: { world.hotWeather = $0; save(world) }))
-                LabeledContent("Your goal") {
+                LabeledContent("That makes") {
                     Text(world.waterUnit == .ml ? world.waterText(world.tailoredGoalML)
                          : "\(world.waterText(world.tailoredGoalML)) (\(NumberFormatter.localizedString(from: NSNumber(value: world.tailoredGoalML), number: .decimal)) ml)")
                         .fontWeight(.semibold)
@@ -1445,43 +1490,29 @@ struct RootView: View {
                 caption("About 33 ml per kg of body weight, plus more when you're active or it's hot. A rough guide, not medical advice.")
             }
         }
-        Section("Counting") {
-            Picker("Count in", selection: Binding(get: { world.waterUnit }, set: { world.waterUnit = $0; save(world) })) {
-                Text("Glasses").tag(WaterUnit.glasses); Text("Sips").tag(WaterUnit.sips)
-                Text("Millilitres").tag(WaterUnit.ml); Text("Ounces").tag(WaterUnit.oz)
-            }
-            Picker(world.waterUnit == .glasses ? "A glass is" : "Each + adds", selection: Binding(get: { world.glassML }, set: { world.glassML = $0; save(world) })) {
-                ForEach([150, 200, 250, 300, 350, 400, 500], id: \.self) { ml in Text("\(ml) ml").tag(ml) }
-            }
-            .disabled(world.waterUnit == .sips)
-            if world.waterUnit == .sips {
-                Picker("A sip is", selection: Binding(get: { world.sipML }, set: { world.sipML = $0; save(world) })) {
-                    ForEach([15, 20, 25, 30, 40], id: \.self) { ml in Text("\(ml) ml").tag(ml) }
+        Section("More") {
+            fold("History", "Your week or month in a chart") { waterHistory(world) }
+            fold("Glasses, sips and units", "How your water is counted") {
+                Picker("Count in", selection: Binding(get: { world.waterUnit }, set: { world.waterUnit = $0; save(world) })) {
+                    Text("Glasses").tag(WaterUnit.glasses); Text("Sips").tag(WaterUnit.sips)
+                    Text("Millilitres").tag(WaterUnit.ml); Text("Ounces").tag(WaterUnit.oz)
+                }
+                Picker(world.waterUnit == .glasses ? "A glass is" : "Each + adds", selection: Binding(get: { world.glassML }, set: { world.glassML = $0; save(world) })) {
+                    ForEach([150, 200, 250, 300, 350, 400, 500], id: \.self) { ml in Text("\(ml) ml").tag(ml) }
+                }
+                .disabled(world.waterUnit == .sips)
+                if world.waterUnit == .sips {
+                    Picker("A sip is", selection: Binding(get: { world.sipML }, set: { world.sipML = $0; save(world) })) {
+                        ForEach([15, 20, 25, 30, 40], id: \.self) { ml in Text("\(ml) ml").tag(ml) }
+                    }
                 }
             }
-        }
-        Section {
-            Picker("Remind me", selection: Binding(get: { Int(world.waterEvery) }, set: { world.setWater(Double($0)); m.refresh() })) {
-                Text("Off").tag(0)
-                Text("Adapts to my pace").tag(-1)
-                Divider()
-                Text("Every 15 minutes").tag(900); Text("Every 20 minutes").tag(1200); Text("Every 30 minutes").tag(1800)
-                Text("Every 45 minutes").tag(2700); Text("Every hour").tag(3600); Text("Every 1½ hours").tag(5400)
-                Text("Every 2 hours").tag(7200); Text("Every 3 hours").tag(10800)
-            }
-            Toggle("Only while I'm awake", isOn: Binding(get: { world.quietAtNight }, set: { world.quietAtNight = $0; save(world) }))
-            DatePicker("I wake up at", selection: minutesBinding({ world.wakeMinutes }, { world.wakeMinutes = $0; save(world) }), displayedComponents: .hourAndMinute)
-            DatePicker("I go to bed at", selection: minutesBinding({ world.bedMinutes }, { world.bedMinutes = $0; save(world) }), displayedComponents: .hourAndMinute)
-        } header: {
-            Text("Reminders")
-        } footer: {
-            caption("Adapts to my pace spreads your goal over your waking hours: it reminds you more often when you fall behind and stays quiet while you're ahead. Reminders count only the time you're at your computer and stop once you reach your goal.\n\nYour water day runs from 4 AM to 4 AM, so a drink after midnight still counts for the day you're in. The chart keeps every day.")
         }
     }
 
     /// Water per day over the last week or month, the goal as a line, and a few numbers (in your unit).
     @ViewBuilder
-    func waterHistorySection(_ world: World) -> some View {
+    func waterHistory(_ world: World) -> some View {
         let goalML = world.waterGoalML, h = world.waterHistory, cal = Calendar.current
         let days = (0..<m.waterDays).reversed().compactMap { cal.date(byAdding: .day, value: -$0, to: cal.startOfDay(for: World.waterNow)) }
         let mls = days.map { h[World.isoDay($0)] ?? 0 }
@@ -1496,37 +1527,36 @@ struct RootView: View {
             return n
         }()
         let logged = mls.filter { $0 > 0 }
-        Section("History") {
-            Picker("", selection: $m.waterDays) { Text("Week").tag(7); Text("Month").tag(30) }
-                .pickerStyle(.segmented).labelsHidden()
-            Chart {
-                ForEach(Array(zip(days, values)), id: \.0) { d, v in
-                    BarMark(x: .value("Day", d, unit: .day), y: .value("Water", v))
-                        .foregroundStyle(v >= goal ? blue : blue.opacity(0.45))
-                        .cornerRadius(3)
-                }
-                RuleMark(y: .value("Goal", goal))
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    .foregroundStyle(.secondary)
-                    .annotation(position: .top, alignment: .leading) { Text("Goal").font(.system(size: 10)).foregroundStyle(.secondary) }
+        Picker("", selection: $m.waterDays) { Text("Week").tag(7); Text("Month").tag(30) }
+            .pickerStyle(.segmented).labelsHidden()
+        Chart {
+            ForEach(Array(zip(days, values)), id: \.0) { d, v in
+                BarMark(x: .value("Day", d, unit: .day), y: .value("Water", v))
+                    .foregroundStyle(v >= goal ? blue : blue.opacity(0.45))
+                    .cornerRadius(3)
             }
-            .chartXAxis {
-                if m.waterDays == 7 {
-                    AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.abbreviated)) }
-                } else {
-                    AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.day().month(.abbreviated)) }
-                }
-            }
-            .chartYScale(domain: 0...max(goal * 1.15, (values.max() ?? 0) * 1.1, 1))
-            .frame(height: 150)
-            HStack {
-                stat(logged.isEmpty ? "–" : world.waterText(logged.reduce(0, +) / logged.count), "a day on average")
-                Spacer()
-                stat("\(mls.filter { $0 >= goalML }.count) of \(m.waterDays)", "days at your goal")
-                Spacer()
-                stat("\(streak)", "day streak")
+            RuleMark(y: .value("Goal", goal))
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .foregroundStyle(.secondary)
+                .annotation(position: .top, alignment: .leading) { Text("Goal").font(.system(size: 10)).foregroundStyle(.secondary) }
+        }
+        .chartXAxis {
+            if m.waterDays == 7 {
+                AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.abbreviated)) }
+            } else {
+                AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.day().month(.abbreviated)) }
             }
         }
+        .chartYScale(domain: 0...max(goal * 1.15, (values.max() ?? 0) * 1.1, 1))
+        .frame(height: 150)
+        HStack {
+            stat(logged.isEmpty ? "–" : world.waterText(logged.reduce(0, +) / logged.count), "a day on average")
+            Spacer()
+            stat("\(mls.filter { $0 >= goalML }.count) of \(m.waterDays)", "days at your goal")
+            Spacer()
+            stat("\(streak)", "day streak")
+        }
+        caption("A day runs from 4 AM to 4 AM, so a drink after midnight still counts for the day before.")
     }
 
     func stat(_ value: String, _ label: String) -> some View {
@@ -1630,15 +1660,20 @@ struct RootView: View {
         if t.connected {
             source("graduationcap", "ManageBac") { Button("Disconnect") { t.disconnect(); m.refresh() }.buttonStyle(Pill()) }
         } else {
+            source("graduationcap", "ManageBac") {
+                Button(m.unfolded.contains("ManageBac") ? "Close" : "Add") { if m.unfolded.remove("ManageBac") == nil { m.unfolded.insert("ManageBac") } }.buttonStyle(Pill())
+            }
+        }
+        if !t.connected && m.unfolded.contains("ManageBac") {
             HStack {
                 TextField("webcal:// link from ManageBac", text: $m.mbLink).textFieldStyle(.roundedBorder)
                 Button("Add") { t.setLink(m.mbLink) { ok in if ok { m.mbLink = "" }; m.refresh() } }.buttonStyle(Pill(strong: true)).disabled(m.mbLink.isEmpty)
             }
             .padding(.leading, 22)
         }
-        hint(!t.status.isEmpty ? t.status : picked.isEmpty
-             ? "Google Classroom: pick its class calendars above (they come with your Google account). ManageBac: Calendar, then Subscribe / iCal, and paste the link."
-             : "Tasks from the picked calendars show under Due soon, not in the day's agenda.")
+        if !t.status.isEmpty { hint(t.status) }
+        else if !t.connected && m.unfolded.contains("ManageBac") { hint("In ManageBac: Calendar, then Subscribe / iCal, and paste the link here.") }
+        else if picked.isEmpty { hint("Google Classroom: connect Google above, then pick your class calendars.") }
     }
 
     func dueText(_ world: World) -> String {
@@ -1648,44 +1683,48 @@ struct RootView: View {
 
     @ViewBuilder
     func connectionsPane(_ world: World) -> some View {
-        Section {
-                calendar(world)
-                manageBac(world)
-                connection("music.note", "Music",
-                           world.player.running ? "Playing in \(world.player.appName)" : "Works with every player, nothing to sign in to") {
-                    EmptyView()
-                }
-                // what each kind of player needs (only Spotify's queue and search need an account)
-                if world.player.spotifyInstalled {
-                    source("dot.radiowaves.left.and.right", "Spotify") {
-                        if world.player.connected {
-                            status("Queue and search on")
-                            Button("Disconnect") { world.player.disconnect(); m.refresh() }.buttonStyle(Pill())
-                        }
-                        else { Button("Add queue") { m.tab = 2; m.spotifySetup = true; world.closeAdvanced() }.buttonStyle(Pill()).help("Optional: connect your Spotify account to see and add to your queue") }
+        Section("Calendar") { calendar(world) }
+        Section("Homework") { manageBac(world) }
+        Section("Music") {
+            connection("music.note", "Music",
+                       world.player.running ? "Playing in \(world.player.appName)" : "Works with every player, nothing to sign in to") {
+                EmptyView()
+            }
+            // what each kind of player needs (only Spotify's queue and search need an account)
+            if world.player.spotifyInstalled {
+                source("dot.radiowaves.left.and.right", "Spotify") {
+                    if world.player.connected {
+                        status("Queue and search on")
+                        Button("Disconnect") { world.player.disconnect(); m.refresh() }.buttonStyle(Pill())
                     }
+                    else { Button("Add queue") { m.tab = 2; m.spotifySetup = true; world.closeAdvanced() }.buttonStyle(Pill()).help("Optional: connect your Spotify account to see and add to your queue") }
                 }
-                source("music.note.list", "Apple Music") { status("Ready") }
-                source("speaker.wave.2", "Any other player") {
-                    if world.trusted { status("Media keys") }
-                    else { Button("Allow") { world.requestAccessibility() }.buttonStyle(Pill()).help("Play and skip in any player need Accessibility") }
+            }
+            source("music.note.list", "Apple Music") { status("Ready") }
+            source("speaker.wave.2", "Any other player") {
+                if world.trusted { status("Media keys") }
+                else { Button("Allow") { world.requestAccessibility() }.buttonStyle(Pill()).help("Play and skip in any player need Accessibility") }
+            }
+            .help("YouTube Music, Tidal, VLC, a music site in your browser...")
+        }
+        Section("Notifications") {
+            connection("bell", "Notification bell",
+                       !world.bellOn ? "Off" : world.trusted ? "Every app" + (world.bellTabs ? " and browser tabs" : "") : (world.bellTabs ? "Browser tabs only for now" : "Waiting for Accessibility")) {
+                toggle(Binding(get: { world.bellOn }, set: { world.setBell($0); m.refresh() }))
+            }
+            if world.bellOn {
+                row("   Browser tabs") { toggle(Binding(get: { world.bellTabs }, set: { world.setBellTabs($0); m.refresh() })) }
+                    .help("Rings when a tab's title shows new messages, like \"(2) Discord\"")
+            }
+            if !world.trusted {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    hint("To ring for every app, and to control any music player, Pocket Pet needs one permission: press Open, then switch it on under Accessibility.")
+                    Button("Open") { world.requestAccessibility() }.buttonStyle(Pill(strong: true)).fixedSize()
                 }
-                .help("YouTube Music, Tidal, VLC, a music site in your browser...")
-                connection("bell", "Notification bell",
-                           !world.bellOn ? "Off" : world.trusted ? "Every app" + (world.bellTabs ? " and browser tabs" : "") : (world.bellTabs ? "Browser tabs only for now" : "Waiting for Accessibility")) {
-                    toggle(Binding(get: { world.bellOn }, set: { world.setBell($0); m.refresh() }))
+                fold("Already on, but not working?", "Or it asks for a password") {
+                    hint("The switch may belong to an older copy: select Pocket Pet in that list, click −, then add it again with +. On a Mac you're not an admin of, it asks for an admin's password.")
                 }
-                if world.bellOn {
-                    row("   Browser tabs") { toggle(Binding(get: { world.bellTabs }, set: { world.setBellTabs($0); m.refresh() })) }
-                        .help("Rings when a tab's title shows new messages, like \"(2) Discord\"")
-                }
-                if !world.trusted {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        hint("Every app's notifications, and play/pause for any music player, need Accessibility: switch on Pocket Pet in Privacy & Security › Accessibility (it asks for an admin password on a Mac you're not an admin of). Already on? That switch belongs to an older copy: select Pocket Pet, click −, then add it again with +.")
-                        Button("Open") { world.requestAccessibility() }.buttonStyle(Pill(strong: true)).fixedSize()
-                    }
-                }
-            
+            }
         }
     }
 
@@ -1714,68 +1753,86 @@ struct RootView: View {
     }
 
     @ViewBuilder
-    func generalPane(_ world: World) -> some View {
-        // the same basics as the menu's Settings
-        Section("Your pet") {
-            TextField("Name", text: Binding(get: { m.editing ? m.draft : world.pet.name }, set: { m.draft = $0; m.editing = true }))
-                .onSubmit { world.rename(m.draft); m.editing = false; m.refresh() }       // saved on Return, so it doesn't announce every letter
+    func petPane(_ world: World) -> some View {
+        Section {
+            HStack(spacing: 12) {
+                Pixel(img: world.faceImage(world.pet.species, world.pet.outfit, roomForHat: true)).frame(width: 44, height: 44)
+                TextField("Name", text: Binding(get: { m.editing ? m.draft : world.pet.name }, set: { m.draft = $0; m.editing = true }))
+                    .textFieldStyle(.roundedBorder).labelsHidden()
+                    .onSubmit { world.rename(m.draft); m.editing = false; m.refresh() }       // saved on Return, so it doesn't announce every letter
+            }
+            .help("Type a new name and press Return")
             Picker("Size", selection: Binding(get: { world.sizeSetting }, set: { world.setSize($0); m.refresh() })) {
-                Text("Small").tag(3); Text("Medium").tag(4); Text("Large").tag(5)
+                Text("Small").tag(3); Text("Medium").tag(4); Text("Big").tag(5)
             }
             .pickerStyle(.segmented)
-            Toggle("Sounds", isOn: Binding(get: { world.soundOn }, set: { world.setSound($0); m.refresh() }))
-            Toggle("Gravity", isOn: Binding(get: { world.gravity }, set: { world.setGravity($0); m.refresh() }))
-            Toggle("Several pets at once", isOn: Binding(get: { world.multiPets }, set: { world.setMultiPets($0); m.refresh() }))
+            Toggle("Show its name above it", isOn: Binding(get: { world.showName }, set: { world.showName = $0; save(world) }))
+        }
+        Section("More pets") {
+            Toggle(isOn: Binding(get: { world.multiPets }, set: { world.setMultiPets($0); m.refresh() })) {
+                Text("Several pets")
+                Text("Pick them in the menu's Pets tab")
+            }
             if world.multiPets {
                 Toggle("They play together", isOn: Binding(get: { world.playTogether }, set: { world.playTogether = $0; save(world) }))
-                Toggle("Nap and modes for all of them", isOn: Binding(get: { world.modesTogether }, set: { world.modesTogether = $0; m.refresh() }))
-                    .help("On: nap, stay put, freeze and study apply to all your pets. Off: just to the one you're looking after")
-                caption("Pick extra pets in the menu's Pets tab: up to five on your desktop together\(world.goCrazy ? ", or everyone now that you've gone crazy" : ""). Playing together, they visit each other to say hi, play tag, and curl up next to a friend that's napping.")
+                Toggle(isOn: Binding(get: { world.modesTogether }, set: { world.modesTogether = $0; m.refresh() })) {
+                    Text("Naps and modes for all of them")
+                    Text("Off: only for the pet you're looking after")
+                }
             }
         }
         goCrazySection(world)
-        Section("Menu") {
-            Toggle("Colourful icons", isOn: Binding(get: { world.colorIcons }, set: { world.colorIcons = $0; save(world) }))
-            caption("The foods, toys, buttons and pets in the menu in their own colours. Off: gray.")
-        }
-        Section("App") {
-            Toggle("Open at login", isOn: Binding(get: { world.openAtLogin }, set: { world.openAtLogin = $0; m.refresh() }))
+    }
+
+    @ViewBuilder
+    func appPane(_ world: World) -> some View {
+        Section {
+            Toggle("Open when I turn on my Mac", isOn: Binding(get: { world.openAtLogin }, set: { world.openAtLogin = $0; m.refresh() }))
             if world.updater.enabled { updatesRow(world) }
         }
         Section {
             HStack {
-                Button(world.hidden ? "Show Pet" : "Hide Pet") { world.toggleHidden(); m.refresh() }
+                Button((world.hidden ? "Show pet" : "Hide pet") + (world.pets.count > 1 ? "s" : "")) { world.toggleHidden(); m.refresh() }
                 Spacer()
                 Button("Quit Pocket Pet") { world.quit() }
             }
         } footer: {
-            caption("⌃⌥P brings your pet back, or opens its menu.")
+            caption("⌃⌥P brings your pets back, or opens the menu.")
         }
     }
 
-    /// Which seasons and holidays are on: every one that has a look or a food, the next one first.
+    /// How the menu looks, and which seasons and holidays are on: every one that has a look or a food, the next one first.
     @ViewBuilder
-    func holidaysPane(_ world: World) -> some View {
+    func looksPane(_ world: World) -> some View {
         let now = Date()
         let looks = Season.allCases.filter { Season.menuLooks.contains($0) || $0.hasFood }.compactMap { s in s.dates(from: now).map { (season: s, days: $0) } }
             .sorted { $0.days.first < $1.days.first }
-        Section {
-            Toggle("Seasonal looks", isOn: Binding(get: { world.seasonalLooks }, set: { world.seasonalLooks = $0; save(world) }))
-            caption("The menus and cards dress up and holiday food shows up by themselves on the right days, then go back to normal.")
-            Toggle("Holiday outfits", isOn: Binding(get: { world.holidayOutfits }, set: { world.holidayOutfits = $0; save(world) }))
-                .disabled(!world.seasonalLooks)
-            caption("On a holiday your pets wear its things from the Closet by themselves, like its blanket, and go back to your own picks after it. Off: they keep what you picked.")
+        Section("Menu") {
+            Toggle(isOn: Binding(get: { world.colorIcons }, set: { world.colorIcons = $0; save(world) })) {
+                Text("Colourful icons")
+                Text("Foods, toys and buttons in colour instead of gray")
+            }
         }
-        Section("Which ones") {
-            ForEach(looks, id: \.season) { l in
-                Toggle(isOn: Binding(get: { !Season.off.contains(l.season) }, set: { world.setSeason(l.season, $0); m.refresh() })) {
-                    Text(l.season.title)
-                    Text("\(l.days.first.formatted(.dateTime.month().day())) to \(l.days.last.formatted(.dateTime.month().day()))")
+        Section("Seasons and holidays") {
+            Toggle(isOn: Binding(get: { world.seasonalLooks }, set: { world.seasonalLooks = $0; save(world) })) {
+                Text("Seasonal looks")
+                Text("The menu dresses up and holiday food shows up on the right days")
+            }
+            if world.seasonalLooks {
+                Toggle(isOn: Binding(get: { world.holidayOutfits }, set: { world.holidayOutfits = $0; save(world) })) {
+                    Text("Holiday outfits")
+                    Text("Your pets wear holiday things, then go back to what you picked")
+                }
+                fold("Choose which ones", "\(looks.filter { !Season.off.contains($0.season) }.count) of \(looks.count) are on") {
+                    ForEach(looks, id: \.season) { l in
+                        Toggle(isOn: Binding(get: { !Season.off.contains(l.season) }, set: { world.setSeason(l.season, $0); m.refresh() })) {
+                            Text(l.season.title)
+                            Text("\(l.days.first.formatted(.dateTime.month().day())) to \(l.days.last.formatted(.dateTime.month().day()))")
+                        }
+                    }
                 }
             }
-            caption("With a holiday switched off, you get the look of the season around it, or the normal one.")
         }
-        .disabled(!world.seasonalLooks)
     }
 
     @ViewBuilder

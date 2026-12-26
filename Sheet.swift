@@ -439,6 +439,12 @@ func renderSheet(_ path: String, only: String? = nil) {
     win.setFrame(NSRect(x: -4000, y: 200, width: 720, height: 560), display: true)     // off screen
     win.orderFrontRegardless()
     RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+    // `view` at the end: drawn without the window server, for when it has nothing to show (a locked or sleeping screen)
+    if CommandLine.arguments.contains("view"), let v = win.contentView?.superview ?? win.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+        v.cacheDisplay(in: v.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        return
+    }
     // the window as the window server drew it (an app may always capture its own windows)
     typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
     let fn = dlsym(dlopen(nil, RTLD_NOW), "CGWindowListCreateImage").map { unsafeBitCast($0, to: Capture.self) }
