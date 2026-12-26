@@ -287,39 +287,30 @@ struct PaneLook: ViewModifier {
     let look: Look?
     let art: Bool
     @Environment(\.colorScheme) private var scheme
-    /// The window's height, which the sky is stretched over.
-    @State private var tall: CGFloat = 500
     func body(content: Content) -> some View {
         if let look {
             let dark = scheme == .dark
-            content
-                .scrollContentBackground(.hidden)
-                .tint(look.accent)
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if art {
-                        strip(look.picture("top-wide", dark) { look.top(1000, dark) }.image, height: look.paneTop, .topLeading)
-                            .background { sky(look, dark) }          // rows scroll away behind it, and behind the window's title
-                    }
-                }
-                .padding(.bottom, art ? look.paneFoot : 0)           // the form ends above the art: its text can't be read on it
-                .background(alignment: .bottom) {
-                    if art { strip(look.picture("foot-wide", dark) { look.foot(1000, dark) }.image, height: look.paneFoot, .bottomTrailing) }
+            if art {
+                // the pictures sit above and below the form, not over it: it scrolls in the space between, never under the window's title,
+                // and nothing lies on top of it (the sky that did, clipped but still in the way of the mouse, kept it from scrolling)
+                VStack(spacing: 0) {
+                    strip(look.picture("top-wide", dark) { look.top(1000, dark) }.image, height: look.paneTop, .topLeading)
+                    content
+                        .scrollContentBackground(.hidden)
+                        .tint(look.accent)
+                        .clipped()
+                    strip(look.picture("foot-wide", dark) { look.foot(1000, dark) }.image, height: look.paneFoot, .bottomTrailing)
                 }
                 .background(look.gradient(dark).ignoresSafeArea())
-                .background {
-                    GeometryReader { g in
-                        Color.clear.onAppear { tall = g.size.height }.onChange(of: g.size.height) { tall = $0 }
-                    }
-                    .ignoresSafeArea()
-                }
+            } else {
+                content
+                    .scrollContentBackground(.hidden)
+                    .tint(look.accent)
+                    .background(look.gradient(dark).ignoresSafeArea())
+            }
         } else {
             content
         }
-    }
-    /// The top of the window's own sky, as tall as the strip and the title bar over it, so there's no edge to see.
-    private func sky(_ look: Look, _ dark: Bool) -> some View {
-        GeometryReader { _ in look.gradient(dark).frame(height: tall) }
-            .clipped().ignoresSafeArea(edges: .top)
     }
     /// The picture is wider than any window, so it's cut to the pane instead of stretched.
     private func strip(_ img: NSImage, height: CGFloat, _ side: Alignment) -> some View {

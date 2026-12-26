@@ -1801,6 +1801,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         if advancedWindow == nil { advancedWindow = makeAdvancedWindow() }
         NSApp.activate(ignoringOtherApps: true)
         advancedWindow?.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.async { [weak self] in self?.advancedWindow?.makeFirstResponder(nil) }      // not straight into the name field
     }
 
     /// Back to the menu (its Music tab has the Spotify steps).
@@ -1811,7 +1812,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     /// A standard settings window: title bar, sidebar up to the top like System Settings, resizable.
     func makeAdvancedWindow() -> NSWindow {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 520),
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 660),       // most pages fit without scrolling
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Advanced Settings"
         w.isReleasedWhenClosed = false
@@ -1819,8 +1820,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         w.toolbarStyle = .unified
         w.contentView = NSHostingView(rootView: AdvancedSettingsView(m: ui))
         w.contentMinSize = NSSize(width: 640, height: 460)
-        w.setFrameAutosaveName("AdvancedSettings")
-        if !w.setFrameUsingName("AdvancedSettings") { w.center() }
+        w.setFrameAutosaveName("AdvancedSettingsTall")
+        if !w.setFrameUsingName("AdvancedSettingsTall") { w.center() }
         return w
     }
 

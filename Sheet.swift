@@ -439,6 +439,21 @@ func renderSheet(_ path: String, only: String? = nil) {
     win.setFrame(NSRect(x: -4000, y: 200, width: 720, height: 560), display: true)     // off screen
     win.orderFrontRegardless()
     RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+    // `scrolled`: the page scrolled halfway, to see its rows at both edges
+    if CommandLine.arguments.contains("scrolled") {
+        func scrolls(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
+        // what the mouse is over in the middle of the page has to be in the scrolling part, or the wheel does nothing
+        if let v = win.contentView {
+            let spots = [0.3, 0.45, 0.6, 0.75].map { v.convert(NSPoint(x: v.bounds.width * 0.65, y: v.bounds.height * $0), to: v.superview) }
+            print("under the mouse:", spots.map { p in v.hitTest(p).map { $0.enclosingScrollView != nil ? "scrolls" : "BLOCKED by \(type(of: $0))" } ?? "nothing" })
+        }
+        let far = { (s: NSScrollView) in (s.documentView?.frame.height ?? 0) - s.contentView.bounds.height }
+        if let s = win.contentView.map(scrolls)?.filter({ $0.frame.width > 300 }).max(by: { far($0) < far($1) }), far(s) > 0 {
+            s.contentView.scroll(to: NSPoint(x: 0, y: far(s) / 2))
+            s.reflectScrolledClipView(s.contentView)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        }
+    }
     // `view` at the end: drawn without the window server, for when it has nothing to show (a locked or sleeping screen)
     if CommandLine.arguments.contains("view"), let v = win.contentView?.superview ?? win.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
         v.cacheDisplay(in: v.bounds, to: rep)
