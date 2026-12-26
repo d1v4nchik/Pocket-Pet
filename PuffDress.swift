@@ -373,10 +373,12 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
         } else if n == .bowtie {
             pinOn(&c, a.neck.0 - half, lowest - 2, Array(rows.prefix(2)) + rows.suffix(1), map)
         } else {
-            // its chin is down by the floor: the bell or the bandana's point still hangs at the front, under its chin, tucked
-            // up against it and a little shorter, resting on the floor
+            // its chin is down by the floor, so there's no room under it: the bell or the bandana's point hangs beside its chin
+            // instead, a little shorter and resting on the floor, and its face goes in front of it (it chews lying down)
+            let face = [Col.mark2, .markShade, .blush, .inner, .tongue, .mouth].map(\.rawValue), before = c
             let art = n == .bell ? [".GGG.", "GWGGG", "GGKGG", ".GGG."] : ["BBBBBBBBB", ".BWBBBWB.", "...BBB..."]
-            pinOn(&c, a.neck.0 - half + (n == .bell ? 2 : 0), lowest - art.count + 1, art, map, strap: strap)
+            pinOn(&c, a.neck.0 - half - (n == .bell ? 1 : 2), lowest - art.count + 1, art, map, strap: strap)
+            for i in c.px.indices where face.contains(before.px[i]) { c.px[i] = before.px[i] }
         }
         return
     }
