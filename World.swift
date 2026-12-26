@@ -2425,27 +2425,27 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         drawAccessory(&c, o)
         guard c.bounds() != nil else { return nil }
         c.outline()
-        let img = c.trimmed(1).image(menuPalette(basePalette), scale: 8)
+        let img = c.trimmed(1).image(basePalette, scale: 8)
         imageCache[key] = img
         return img
     }
 
-    /// The closet's movie night: gray like the rest of the menu, unless you turn on Colourful icons.
-    func clothImage(_ b: Blanket) -> NSImage { cached("cloth-\(b.rawValue)") { clothSwatch(b).image(menuPalette(basePalette), scale: 8) } }
+    /// The closet's movie night. The whole closet is always in color, also in the gray menu, since the color is what you're choosing.
+    func clothImage(_ b: Blanket) -> NSImage { cached("cloth-\(b.rawValue)") { clothSwatch(b).image(basePalette, scale: 8) } }
     func cupImage(_ own: Cozy) -> NSImage {
-        cached("cup-\(own.cup.rawValue)") { cupPicture(own).image(menuPalette(basePalette), scale: 8) }
+        cached("cup-\(own.cup.rawValue)") { cupPicture(own).image(basePalette, scale: 8) }
     }
     /// ... and its everyday things: headphones, laptop, snack and nightcap.
-    func phonesImage(_ s: Phones) -> NSImage { cached("phones-\(s.rawValue)") { phonesPicture(s).image(menuPalette(basePalette), scale: 8) } }
-    func snackImage(_ s: Snack, _ own: Cozy) -> NSImage { s == .cocoa ? cupImage(own) : cached("snack-\(s.rawValue)") { snackPicture(s, own).image(menuPalette(basePalette), scale: 8) } }
+    func phonesImage(_ s: Phones) -> NSImage { cached("phones-\(s.rawValue)") { phonesPicture(s).image(basePalette, scale: 8) } }
+    func snackImage(_ s: Snack, _ own: Cozy) -> NSImage { s == .cocoa ? cupImage(own) : cached("snack-\(s.rawValue)") { snackPicture(s, own).image(basePalette, scale: 8) } }
     func treatImage(_ t: Treat, _ own: Cozy) -> NSImage {
         switch t {
         case .cocoa(let cup): return cupImage(Cozy(cup: cup))
         case .other(let s): return snackImage(s, own)
         }
     }
-    func capImage(_ s: Nightcap) -> NSImage { cached("nightcap-\(s.rawValue)") { capPicture(s).image(menuPalette(basePalette), scale: 8) } }
-    func laptopImage(_ s: Laptop) -> NSImage { cached("laptop-\(s.rawValue)") { laptopPicture(s).image(menuPalette(basePalette), scale: 8) } }
+    func capImage(_ s: Nightcap) -> NSImage { cached("nightcap-\(s.rawValue)") { capPicture(s).image(basePalette, scale: 8) } }
+    func laptopImage(_ s: Laptop) -> NSImage { cached("laptop-\(s.rawValue)") { laptopPicture(s).image(basePalette, scale: 8) } }
     /// The pet using one of them: listening (0), watching a video (1), asleep (2) or typing (3).
     func gearImage(_ sp: Species, _ o: Outfit, _ part: Int, cozy: Bool) -> NSImage {
         if part == 1 && cozy { return cozyImage(sp, o) }
@@ -2468,7 +2468,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             drawPet(&c, sp, p, cx: canvasW / 2)
             c.outline()
             c.finishLines()
-            return c.trimmed(1).image(menuPalette(makePalette(sp.colors)), scale: 6)
+            return c.trimmed(1).image(makePalette(sp.colors), scale: 6)
         }
     }
     /// The pet under its blanket with its cup.
@@ -2481,7 +2481,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             drawPet(&c, sp, p, cx: canvasW / 2)
             c.outline()
             c.finishLines()
-            return c.trimmed(1).image(menuPalette(makePalette(sp.colors)), scale: 6)
+            return c.trimmed(1).image(makePalette(sp.colors), scale: 6)
         }
     }
     private func cached(_ key: String, _ make: () -> NSImage) -> NSImage {
@@ -2503,7 +2503,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         drawPet(&c, sp, p, cx: canvasW / 2)
         c.outline()
         c.finishLines()
-        let img = c.trimmed(1).image(menuPalette(makePalette(sp.colors)), scale: 6)
+        let img = c.trimmed(1).image(makePalette(sp.colors), scale: 6)
         imageCache[key] = img
         return img
     }
