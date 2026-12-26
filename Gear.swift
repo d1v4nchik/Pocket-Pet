@@ -205,7 +205,11 @@ private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: 
     guard let l = pads.map({ $0.x }).min(), let r = pads.map({ $0.x }).max(), let t = pads.map({ $0.y }).min() else { return }
     // a white band would vanish on white fur, and the bear's cream pads on Noodle's yellow
     let pale = s == .sprout && [.goose, .rat, .sheep, .dalmatian, .siamese].contains(sp)
-    let look = pale ? Col.mint : s.band, pad = s == .bear && sp == .giraffe ? Col.cookieDark : s.pad
+    var look = pale ? Col.mint : s.band, pad = s == .bear && sp == .giraffe ? Col.cookieDark : s.pad
+    if sp == .turtle {                                         // leafy greens and light brown melt into its olive skin
+        if s == .frog { look = .mint } else if s == .bear { look = .cowboyDark }
+        if s == .frog || s == .sprout { pad = .mint }
+    }
     for p in pads { c.set(p.x, p.y, pad) }
     if sp == .redPanda && !curled && !band.isEmpty {      // over the front of its big ears, from pad to pad
         for x in (l + 2)..<(r - 1) where c.get(x, t) != 0 && !band.contains(where: { $0.x == x && $0.y == t }) { band.append((x, t)) }
@@ -215,7 +219,8 @@ private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: 
     if s == .fluffy { pompoms(&c, sp, l, r, t) }
     guard topped, let top = band.map({ $0.y }).min() else { return }
     if s == .fluffy { earsUp(&c, sp, band.map { $0.x }, top) }
-    guard let art = s.topper else { return }
+    guard var art = s.topper else { return }
+    if sp == .turtle && s == .bear { art.map["B"] = look }
     if sp == .sheep {                                          // on the headband, so in front of its wool, with a line round it
         let w = art.rows[0].count, xs = band.map { $0.x }, from = xs.min()! + 2, to = xs.max()! - 2
         let spots = art.pair ? [(from, art.rows), (to - w + 1, art.rows.map { String($0.reversed()) })] : [((from + to) / 2 - w / 2, art.rows)]
@@ -252,7 +257,7 @@ private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: 
             c.sprite(x, high - rows.count, rows, art.map)
             for xx in x..<(x + w) { for yy in high..<max(high, foot.max() ?? high) where c.get(xx, yy) == 0 { c.set(xx, yy, look) } }    // no gap under it
         }
-    } else if [.goose, .parrot].contains(sp) {                 // one ear on their narrow heads looks like a pointy hat: a pair, a bit wider than the head
+    } else if sp != .bat && sp != .redPanda {                  // one ear on a narrow head looks like a pointy hat: a small pair
         for (x, rows) in [(mid - w, art.rows), (mid + 1, art.rows.map { String($0.reversed()) })] {
             c.sprite(x, y, rows, art.map)
             for xx in max(x, from)..<min(x + w, to + 1) { for yy in top..<(top + 3) { if c.get(xx, yy) != 0 { break }; c.set(xx, yy, look) } }       // no gap under it
@@ -280,10 +285,10 @@ private let littlePuff = [".dhd.", "dhhmd", "hhhmm", "dhmmd", ".dmd."]
 /// They have a ragged line of their own in a darker pink instead of the hard dark one, which makes them look soft.
 private func pompoms(_ c: inout Canvas, _ sp: Species, _ l: Int, _ r: Int, _ t: Int) {
     let big = ["..dd.d.", ".dhhmdd", "dhhhmm.", "dhhmmmd", ".hmmmmd", "ddmmmd.", "..d.dd."]
-    let puff = r - l > 14 ? big : littlePuff, w = puff.count, y = t - (w == 7 ? 2 : 1), out = sp == .bat ? 1 : 0
+    let puff = r - l > 14 && sp != .sheep ? big : littlePuff, w = puff.count, y = t - (w == 7 ? 2 : 1), out = sp == .bat ? 1 : 0
     if r - l > 5 {
         c.sprite(l + 3 - w - out, y, puff.map { String($0.reversed()) }, fluff); c.sprite(r - 2 + out, y, puff, fluff)
-    } else { c.sprite((l + r) / 2 - 2, y, puff, fluff) }      // side on: only the near one
+    } else { c.sprite((l + r) / 2 - (sp == .turtle ? 3 : 2), y, puff, fluff) }      // side on: only the near one
 }
 
 /// Bubbles swimming, seen from above: the band lies across its head, a pad at each end, and what stands on it is seen from

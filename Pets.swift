@@ -3498,23 +3498,20 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         else { c.hline(ex - 4, ex - 2, ey, .frame) }                                                        // the arm back to its ear
     }
     if p.phones, !curled {
-        // headphones like on its flying pose, seen side on: its ear laid back, a round cup (dark rim, pink pad) over
-        // it on the side of its head, and the band arching over its crown (in under a hat's brim)
-        let inner = art.enumerated().flatMap { (r, row) in
-            row.enumerated().filter { $0.1 == "I" }.map { (ox + $0.0 + (r < 12 ? nod.0 : 0), oy + r + (r < 12 ? nod.1 : 0)) }
-        }
-        if let x0 = inner.map({ $0.0 }).min(), let x1 = inner.map({ $0.0 }).max(),
-           let y0 = inner.map({ $0.1 }).min(), let y1 = inner.map({ $0.1 }).max() {
-            let ux = (x0 + x1) / 2 + 2, uy = (y0 + y1) / 2          // in on its head, not hanging off the back with its ear
-            let hat = (p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower) || p.nightcap
-            if !hat {
-                // seen side on, the band goes straight up from the cup and over the top of its head (across it, away
-                // from you), so it shows as a short upright strap rising from the cup, rounding over its crown
-                let crown = (ux + 1...ux + 3).map { x in (max(0, uy - 9)..<uy).first { c.get(x, $0) != 0 } ?? uy - 2 }
-                for (i, y) in crown.enumerated() { c.set(ux + 1 + i, y, .phones) }
-                for yy in stride(from: crown[0], to: uy - 2, by: 1) { c.set(ux + 1, yy, .phones) }
+        // headphones, seen side on: its ear is under them, a small cup sits on the side of its head behind its eye, and the
+        // band goes up from it and over its crown (with a hat on, only the cup shows)
+        for (r, row) in art.enumerated() where r < 12 {
+            let cells = Array(row), at = (ox + nod.0, oy + r + nod.1)
+            for (i, ch) in cells.enumerated() where ch == "K" || ch == "E" || ch == "I" {
+                let inside = cells[..<i].contains("B") && cells[i...].contains("B")
+                c.set(at.0 + i, at.1, inside ? .body : .clear)
             }
-            c.sprite(ux - 2, uy - 2, [".KKK.", "KPPPK", "KPPPK", "KPPPK", ".KKK."], ["K": .phones, "P": .phonesPad])
+        }
+        if let (hx, hy) = rf("h") {
+            let x = ox + hx, y = oy + hy
+            let hat = (p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower) || p.nightcap
+            if !hat { for i in (x - 2)...(x + 2) { if let top = (max(0, y - 2)...(y + 3)).first(where: { c.get(i, $0) != 0 }) { c.set(i, top, .phones) } } }
+            c.sprite(min(x - 3, e.0 - 5), y + 1, [".KK.", "KPPK", "KPPK", "KPPK", ".KK."], ["K": .phones, "P": .phonesPad])
         }
     }
     // hats sit on top of its head, between its ear and its nose

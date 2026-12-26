@@ -219,7 +219,8 @@ private func bentNeck(_ c: inout Canvas, from a: (Double, Double), to b: (Double
 private func drawHead(_ c: inout Canvas, _ p: Pose, _ hx: Int, _ hy: Int) {
     var art = (p.gape ?? 0 > 3 ? giraffeYawn : giraffeHead).map(Array.init)
     // a hat sits where its horns are; a bow or a flower goes beside them
-    if p.nightcap || ![.none, .bow, .flower].contains(p.outfit.hat) { art[0] = Array(repeating: ".", count: art[0].count); art[1] = art[0]; art[2] = art[0] }
+    let eared = p.phones && p.outfit.hat == .none && p.outfit.gear?.phones.topper?.pair == true        // headphones with ears of their own
+    if eared || p.nightcap || ![.none, .bow, .flower].contains(p.outfit.hat) { art[0] = Array(repeating: ".", count: art[0].count); art[1] = art[0]; art[2] = art[0] }
     if p.earsFlat { art[4][0] = "."; art[5][0] = "Y"; art[5][1] = "S"; art[4][1] = "Y" }
     if p.eyes != .open { art[4][4] = "Y"; art[5][4] = "Y" }
     c.sprite(hx + 11, hy + 1, art.map { String($0) }, giraffeMap)
@@ -346,8 +347,9 @@ private func giraffeSpecs(_ c: inout Canvas, _ p: Pose, _ hx: Int, _ hy: Int) {
 
 /// Its headphones: a cup over its ear, the band up over its head between its horns.
 private func giraffePhones(_ c: inout Canvas, _ p: Pose, _ hx: Int, _ hy: Int) {
-    if p.outfit.hat == .none || p.nightcap { c.rect(hx + 13, hy + 3, 2, 1, .phones); c.set(hx + 12, hy + 4, .phones) }
-    c.rect(hx + 11, hy + 5, 2, 3, .phonesPad)
+    if p.outfit.hat == .none || p.nightcap { c.hline(hx + 13, hx + 16, hy + 3, .phones); c.set(hx + 12, hy + 4, .phones) }
+    if c.get(hx + 10, hy + 5) == 0 { c.set(hx + 11, hy + 5, .clear) }          // the tip of its ear, tucked in
+    c.rect(hx + 12, hy + 5, 2, 3, .phonesPad)
 }
 
 // MARK: - The stretchy neck
