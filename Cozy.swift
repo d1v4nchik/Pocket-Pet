@@ -129,10 +129,14 @@ enum Cup: String, Codable, CaseIterable {
         self = Cup(rawValue: s) ?? (s == "pink" ? .marshmallows : .cinnamon)              // the plain mugs there were before
     }
 
-    /// Drunk through a straw, which stands in the middle and is the highest thing on it. The others are drunk from the rim.
-    var straw: Bool { [.boba, .coconut, .carton, .lemonade].contains(self) }
-    /// Which row of its picture goes to the mouth: the tip of the straw, the edge of the teacup, or the cream.
-    fileprivate var lips: Int { straw || self == .teacup ? 0 : 1 }
+    /// Drunk through a straw, which stands in the middle column of its picture: the row it goes in at. nil: drunk from the rim.
+    var straw: Int? {
+        switch self {
+        case .boba, .carton: return 2
+        case .coconut, .lemonade: return 3
+        default: return nil
+        }
+    }
 
     /// Nine wide and up to eleven tall, like the other snacks.
     var picture: (rows: [String], map: [Character: Col]) {
@@ -150,7 +154,7 @@ enum Cup: String, Codable, CaseIterable {
                     ["P": .lensPink, "W": .glass, "T": .bread, "L": .popCream, "K": .choc])
         case .coconut:                                     // with a little parasol and a straw
             return (["....Y....", "....Y.RR.", "....YRWRW", "..WWYWhW.", ".BWWWWWB.", "BBBBBBBBB", "BlBBBBBBb", "BBlBBBBbb", "bBBBBBBbb", ".bBBBBbb.", "..bbbbb.."],
-                    ["R": .lensPink, "Y": .popYellow, "h": .handle, "W": .page, "B": .handle, "l": .knitCloth, "b": .choc])
+                    ["R": .lensPink, "Y": .heart, "h": .handle, "W": .page, "B": .handle, "l": .knitCloth, "b": .choc])
         case .teacup:                                      // gold rim, a blue flower, on its saucer
             return (["..GGGGG..", "..WtttW..", "..WWBWWGG", "..WBYBW.G", "..SWBWSGG", "...SSS...", "BBBBBBBBB", ".GGGGGGG."],
                     ["G": .gold, "W": .page, "S": .hemShade, "t": .choc, "B": .bandana, "Y": .popYellow])
@@ -294,59 +298,126 @@ private func drape(_ c: inout Canvas, _ cloth: Blanket, back: Hem, front: Hem, t
 // MARK: - Its snack
 
 /// Its snack in its lap or on the floor, with a line of its own. `y`: seven rows above where it stands; `x`: one in from its left.
-private func drawSnack(_ c: inout Canvas, _ x: Int, _ y: Int, _ o: Outfit) {
-    let art = o.snackPicture ?? popcornTub
-    var m = Canvas(c.w, c.h)
+/// `tip`: where its straw ends, if it's being drunk.
+private func drawSnack(_ c: inout Canvas, _ x: Int, _ y: Int, _ o: Outfit, tip: (x: Int, y: Int)? = nil, flow: Int = 0) {
+    var art = o.snackPicture ?? popcornTub
     let left = x - 1 + (9 - art.rows[0].count) / 2, top = y + 7 - art.rows.count
+    var m = Canvas(c.w, c.h)
+    guard let tip = tip, let rim = o.drink?.straw, let col = art.rows[0].dropFirst(4).first.flatMap({ art.map[$0] }) else {
+        m.sprite(left, top, art.rows, art.map)
+        c.layer(m)
+        return
+    }
+    for r in 0..<rim { var row = Array(art.rows[r]); row[4] = "."; art.rows[r] = String(row) }
     m.sprite(left, top, art.rows, art.map)
-    let mouth = (left + 3...left + 5).map { c.get($0, top - 1) }
     c.layer(m)
-    if o.drink?.straw == true, mouth[1] != 0 { c.px[(top - 1) * c.w + left + 4] = mouth[1] }       // no line between the straw and its mouth
-}
-
-/// How far a cup standing at `y` goes up (rows) for `sip`, so that its straw or its rim ends at the mouth.
-private func lift(_ o: Outfit, _ y: Int, mouth: Int, sip: Int) -> Int {
-    guard let cup = o.drink else { return sip }
-    let way = y + 7 - cup.picture.rows.count + cup.lips - mouth
-    return Int((Double(max(0, way) * sip) / 4).rounded())
-}
-
-/// A sip without the blanket, side on or not: where the middle of its cup stands and where its mouth is by then (in
-/// columns from its own middle, and a row), and the paws that hold it.
-private func sipping(_ sp: Species) -> (from: Int, to: Int, mouth: Int, paw: Col?) {
-    switch sp {
-    case .goose: return (13, 14, 41, nil)                 // it bends down to it
-    case .giraffe: return (13, 13, 41, nil)
-    case .parrot: return (13, 8, 41, .feet)
-    case .shark: return (20, 11, 38, .body)
-    case .rat: return (16, 11, 41, .feet)
-    case .turtle: return (0, 0, 37, .body)
-    case .sheep: return (0, 0, 37, .mark)
-    case .bat: return (-1, -1, 36, .wing)
-    case .redPanda: return (13, 1, 36, .mark)
-    case .siamese: return (10, 1, 35, .mark)
-    default: return (10, 1, 35, .body)
+    // the straw on its own, without a line, so it doesn't hide the mouth: straight up, then bent over to it. Striped, and
+    // the stripes climb while it drinks
+    var at = (x: left + 4, y: top + rim - 1), n = 0
+    func put() { c.set(at.x, at.y, (n + 300 - flow) % 3 == 2 ? .page : col); n += 1 }
+    put()
+    while at.y > tip.y || at.x != tip.x {
+        if at.y > tip.y { at.y -= 1 } else { at.x += (tip.x - at.x).signum() }
+        put()
     }
 }
 
-/// Without a blanket: the cup goes from the floor to its mouth (`p.sip`, 0 to 4), or its head goes down to the cup.
+/// How many steps a sip has, from its cup standing there to drinking (`Pose.sip`).
+let sipSteps = 8
+
+/// The end of its straw on the way to its mouth, for a cup standing at `x`, `y`, and how far up the cup is by then (rows):
+/// the straw does most of the way. nil: it has none.
+private func strawTip(_ o: Outfit, _ x: Int, _ y: Int, mouth: (x: Int, y: Int), _ sip: Int, held: Bool) -> (up: Int, tip: (x: Int, y: Int))? {
+    guard let cup = o.drink, let rim = cup.straw, sip > 0 else { return nil }
+    let k = Double(sip) / Double(sipSteps), top = y + 7 - cup.picture.rows.count
+    func part(_ d: Int) -> Int { Int((Double(d) * k).rounded()) }
+    let up = held ? part(max(0, top + rim - 4 - mouth.y)) : 0
+    return (up, (x + 3 + part(mouth.x - x - 3), min(top + rim - 1 - up, top + part(mouth.y - top))))
+}
+
+/// The ones that keep their cup on the floor when there's no blanket: their head goes to it.
+let sipsOffTheFloor: [Species] = [.goose, .giraffe, .parrot]
+
+/// One of those, side on (`p.sip`).
 func drawSip(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, _ pet: (inout Canvas, Pose) -> Anchors) -> Anchors {
-    let way = sipping(sp), k = Double(p.sip) / 4
+    let from = sp == .parrot ? 11 : 13, mouth = sp == .goose ? (13, 38) : sp == .parrot ? (9, 39) : (11, 39)
     var q = p
-    q.arm = sp == .parrot || sp == .goose ? .forward : .rest
-    let straw = p.outfit.drink?.straw == true
-    if sp == .goose { q.prop = .none; q.headDX = Int((k * 2).rounded()); q.headDY = Int((k * 12).rounded()) }
-    if sp == .giraffe { q.prop = .none; q.headDX = Int((k * 3).rounded()); q.headDY = Int((k * (straw ? 6 : 9)).rounded()) }
-    if ![.turtle, .sheep, .bat].contains(sp) { q.prop = .none }
+    q.arm = sp == .giraffe ? .rest : .forward; q.prop = .none
+    bow(&q, sp)
     let a = pet(&c, q)
-    let alone = c
-    let x = cx + way.from + Int((Double(way.to - way.from) * k).rounded()) - 3, y = c.h - 8
-    let up = way.paw == nil ? 0 : lift(p.outfit, y, mouth: way.mouth, sip: p.sip)
-    drawSnack(&c, x, y - up, p.outfit)
-    if let paw = way.paw { drawPaw(&c, x - 3, y + 3 - up, paw); drawPaw(&c, x + 8, y + 3 - up, paw) }
+    let alone = c, x = cx + from - 3, y = c.h - 8
+    drawSnack(&c, x, y, p.outfit, tip: strawTip(p.outfit, x, y, mouth: (cx + mouth.0, mouth.1), p.sip, held: false)?.tip, flow: p.steam)
     // its line only over the pet: the whole drawing gets its outer one at the very end
     for i in c.px.indices where alone.px[i] == 0 && c.px[i] == Col.outline.rawValue { c.px[i] = 0 }
     return a
+}
+
+/// Its head on the way to a cup on the floor, less far when there's a straw.
+private func bow(_ q: inout Pose, _ sp: Species) {
+    guard let cup = q.outfit.drink else { return }
+    let k = Double(q.sip) / Double(sipSteps), straw = cup.straw != nil
+    func part(_ d: Int) -> Int { Int((Double(d) * k).rounded()) }
+    switch sp {
+    case .goose: q.headDX = part(2); q.headDY = part(straw ? 9 : 12)
+    case .giraffe: q.headDX = part(3); q.headDY = part(straw ? 3 : 9)
+    case .parrot: q.headDX = part(straw ? 2 : 3); q.headDY = part(straw ? -2 : 2)
+    default: break
+    }
+}
+
+/// Two arms (paws, hooves, fins or wing tips) from its shoulders to what they hold.
+private struct Arms {
+    let left: (Int, Int), right: (Int, Int), fur: Col, paw: Col
+    func reach(_ c: inout Canvas, _ from: (Int, Int), _ to: (Int, Int)) {
+        var m = Canvas(c.w, c.h)
+        m.thick(from.0, from.1, to.0, to.1, 2, fur)
+        m.rect(to.0, to.1, 2, 2, paw)
+        c.layer(m)
+    }
+}
+
+/// Art turned to the left by `angle` round one of its own cells, which lands on `at`.
+private func turned(_ c: Canvas, _ rows: [String], _ map: [Character: Col], round o: (x: Int, y: Int), at: (x: Int, y: Int), _ angle: Double) -> Canvas {
+    var m = Canvas(c.w, c.h)
+    let art = rows.map(Array.init), s = sin(angle), k = cos(angle)
+    for dy in -12...12 { for dx in -12...12 {
+        let x = Int((Double(dx) * k - Double(dy) * s).rounded()) + o.x, y = Int((Double(dx) * s + Double(dy) * k).rounded()) + o.y
+        if art.indices.contains(y), art[y].indices.contains(x), let col = map[art[y][x]] { m.set(at.x + dx, at.y + dy, col) }
+    } }
+    return m
+}
+
+/// Its snack in both paws. A drink with a straw stays low and the straw comes up to its mouth. A mug goes up beside its face
+/// and tips over to its open mouth, in one paw; with a teacup the other paw keeps the saucer.
+private func hold(_ c: inout Canvas, _ x: Int, _ y: Int, _ p: Pose, mouth: (x: Int, y: Int), _ arms: Arms) {
+    let o = p.outfit, k = Double(p.sip) / Double(sipSteps)
+    guard let cup = o.drink, cup.straw == nil, p.sip > 0 else {
+        let straw = strawTip(o, x, y, mouth: mouth, p.sip, held: true), up = straw?.up ?? Int((k * 4).rounded())
+        for (from, to) in [(arms.left, x - 3), (arms.right, x + 8)] { arms.reach(&c, from, (to, y + 3 - up)) }
+        drawSnack(&c, x, y - up, o, tip: straw?.tip, flow: p.steam)
+        return
+    }
+    let art = cup.picture, tea = cup == .teacup, left = x - 1, top = y + 7 - art.rows.count
+    let rim = tea ? (x: 2, y: 0) : (x: 0, y: 4)                           // the near end of its rim, which goes to the mouth
+    // (most of the cream is gone by the time it tips, or it would be all over its face)
+    let eaten = tea || k < 0.45 ? 0 : k < 0.7 ? 1 : 2
+    let rows = tea ? Array(art.rows.prefix(6)) : art.rows.enumerated().map { $0 < eaten ? "........." : $1 }
+    let rise = min(1, k / 0.7), tip = max(0, (k - 0.5) / 0.5) * 0.45
+    func way(_ a: Int, _ b: Int) -> Int { a + Int((Double(b - a) * rise).rounded()) }
+    let at = (x: way(left + rim.x, mouth.x + 1), y: way(top + rim.y, mouth.y + (tea ? 1 : 2)))
+    if k > 0.6 { c.rect(mouth.x - 1, mouth.y, 2, 2, .mouth) }
+    func spot(_ dx: Double, _ dy: Double) -> (Int, Int) {                 // a place on the cup, from the near end of its rim
+        (at.x + Int((dx * cos(tip) + dy * sin(tip)).rounded()), at.y + Int((dy * cos(tip) - dx * sin(tip)).rounded()))
+    }
+    if tea {
+        var m = Canvas(c.w, c.h)
+        m.sprite(left, top + 6, Array(art.rows.suffix(2)), art.map)
+        c.layer(m)
+        arms.reach(&c, arms.left, (x - 2, y + 5))
+    }
+    c.layer(turned(c, rows, art.map, round: rim, at: at, tip))
+    if !tea { arms.reach(&c, arms.left, (way(x - 3, x - 1), way(y + 3, y + 5))) }          // the other paw goes down on its knee
+    arms.reach(&c, arms.right, spot(tea ? 5 : 7, tea ? 3 : 3))
 }
 
 /// Two little curls of steam that wander as they rise.
@@ -354,12 +425,6 @@ private func drawSteam(_ c: inout Canvas, _ x: Int, _ y: Int, frame: Int) {
     let curls: [[(Int, Int)]] = [[(1, 2), (2, 3), (1, 4), (5, 2), (4, 3)], [(2, 2), (1, 3), (2, 4), (4, 2), (5, 3), (4, 4)],
                                  [(2, 2), (3, 3), (2, 4), (5, 2), (5, 3), (6, 4)], [(1, 2), (2, 3), (3, 4), (4, 2), (4, 3), (5, 4)]]
     for (dx, dy) in curls[((frame % 4) + 4) % 4] { c.set(x + dx, y - dy, .steam) }
-}
-
-private func drawPaw(_ c: inout Canvas, _ x: Int, _ y: Int, _ col: Col) {
-    var m = Canvas(c.w, c.h)
-    m.rect(x, y, 2, 2, col)
-    c.layer(m)
 }
 
 /// A piece on its own, from rows of cells.
@@ -383,16 +448,17 @@ private let gooseFace = [
     "..WDDDW..",
 ]
 
-/// Sitting with its blanket and its snack. `p.sip`: how many rows that is lifted on its way to its mouth.
-func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
+/// Sitting with its blanket and its snack, or `bare`, without the blanket. `p.sip`: how far that is on its way to its mouth.
+func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, bare: Bool = false) -> Anchors {
     // everything here is on a 64 x 52 sheet with the pet in the middle, moved to its place at the end
     var c = Canvas(64, 52), a: Anchors
     var q = p
-    q.prop = .none; q.arm = .rest; q.stance = .sit; q.outfit.neck = .none; q.headDX = 0; q.headDY = 0; q.bob = 0   // its neck is under the blanket
+    q.prop = .none; q.arm = .rest; q.stance = .sit; q.headDX = 0; q.headDY = 0; q.bob = 0
+    if !bare { q.outfit.neck = .none }           // its neck is under the blanket
     q.tailUp = false; q.mouth = .closed; q.tuck = 0; q.stretch = 0
     let own = p.outfit.cozy ?? Cozy()
-    /// Its snack at `y`, on its way to its mouth.
-    func raised(_ y: Int, _ mouth: Int) -> Int { lift(p.outfit, y, mouth: mouth, sip: p.sip) }
+    /// The blanket, open down its front.
+    func wrap(_ c: inout Canvas, left: Hem, right: Hem, open: (Hem, Hem)) { if !bare { shawl(&c, own.blanket, left: left, right: right, open: open) } }
     var steamy: (x: Int, y: Int)? = nil          // a mug on the floor: its steam shows (in a lap it'd be lost against the chest)
 
     /// The pet as it's drawn everywhere else, line and all.
@@ -408,10 +474,9 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         // facing you, on its long neck; the tips of its wings hold the mug
         c.layer(piece(c, .body, (31...38).map { ($0, 30, 34) } + (39...50).map { ($0, 27, 37) }))
         for x in [28, 29, 30, 34, 35, 36] { c.set(x, 50, .feet) }
-        shawl(&c, own.blanket, left: Hem((37, 28), (39, 26), (43, 23), (47, 21), (50, 19)), right: Hem((37, 36), (39, 38), (43, 41), (47, 43), (50, 45)),
+        wrap(&c, left: Hem((37, 28), (39, 26), (43, 23), (47, 21), (50, 19)), right: Hem((37, 36), (39, 38), (43, 41), (47, 43), (50, 45)),
               open: (Hem((39, 31), (43, 29), (50, 27)), Hem((39, 33), (43, 35), (50, 37))))
-        let dip = min(3, p.sip), up = p.outfit.drink == nil ? max(0, p.sip - 2) : raised(43, 34)
-                                                        // it bows its long neck to the mug
+        let dip = min(3, p.sip / 2)                                           // it bows its long neck to the mug
         var h = Canvas(64, 52)
         h.sprite(28, 23 + dip, gooseFace, ["W": .body, "K": .eye, "B": .beak, "D": .beakDark])
         for y in (31 + dip)...36 { h.hline(30, 34, y, .body) }
@@ -421,29 +486,19 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         a = Anchors(headX: 32, headTop: 23 + dip, headW: 9, eyes: [(29, 26 + dip), (34, 26 + dip)], profile: false, neck: (32, 35))
         c.layer(h)
         drawExtras(&c, q, a)
-        drawSnack(&c, 29, 43 - up, p.outfit)
-        for (x, tip) in [(24, 28), (37, 36)] {
-            var w = piece(c, .wing, [(45, x, x + 3), (46, x, x + 3), (47, x + (tip == 28 ? 1 : 0), x + (tip == 28 ? 3 : 2))])
-            w.set(tip == 28 ? x : x + 3, 46, .wingDark)
-            var moved = Canvas(64, 52)
-            for y in 0..<52 { for xx in 0..<64 where w.get(xx, y + up) != 0 { moved.px[y * 64 + xx] = w.get(xx, y + up) } }
-            c.layer(moved)
-        }
+        hold(&c, 29, 43, p, mouth: (32, 33), Arms(left: (24, 46), right: (39, 46), fur: .wing, paw: .wing))
 
     case .turtle:
-        let up = raised(43, 37)
         // sitting up the way it does with its laptop, the blanket over its shell
         q.stance = .upright; q.prop = .laptop; q.headDY = 99
         let (t, ta) = pet(q)
         a = ta; c = t
-        shawl(&c, own.blanket, left: Hem((38, 25), (40, 23), (43, 21), (47, 20), (50, 18)), right: Hem((38, 39), (40, 41), (43, 43), (47, 44), (50, 46)),
+        wrap(&c, left: Hem((38, 25), (40, 23), (43, 21), (47, 20), (50, 18)), right: Hem((38, 39), (40, 41), (43, 43), (47, 44), (50, 46)),
               open: (Hem((40, 31), (43, 29), (50, 26)), Hem((40, 33), (43, 35), (50, 38))))
         c.paste(t) { x, y in y <= 37 || (y <= 39 && x >= 25 && x <= 39) }
-        drawSnack(&c, 29, 43 - up, p.outfit)
-        drawPaw(&c, 26, 46 - up, .body); drawPaw(&c, 37, 46 - up, .body)
+        hold(&c, 29, 43, p, mouth: (32, 38), Arms(left: (24, 44), right: (39, 44), fur: .body, paw: .body))
 
     case .shark:
-        let up = raised(43, 38)
         // its front face from study mode, higher up, its tail on the floor beside it
         q.stance = .lie; q.prop = .book
         let (t, ta) = pet(q)
@@ -454,7 +509,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         for y in 41...50 { for x in 44...52 where whole.get(x, y) != 0 && (whole.get(x + 1, y) == 0 || y == 50) { tail.set(x, y, .bodyShade) } }
         c.layer(tail)
         c.layer(piece(c, .belly, (40...50).map { ($0, 27, 37) }))
-        shawl(&c, own.blanket, left: Hem((39, 24), (41, 22), (45, 21), (50, 19)), right: Hem((39, 40), (41, 42), (45, 43), (50, 45)),
+        wrap(&c, left: Hem((39, 24), (41, 22), (45, 21), (50, 19)), right: Hem((39, 40), (41, 42), (45, 43), (50, 45)),
               open: (Hem((41, 31), (45, 28), (50, 26)), Hem((41, 33), (45, 36), (50, 38))))
         var h = Canvas(64, 52)
         for (y, l, r) in [(37, 25, 39), (38, 25, 39), (39, 26, 38), (40, 27, 37)] { h.hline(l, r, y, .belly) }
@@ -469,23 +524,23 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
         }
         for y in 34...38 { for x in [23, 24, 40, 41] where h.get(x, y) == 0 && c.get(x, y) == 0 && (h.get(x + 1, y) > 1 || h.get(x - 1, y) > 1) { h.set(x, y, .outline) } }
         c.paste(h) { _, _ in true }
-        drawSnack(&c, 29, 43 - up, p.outfit)
-        c.layer(piece(c, .body, [(46 - up, 25, 26), (47 - up, 25, 27), (48 - up, 26, 26)]))
-        c.layer(piece(c, .body, [(46 - up, 38, 39), (47 - up, 37, 39), (48 - up, 38, 38)]))
+        hold(&c, 29, 43, p, mouth: (32, 39), Arms(left: (24, 45), right: (39, 45), fur: .body, paw: .body))
 
     case .rat:
-        let up = raised(44, 41)
+        let drinks = p.outfit.drink != nil
         // the face it has when you pick it up, sat on the floor with a little mug of its own
         q.stance = .held; if q.eyes == .up { q.eyes = .open }
         let (t, ta) = pet(q)
-        let drop = 14
+        let drop = drinks ? 11 : 14             // sat up a bit, its mouth clear of the cup
         a = ta; a.headTop += drop; a.eyes = ta.eyes.map { ($0.0, $0.1 + drop) }
-        var tail = piece(c, .feet, [(50, 42, 48)])
+        var tail = piece(c, .feet, [(50, bare ? 40 : 42, 48)])
         tail.set(49, 49, .feet); tail.set(50, 48, .feet); tail.set(50, 47, .feet)
         c.layer(tail)
-        c.layer(piece(c, .body, (42...50).map { ($0, 28, 37) }))
+        if bare {
+            c.layer(piece(c, .body, [(37, 29, 36), (38, 28, 37), (39, 28, 37), (40, 27, 38), (41, 27, 38)] + (42...49).map { ($0, 26, 39) } + [(50, 27, 38)]))
+        } else { c.layer(piece(c, .body, (42 - (drinks ? 4 : 0)...50).map { ($0, 28, 37) })) }
         for x in [29, 30, 31, 34, 35, 36] { c.set(x, 50, .feet) }
-        shawl(&c, own.blanket, left: Hem((42, 27), (44, 25), (47, 24), (50, 22)), right: Hem((42, 38), (44, 40), (47, 41), (50, 43)),
+        wrap(&c, left: Hem((42, 27), (44, 25), (47, 24), (50, 22)), right: Hem((42, 38), (44, 40), (47, 41), (50, 43)),
               open: (Hem((43, 31), (46, 29), (50, 27)), Hem((43, 34), (46, 36), (50, 38))))
         var h = Canvas(64, 52)
         for y in 0...28 { for x in 0..<64 where t.get(x, y) != 0 { h.px[(y + drop) * 64 + x] = t.get(x, y) } }
@@ -496,83 +551,78 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors
             if !p.phones { h.hline(30, 33, 19 + drop, .outline) }
         }
         c.paste(h) { _, _ in true }
-        drawSnack(&c, 30, 44 - up, p.outfit)
-        drawPaw(&c, 27, 47 - up, .feet); drawPaw(&c, 38, 47 - up, .feet)
+        hold(&c, drinks ? 29 : 30, 44, p, mouth: (32, 40), Arms(left: (26, 45), right: (38, 45), fur: .body, paw: .feet))
 
     case .redPanda, .sheep, .bat:
-        // they already sit facing you
+        // they already sit facing you (Puff up a bit for a drink, its mouth clear of the cup)
+        if sp == .sheep, p.outfit.drink != nil { q.headDY = 99 }
+        let high = q.headDY == 99 ? -3 : 0
         let (t, ta) = pet(q)
         a = ta; c = t
         let mug: (Int, Int), col: Col, mouth: Int
         switch sp {
         case .redPanda:
-            shawl(&c, own.blanket, left: Hem((37, 28), (38, 26), (42, 25), (47, 24), (50, 22)), right: Hem((37, 38), (38, 40), (42, 41), (47, 42), (50, 44)),
+            wrap(&c, left: Hem((37, 28), (38, 26), (42, 25), (47, 24), (50, 22)), right: Hem((37, 38), (38, 40), (42, 41), (47, 42), (50, 44)),
                   open: (Hem((39, 33), (43, 30), (50, 28)), Hem((39, 33), (43, 36), (50, 38))))
-            mug = (30, 42); col = .mark; mouth = 35
+            mug = (30, 42); col = .mark; mouth = 37
         case .sheep:
-            shawl(&c, own.blanket, left: Hem((36, 23), (38, 20), (40, 19), (43, 19), (46, 20), (48, 20), (50, 18)),
+            wrap(&c, left: Hem((36, 23), (38, 20), (40, 19), (43, 19), (46, 20), (48, 20), (50, 18)),
                   right: Hem((36, 41), (38, 44), (40, 45), (43, 45), (46, 44), (48, 44), (50, 46)),
                   open: (Hem((42, 32), (45, 29), (50, 27)), Hem((42, 32), (45, 35), (50, 37))))
-            mug = (29, 43); col = .mark; mouth = 37
+            mug = (29, 43); col = .mark; mouth = 39
         default:
-            shawl(&c, own.blanket, left: Hem((37, 25), (39, 24), (44, 23), (48, 22), (50, 20)), right: Hem((37, 36), (39, 37), (44, 38), (48, 39), (50, 41)),
+            wrap(&c, left: Hem((37, 25), (39, 24), (44, 23), (48, 22), (50, 20)), right: Hem((37, 36), (39, 37), (44, 38), (48, 39), (50, 41)),
                   open: (Hem((40, 30), (43, 28), (50, 26)), Hem((40, 31), (43, 33), (50, 35))))
             mug = (27, 42); col = .wing; mouth = 36
         }
-        let up = raised(mug.1, mouth)
         if sp == .sheep {
             // its woolly head, round, comes out over the blanket (and its headphones with it)
             let cups: Set<UInt8> = [Col.phones.rawValue, Col.phonesPad.rawValue]
             c.paste(t) { x, y in
-                let dx = Double(x - 32) / 9.5, dy = Double(y - 34) / 9
-                return y < 38 || (y <= 41 && dx * dx + dy * dy <= 1) || cups.contains(t.get(x, y))
+                let dx = Double(x - 32) / 9.5, dy = Double(y - 34 - high) / 9
+                return y < 38 + high || (y <= 41 + high && dx * dx + dy * dy <= 1) || cups.contains(t.get(x, y))
             }
         } else { c.paste(t) { _, y in y <= 36 } }
-        drawSnack(&c, mug.0, mug.1 - up, p.outfit)
-        drawPaw(&c, mug.0 - 3, mug.1 + 3 - up, col); drawPaw(&c, mug.0 + 8, mug.1 + 3 - up, col)
+        hold(&c, mug.0, mug.1, p, mouth: (mug.0 + 3, mouth), Arms(left: (mug.0 - (sp == .bat && bare ? 1 : 4), mug.1 + 2), right: (mug.0 + 9, mug.1 + 2), fur: col, paw: col))
 
     case .parrot:
+        bow(&q, sp)
         let (t, ta) = pet(q)
         a = ta; c = t
         drape(&c, own.blanket, back: Hem((42, 26), (43, 25), (44, 24), (46, 23), (48, 21), (50, 19)), front: Hem((42, 28), (44, 30), (47, 30), (50, 28)), threads: 2)
         c.paste(t) { _, y in y <= 41 }
-        let up = p.outfit.drink == nil ? 0 : raised(44, 41), x = 38 - Int((Double(p.sip) / 2).rounded())
-        drawSnack(&c, x, 44 - up, p.outfit); steamy = (38, 44)
-        if p.sip > 0 { drawPaw(&c, x + 8, 47 - up, .feet) }
+        let x = p.outfit.drink == nil ? 38 : 40                               // (a drink stands a little further off)
+        drawSnack(&c, x, 44, p.outfit, tip: strawTip(p.outfit, x, 44, mouth: (41, 39), p.sip, held: false)?.tip, flow: p.steam); steamy = (x, 44)
 
     case .giraffe:
-        if let cup = p.outfit.drink {                                         // it bends down to its cup
-            q.headDX = Int((Double(p.sip) * 0.75).rounded()); q.headDY = Int((Double(p.sip) * (cup.straw ? 1.5 : 2.25)).rounded())
-        }
+        bow(&q, sp)
         let (t, ta) = pet(q)
         a = ta; c = t
         drape(&c, own.blanket, back: Hem((42, 27), (43, 26), (45, 25), (47, 24), (50, 22)), front: Hem((42, 32), (44, 32), (47, 31), (50, 30)), threads: 2)
         c.paste(t) { _, y in y <= 40 }
-        drawSnack(&c, 42, 44, p.outfit); steamy = (42, 44)
+        drawSnack(&c, 42, 44, p.outfit, tip: strawTip(p.outfit, 42, 44, mouth: (43, 39), p.sip, held: false)?.tip, flow: p.steam); steamy = (42, 44)
 
     default:
-        let up = raised(42, 34)
         // the cats, the dog and the fox: turned to face you like their heads are, tail curled out on the floor
         let (t, ta) = pet(q)
         a = ta
         let dog = sp == .dalmatian
-        let tip: Col = sp == .fox ? .belly : sp == .siamese || sp == .calico ? .mark : .body
+        let tuft: Col = sp == .fox ? .belly : sp == .siamese || sp == .calico ? .mark : .body
         let paw: Col = sp == .siamese ? .mark : .body
         var tail = piece(c, sp == .siamese ? .mark : .body, [(49, 41, 48), (50, 41, 47)])
-        for (x, y) in [(47, 47), (48, 47), (47, 48), (48, 48), (46, 49), (47, 49), (48, 49), (46, 50), (47, 50)] { tail.set(x, y, tip) }
+        for (x, y) in [(47, 47), (48, 47), (47, 48), (48, 48), (46, 49), (47, 49), (48, 49), (46, 50), (47, 50)] { tail.set(x, y, tuft) }
         c.layer(tail)
-        var body = piece(c, .body, [(37, 29, 37)] + (38...50).map { ($0, 28, 38) })
+        var body = piece(c, .body, [(37, 29, 37)] + (38...50).map { ($0, 28 - (bare && $0 > 43 ? 1 : 0) - (bare && $0 > 45 ? 1 : 0), 38 + (bare && $0 > 43 ? 1 : 0) + (bare && $0 > 45 ? 1 : 0)) })
         for y in 37...45 { let w = y > 42 ? 1 : 2; body.hline(33 - w, 33 + w, y, dog ? .body : .belly) }
         c.layer(body)
         c.hline(29, 32, 49, paw); c.hline(34, 37, 49, paw); c.hline(29, 32, 50, paw); c.hline(34, 37, 50, paw)
         for y in 48...50 { c.set(33, y, .outline) }
         if dog { for (x, y) in [(30, 41), (35, 41), (36, 48), (30, 47)] { c.set(x, y, .mark) } }
-        shawl(&c, own.blanket, left: Hem((37, 28), (39, 26), (43, 25), (47, 24), (50, 22)), right: Hem((37, 38), (39, 40), (43, 41), (47, 42), (50, 44)),
+        wrap(&c, left: Hem((37, 28), (39, 26), (43, 25), (47, 24), (50, 22)), right: Hem((37, 38), (39, 40), (43, 41), (47, 42), (50, 44)),
               open: (Hem((38, 32), (42, 30), (50, 28)), Hem((38, 34), (42, 36), (50, 38))))
         c.hline(32, 34, 38, dog ? .body : .belly)
-        c.paste(t) { _, y in y <= 36 }
-        drawSnack(&c, 30, 42 - up, p.outfit)
-        drawPaw(&c, 27, 45 - up, paw); drawPaw(&c, 38, 45 - up, paw)
+        c.paste(t) { _, y in y <= (bare && q.outfit.neck != .none ? 38 : 36) }
+        hold(&c, 30, 42, p, mouth: (33, dog || sp == .fox ? 36 : 35), Arms(left: (27, 43), right: (38, 43), fur: .body, paw: paw))
     }
     if let s = steamy, p.sip == 0, p.outfit.steams { drawSteam(&c, s.x + 1, s.y - 3, frame: p.steam) }
 

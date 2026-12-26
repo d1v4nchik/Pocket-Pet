@@ -395,7 +395,7 @@ final class Pet {
         default: break
         }
         if mode == .watching && !inAir && sipsMovie {
-            return !particles.isEmpty ? 12 : sipping > 0 && sipping < 1 ? 8 : 3         // only steam between sips
+            return !particles.isEmpty ? 12 : sipping > 0 && sipping < 1 ? 12 : 3         // only steam between sips
         }
         if mode == .watching && !inAir {
             // popcorn: munching and the scoop to the mouth get even frames (the mouth moves 6 times a second), the
@@ -1692,7 +1692,7 @@ final class Pet {
     /// How far into a sip it is (0 = cup down, 1 = at its mouth). One every 15 seconds, each pet at its own time.
     var sipping: Double {
         let c = (popT + Double(petIndex) * 4.7).truncatingRemainder(dividingBy: 15)
-        return max(0, min(1, (c - 11.4) / 0.5, (14.3 - c) / 0.5))
+        return max(0, min(1, (c - 11) / 0.8, (14.6 - c) / 0.8))
     }
 
     func watchThink(_ dt: Double) {
@@ -2760,17 +2760,18 @@ final class Pet {
             if moving { break }
             if cozyMovie {
                 p.stance = .sit; p.prop = .cocoa; p.bob = 0; p.tailUp = false
-                p.sip = stillness == 2 ? 0 : Int((sipping * 4).rounded())
+                p.sip = stillness == 2 ? 0 : Int((sipping * Double(sipSteps)).rounded())
                 p.steam = stillness == 2 ? 0 : Int(popT * 1.5)
-                p.eyes = p.sip > 2 ? .happy : blink ? .closed : .up
+                p.eyes = p.sip > sipSteps / 2 ? .happy : blink ? .closed : .up
                 break
             }
             p.stance = .sit; p.prop = .popcorn; p.bob = 0; p.tailUp = false
             p.arm = isBird ? .forward : .rest
             if family == .dog { p.mouth = .closed }
             if outfit.drink != nil {                       // a drink: no munching, a sip now and then
-                p.sip = stillness == 2 ? 0 : Int((sipping * 4).rounded())
-                p.eyes = p.sip > 2 ? .happy : blink ? .closed : .up
+                p.sip = stillness == 2 ? 0 : Int((sipping * Double(sipSteps)).rounded())
+                p.steam = stillness == 2 ? 0 : Int(popT * 3)
+                p.eyes = p.sip > sipSteps / 2 ? .happy : blink ? .closed : .up
                 break
             }
             let cyc = popT.truncatingRemainder(dividingBy: 3.4)

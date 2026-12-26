@@ -62,7 +62,7 @@ func renderSheet(_ path: String, only: String? = nil) {
     if only == "cozy" {                // movie nights: every pet with its blanket and cocoa, and mid-sip in a hat
         for sp in Species.allCases {
             add(sanitize(sp.title), sp) { $0.stance = .sit; $0.prop = .cocoa; $0.eyes = .up }
-            add("SIP", sp) { $0.stance = .sit; $0.prop = .cocoa; $0.sip = 4; $0.eyes = .happy; $0.outfit.hat = .santa }
+            add("SIP", sp) { $0.stance = .sit; $0.prop = .cocoa; $0.sip = sipSteps; $0.eyes = .happy; $0.outfit.hat = .santa }
         }
         for b in Blanket.allCases {            // every blanket, on one facing you and one side on, with the cups in turn
             for (i, sp) in [Species.ginger, .parrot].enumerated() {
