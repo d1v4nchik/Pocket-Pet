@@ -216,6 +216,20 @@ private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: 
     guard topped, let top = band.map({ $0.y }).min() else { return }
     if s == .fluffy { earsUp(&c, sp, band.map { $0.x }, top) }
     guard let art = s.topper else { return }
+    if sp == .sheep {                                          // on the headband, so in front of its wool, with a line round it
+        let w = art.rows[0].count, xs = band.map { $0.x }, from = xs.min()! + 2, to = xs.max()! - 2
+        let spots = art.pair ? [(from, art.rows), (to - w + 1, art.rows.map { String($0.reversed()) })] : [((from + to) / 2 - w / 2, art.rows)]
+        for (x, rows) in spots {
+            let foot = band.filter { $0.x >= x && $0.x < x + w }.map { $0.y }.min() ?? top
+            let y = foot - rows.count + (art.pair ? 0 : 1), cells = rows.map { Array($0) }
+            func has(_ i: Int, _ j: Int) -> Bool { cells.indices.contains(j) && cells[j].indices.contains(i) && cells[j][i] != "." }
+            for j in -1..<cells.count { for i in -1...w where !has(i, j) && (has(i - 1, j) || has(i + 1, j) || has(i, j + 1) || has(i, j - 1)) {
+                if ![0, look.rawValue].contains(c.get(x + i, y + j)) { c.set(x + i, y + j, .outline) }
+            } }
+            c.sprite(x, y, rows, art.map)
+        }
+        return
+    }
     let grand = [.redPanda, .bat].contains(sp) && !curled      // big ears of its own standing up beside the band
     if grand && (s == .cat || s == .bear) { return }
     let wide = r - l > 14                                       // a high arch: what stands on it goes a little down its sides
@@ -237,6 +251,11 @@ private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: 
             let high = foot.min() ?? top
             c.sprite(x, high - rows.count, rows, art.map)
             for xx in x..<(x + w) { for yy in high..<max(high, foot.max() ?? high) where c.get(xx, yy) == 0 { c.set(xx, yy, look) } }    // no gap under it
+        }
+    } else if [.goose, .parrot].contains(sp) {                 // one ear on their narrow heads looks like a pointy hat: a pair, a bit wider than the head
+        for (x, rows) in [(mid - w, art.rows), (mid + 1, art.rows.map { String($0.reversed()) })] {
+            c.sprite(x, y, rows, art.map)
+            for xx in max(x, from)..<min(x + w, to + 1) { for yy in top..<(top + 3) { if c.get(xx, yy) != 0 { break }; c.set(xx, yy, look) } }       // no gap under it
         }
     } else { c.sprite(mid - w / 2, y, art.rows, art.map) }     // side on, only the near one
 }

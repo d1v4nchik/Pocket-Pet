@@ -3692,7 +3692,7 @@ private let sheepMap: [Character: Col] = ["W": .body, "c": .bodyShade, "K": .mar
                                           "B": .blush, "O": .outline]
 
 /// Eyes, tongue and headphones on the face whose top-left is (fx, fy).
-private func sheepFace(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top: Int) {
+private func sheepFace(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int) {
     for (i, x) in [fx + 2, fx + 9].enumerated() {
         let y = fy + 3, inner = i == 0 ? x + 1 : x
         switch p.eyes {
@@ -3716,20 +3716,17 @@ private func sheepFace(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top: 
     }
     // chewing the cud: its lips slide over to one side and round to the other
     if let j = p.chew { c.hline(fx + 5 + j, fx + 7 + j, fy + (j == 0 ? 9 : 8), .inner) }
-    sheepPhones(&c, p, fx, fy, top: top)
+    sheepPhones(&c, p, fx, fy)
 }
 
-/// Its own headphones: the band arched over its wool, a pad on each ear. The cups cover its ears completely (nothing black
-/// pokes out beside them), and with a hat on the band still goes over its head, the hat sitting on top, so they read as headphones.
-private func sheepPhones(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int, top: Int) {
+/// Its own headphones: the band lies across the front of its wool like a headband, halfway between its face and the top, a
+/// pad on each ear. The cups cover its ears completely (nothing black pokes out beside them).
+private func sheepPhones(_ c: inout Canvas, _ p: Pose, _ fx: Int, _ fy: Int) {
     guard p.phones else { return }
     for y in (fy + 2)...(fy + 3) { for x in [fx - 2, fx - 1, fx + 13, fx + 14] {          // its ears tucked right under the cups
         let v = c.get(x, y); if v == Col.mark2.rawValue || v == Col.markShade.rawValue { c.set(x, y, .body) } } }
-    // its wool fills out the arch, so the band lies on it all the way over
-    for y in top...(fy + 1) { for x in (fx - (y == top ? 1 : 2))...(fx + (y == top ? 13 : 14)) where c.get(x, y) == 0 { c.set(x, y, .body) } }
-    for y in (top + 1)...(fy + 1) { c.set(fx - 3, y, .phones); c.set(fx + 15, y, .phones) }
-    c.set(fx - 2, top, .phones); c.set(fx + 14, top, .phones)
-    c.hline(fx - 1, fx + 13, top - 1, .phones)
+    for (d, y) in [(-3, 0), (-3, -1), (-2, -2), (-1, -3), (0, -3)] { c.set(fx + d, fy + y, .phones); c.set(fx + 12 - d, fy + y, .phones) }
+    c.hline(fx + 1, fx + 11, fy - 4, .phones)
     c.rect(fx - 4, fy + 1, 2, 3, .phonesPad); c.rect(fx + 15, fy + 1, 2, 3, .phonesPad)
 }
 
@@ -3775,10 +3772,10 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             // from behind: wool all over, the backs of its ears, and its pom-pom (swinging with `wiggle`)
             c.sprite(ox, oy, sheepBack, sheepMap)
             c.sprite(ox + 7 + p.wiggle, oy + 13, ["..cc.cc..", ".cWWcWWc.", "cWWWWWWWc", "oWWWWWWWo", "ocWWWWWco", ".occWcco.", "..oo.oo.."], ["W": .body, "c": .bodyShade, "o": .accent])
-            sheepPhones(&c, p, fx, fy, top: top)
+            sheepPhones(&c, p, fx, fy)
         } else {
             c.sprite(ox, oy, Array(sheepSit.prefix(17)) + Array(repeating: sheepSit[16], count: tall) + Array(sheepSit.suffix(from: 17)), sheepMap)
-            sheepFace(&c, p, fx, fy, top: top)
+            sheepFace(&c, p, fx, fy)
         }
         neckNow()
         if popcorn {
@@ -3822,14 +3819,14 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             for x in [fx + 2, fx + 9] {                                        // shut eyes: soft little curves
                 c.set(x - 1, fy + 3, .eyeHi); c.hline(x, x + 1, fy + 4, .eyeHi); c.set(x + 2, fy + 3, .eyeHi)
             }
-            sheepPhones(&c, p, fx, fy, top: top)                                // asleep with its headphones still on
-        } else { sheepFace(&c, p, fx, fy, top: top) }                          // waking up: eyes open
+            sheepPhones(&c, p, fx, fy)                                // asleep with its headphones still on
+        } else { sheepFace(&c, p, fx, fy) }                          // waking up: eyes open
     } else if st == .lie || st == .curl || restingProp {
         // lying down (asleep, reading, typing, watching): its head resting at the front
         let ox = cx - 15, oy = g - 18 + (p.bob > 0 ? 1 : 0)
         c.sprite(ox, oy, sheepLie, sheepMap)
         fx = ox + 15; fy = oy + 5; top = oy; side = true
-        sheepFace(&c, p, fx, fy, top: top)
+        sheepFace(&c, p, fx, fy)
         neckNow()
         if p.prop == .book { drawBook(&c, x: fx - 2, y: g - 5, turn: p.turn) }        // open in front of its chin
     } else {
@@ -3881,7 +3878,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
             }
             c.sprite(hx, top, sheepGrazeHead, sheepMap)
         }
-        sheepFace(&c, p, fx, fy, top: top)
+        sheepFace(&c, p, fx, fy)
     }
     return anchors()
 }
