@@ -514,6 +514,8 @@ struct SharkTrail {
 /// and what's in front.
 struct NeckShow {
     static let w = 72, h = 88, top = 17, mid = 37.0
+    /// The lights go all the way down: a picture as tall as that takes, and no wider than it needs.
+    static let lightsWide = 48, lightsMid = 24.0
     /// How far down its feet are, and the floor, in rows of the picture; and when its head started to come down.
     var feet = 0.0, floor = 200.0, headDown: Double?
     private var clouds: [Int: (back: [UInt32], front: [UInt32])] = [:]
@@ -604,19 +606,20 @@ struct NeckShow {
 
     /// A string of lights that winds itself round its neck as that gets longer, and goes off in sparks once it's down.
     private func lights(_ r: inout FloatRaster, _ front: Bool, _ t: Double) {
-        let left = headDown.map { t - $0 } ?? -1, a = 1 - ease(left / 0.5), y0 = Double(Self.top) + 12, long = min(feet + 3, Double(Self.h) - 4) - y0
+        let left = headDown.map { t - $0 } ?? -1, a = 1 - ease(left / 0.5), y0 = Double(Self.top) + 12, long = min(feet + 3, Double(r.h) - 4) - y0, mid = Self.lightsMid
+        let turn = 21.0, apart = 7.4                                         // rows for once round, and from bulb to bulb
         if a > 0, long > 1.5 {
             func spot(_ u: Double) -> (x: Double, y: Double, z: Double) {
-                let th = long * u / 11 * 2 * .pi + t * 1.6
-                return (Self.mid + cos(th) * 5.2, y0 + u * long, sin(th))
+                let th = long * u / turn * 2 * .pi + t * 1.6
+                return (mid + cos(th) * 6.2, y0 + u * long, sin(th))
             }
-            let n = Int(long * 16), count = Int(long / 11 * 4)
+            let n = Int(long * 12), count = Int(long / apart)
             for i in 0...n {
                 let p = spot(Double(i) / Double(n))
                 if (p.z > 0) == front { r.fill(Int(p.x * 4), Int(p.y * 4), 3, 3, 0xff2f6e46, a) }
             }
             for j in 0...count {
-                let p = spot(min(1, Double(j) * 11 / 4 / long)), on = 0.5 + 0.5 * sin(t * 7 + Double(j) * 2.1), b = bulbs[j % 4]
+                let p = spot(min(1, Double(j) * apart / long)), on = 0.5 + 0.5 * sin(t * 7 + Double(j) * 2.1), b = bulbs[j % 4]
                 guard (p.z > 0) == front else { continue }
                 if on > 0.55 {
                     for yy in stride(from: -14, to: 14, by: 2) {
@@ -628,10 +631,11 @@ struct NeckShow {
             }
         }
         guard front, left > 0 else { return }
-        for j in 0..<16 {
-            let q = left - Double(j) * 0.02
+        let sparks = max(16, Int(long / 5))
+        for j in 0..<sparks {
+            let q = left - Double(j) / Double(sparks) * 0.32
             guard q > 0, q < 1.2 else { continue }
-            r.stamp(starPics[1], Self.mid + cos(Double(j) * 2.4) * (5 + q * 13), Double(Self.top) + 16 + Double(j) * 2.6 + q * q * 16 - q * 5, 1 - ease((q - 0.5) / 0.7))
+            r.stamp(starPics[1], mid + cos(Double(j) * 2.4) * (5 + q * 13), y0 + 4 + Double(j) / Double(sparks) * max(42, long) + q * q * 16 - q * 5, 1 - ease((q - 0.5) / 0.7))
         }
     }
 
@@ -823,9 +827,9 @@ final class FloatShow {
     private var flower = CGPoint.zero, calm = 0.0, wind = 1.0                // the dandelion, and the middle of its swaying
 
     /// `neck`: round the giraffe's neck, or else behind the shark or off a dandelion.
-    init(_ kind: Floater, neck: Bool, on area: CGRect) {
+    init(_ kind: Floater, neck: Bool, on area: CGRect, _ s: CGFloat) {
         self.kind = kind; self.neck = neck; self.area = area
-        raster = neck ? FloatRaster(NeckShow.w, NeckShow.h) : kind == .dandelion ? FloatRaster(DandelionSeeds.w, DandelionSeeds.h)
+        raster = kind == .lights ? FloatRaster(NeckShow.lightsWide, max(NeckShow.h, Int(area.height / s) + 1)) : neck ? FloatRaster(NeckShow.w, NeckShow.h) : kind == .dandelion ? FloatRaster(DandelionSeeds.w, DandelionSeeds.h)
             : FloatRaster(SharkTrail.w, SharkTrail.h)
         for off in neck ? [-1, 1] : kind == .dandelion ? [1] : [-1] {                                   // behind the pets, and in front of them
             let panel = Panel(size: area.size), view = FloatView(frame: NSRect(origin: .zero, size: area.size))
@@ -885,7 +889,7 @@ final class FloatShow {
         if held { top = CGPoint(x: head.x - CGFloat(2 * facing) * s, y: head.y) }
         guard since > 0.03 else { return true }
         since = 0
-        let corner = CGPoint(x: top.x - CGFloat(NeckShow.mid) * s, y: top.y + CGFloat(NeckShow.top) * s)
+        let corner = CGPoint(x: top.x - CGFloat(kind == .lights ? NeckShow.lightsMid : NeckShow.mid) * s, y: top.y + CGFloat(NeckShow.top) * s)
         ring.feet = Double((corner.y - feet) / s) - 22
         ring.floor = Double((corner.y - floor) / s)
         for (i, w) in windows.enumerated() {
@@ -904,7 +908,7 @@ extension Pet {
         let blowing = mode == .glide && umbrella && floating == .dandelion
         if blowing || floatShow?.kind == .dandelion {
             let middle = blowing ? dandelionMiddle() : nil
-            if floatShow == nil, middle != nil, !world.hidden { floatShow = FloatShow(.dandelion, neck: false, on: world.area(near: CGPoint(x: x, y: y))) }
+            if floatShow == nil, middle != nil, !world.hidden { floatShow = FloatShow(.dandelion, neck: false, on: world.area(near: CGPoint(x: x, y: y)), s) }
             if world.hidden || floatShow?.blow(middle, s, dt) == false { endFloat() }
             return
         }
@@ -915,7 +919,7 @@ extension Pet {
             floated = true                                                   // once for each way down
             let far = y - world.floorY(x, y)
             guard !world.hidden, far > 40 * s, let kind = floater else { return }
-            floatShow = FloatShow(kind, neck: neck, on: world.area(near: CGPoint(x: x, y: y)))
+            floatShow = FloatShow(kind, neck: neck, on: world.area(near: CGPoint(x: x, y: y)), s)
         }
         floated = falling
         guard let show = floatShow else { return }
