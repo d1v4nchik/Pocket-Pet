@@ -93,7 +93,7 @@ enum Snack: String, Codable, CaseIterable {
 }
 
 enum Nightcap: String, Codable, CaseIterable {
-    case classic, night, cloud, candy, dots, bee
+    case classic, night, cloud, bunny, bear, frog
     init(from decoder: Decoder) throws { self = Nightcap(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .classic }
     /// Its cloth, cell by cell from its top left corner.
     func cloth(_ x: Int, _ y: Int) -> Col {
@@ -103,18 +103,45 @@ enum Nightcap: String, Codable, CaseIterable {
         case .cloud:                                       // little white puffs in a blue sky
             let puff = [0, 2, 4, 0][y % 4], at = x % 8
             return puff > 0 && at >= 4 - puff / 2 && at < 4 + puff / 2 ? .page : .partyBlue
-        case .candy: return (x + y) % 4 < 2 ? .bowPink : .bowDark
-        case .dots: return (x * 3 + y * 5) % 7 == 0 ? .page : .mintDeep
-        case .bee: return (x + 1) % 5 < 2 ? .lens : .gold
+        case .bunny: return .petal
+        case .bear: return .cookieDark
+        case .frog: return .leaf
         }
     }
-    var bobble: Col { self == .cloud ? .page : trim }
     var trim: Col {
         switch self {
         case .classic: return .capTrim
         case .night: return .gold
         case .cloud: return .capShade                      // a white cuff would melt into Puff's wool
-        case .candy, .dots, .bee: return .page
+        case .bunny: return .bowPink
+        case .bear: return .bread
+        case .frog: return .leafDark
+        }
+    }
+    /// What hangs from its tip: a star, a cloud or a little tail; nil for the usual round bobble.
+    var charm: (rows: [String], map: [Character: Col])? {
+        switch self {
+        case .night: return (["..X..", "XXXXX", ".XXX.", ".X.X."], ["X": .gold])
+        case .cloud: return ([".XX..", "XXXXX", "XXXXX"], ["X": .page])
+        default: return nil
+        }
+    }
+    var bobble: Col {
+        switch self {
+        case .classic: return .capTrim
+        case .night: return .gold
+        case .cloud, .bunny: return .page
+        case .bear: return .bread
+        case .frog: return .leafDark
+        }
+    }
+    /// One ear (or eye) standing on it, the left one.
+    var ear: (rows: [String], map: [Character: Col])? {
+        switch self {
+        case .bunny: return ([".XX", "XPX", "XPX", "XPX", "XPX"], ["X": .petal, "P": .bowPink])
+        case .bear: return ([".XX.", "XPPX", "XPPX"], ["X": .cookieDark, "P": .bread])
+        case .frog: return ([".XX.", "XWWX", "XWKX"], ["X": .leaf, "W": .page, "K": .lens])
+        default: return nil
         }
     }
 }
@@ -176,8 +203,8 @@ func laptopPicture(_ s: Laptop) -> Canvas {
 }
 
 func capPicture(_ s: Nightcap) -> Canvas {
-    var c = Canvas(19, 10)
-    c.sprite(2, 2, sharkSleepingCap, ["C": .cap, "W": .capTrim])
+    var c = Canvas(21, 15)
+    c.sprite(3, 6, sharkSleepingCap, ["C": .cap, "W": .capTrim])
     if s != .classic { styleCap(&c, s) }
     c.outline()
     return c.trimmed(0)
@@ -343,7 +370,7 @@ private func styleCap(_ c: inout Canvas, _ s: Nightcap) {
         if v == cap || v == shade { cells.append((x, y)); x0 = min(x0, x); y0 = min(y0, y) } else if v == trim { trims.append(y * c.w + x) }
     } }
     for p in cells { c.set(p.x, p.y, s.cloth(p.x - x0, p.y - y0)) }
-    // the trim is the biggest piece of it; the bobble is the other one
+    // its trim, piece by piece
     var left = Set(trims), pieces: [[Int]] = []
     while let first = left.first {
         var piece = [first], i = 0
@@ -354,8 +381,24 @@ private func styleCap(_ c: inout Canvas, _ s: Nightcap) {
         }
         pieces.append(piece)
     }
-    let most = pieces.map { $0.count }.max() ?? 0
-    for piece in pieces { for i in piece { c.px[i] = (piece.count == most ? s.trim : s.bobble).rawValue } }
+    // its cuff is the widest piece, the bobble the tallest of the others
+    func wide(_ p: [Int]) -> Int { let xs = p.map { $0 % c.w }; return xs.max()! - xs.min()! }
+    func tall(_ p: [Int]) -> Int { let ys = p.map { $0 / c.w }; return ys.max()! - ys.min()! }
+    guard let cuff = pieces.max(by: { (wide($0), $0.min()!) < (wide($1), $1.min()!) }) else { return }
+    let ball = pieces.filter { $0 != cuff && tall($0) > 0 }.max { (tall($0), $0.min()!) < (tall($1), $1.min()!) }
+    for piece in pieces { for i in piece { c.px[i] = (piece == ball ? s.bobble : s.trim).rawValue } }
+    if let art = s.charm, let ball {
+        let xs = ball.map { $0 % c.w }, ys = ball.map { $0 / c.w }, w = art.rows[0].count
+        for i in ball { c.px[i] = 0 }
+        c.sprite((xs.min()! + xs.max()! + 1 - w) / 2, (ys.min()! + ys.max()! + 1 - art.rows.count) / 2, art.rows, art.map)
+    }
+    guard let ear = s.ear else { return }
+    // two of them over the ends of its cuff, each standing on the cap below it
+    let xs = cuff.map { $0 % c.w }, l = xs.min()!, r = xs.max()!, w = ear.rows[0].count
+    for (x, rows) in [(l, ear.rows), (r - w + 1, ear.rows.map { String($0.reversed()) })] {
+        guard let foot = cells.filter({ $0.x >= x && $0.x < x + w }).map({ $0.y }).min() else { continue }
+        c.sprite(x, foot - rows.count + 1, rows, ear.map)
+    }
 }
 
 private func swapSnack(_ c: inout Canvas, _ s: Snack, _ art: (rows: [String], map: [Character: Col]), _ at: (x: Int, y: Int)) {

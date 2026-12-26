@@ -337,8 +337,10 @@ private let puffFrontScarf = [
 ]
 
 /// The strap of its bow tie, collar or bandana: round its neck the way its scarf goes, from behind its head down to
-/// under its chin. (dx, dy) from the neck point; facing you the other side mirrors this one.
-private let puffFrontStrap = [(-7, -3), (-7, -2), (-6, -1), (-5, 0), (-4, 0), (-3, 1), (-2, 1), (-1, 1), (0, 1)]
+/// under its chin. (dx, dy) from the neck point; facing you the other side mirrors this one, and it hugs the chin: what goes
+/// round behind its face (`puffStrapBehind`) is in shadow, well below its cheeks.
+private let puffFrontStrap = [(-3, -1), (-2, -1), (-1, -1), (0, -1)]
+private let puffStrapBehind = [(-4, -2), (4, -2)]
 private let puffSideStrap = [(-6, -6), (-5, -5), (-5, -4), (-5, -3), (-4, -2), (-3, -1), (-2, -1), (-1, 0), (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0)]
 
 func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
@@ -348,6 +350,7 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
         for (dx, dy) in a.upright ? puffFrontStrap + puffFrontStrap.map({ (-$0.0, $0.1) }) : puffSideStrap {
             for k in 0..<thick where a.neck.1 + dy + k <= c.h - 3 { c.set(a.neck.0 + dx, a.neck.1 + dy + k, col) }
         }
+        if a.upright { for (dx, dy) in puffStrapBehind { c.set(a.neck.0 + dx, a.neck.1 + dy, n == .bandana ? .capShade : .berryDark) } }
     }
     let lowest = c.h - 3                                   // lying down its chin is near the floor: nothing goes below it
     if n == .scarf && !a.upright {
@@ -378,11 +381,11 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
         return
     }
     guard let (rows, map, half) = puffNecks[n] else { return }
-    let y = a.neck.1 - (a.upright && n == .bell ? 1 : 0)
+    let y = a.neck.1 - (n == .bell ? 1 : 0)
     var fit = Array(rows.prefix(max(0, lowest - y + 1)))
     // cut short by the floor, the bell or the bandana would only show a sliver of itself: just the collar band, then
     if fit.count < rows.count && (n == .bell || n == .bandana) { fit = Array(fit.prefix(1)) }
-    if n == .bell { pinOn(&c, a.neck.0 - half, y, fit, map, strap: .collar) } else { c.sprite(a.neck.0 - half, y, fit, map) }
+    if n != .bandana { pinOn(&c, a.neck.0 - half, y, fit, map, strap: n == .bell ? .collar : nil) } else { c.sprite(a.neck.0 - half, y, fit, map) }
 }
 
 /// Its neckwear with its head down in the grass, drawn before the head so nothing covers its mouth: a band close behind
