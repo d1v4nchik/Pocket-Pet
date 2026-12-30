@@ -150,7 +150,9 @@ final class Pet {
     var g: Int { chh - 2 }
     /// Points per pixel: the rat is drawn smaller than the others, so it's a little thing next to a cat or a dog.
     var s: CGFloat { world.scale * species.bodySize }
-    var t: Double { world.t }
+    var t: Double { stoppedAt ?? world.t }
+    /// While it's drawn with a menu or card open: the moment it stopped, so its dance, tail and blinks stop too.
+    private var stoppedAt: Double?
     /// Each pet runs its little loops (tail swish, wing beats, bobs, dances) on its own clock, a few bars ahead or
     /// behind the others (whole beats, so dances stay on the beat), and some bob at half time: no lockstep.
     let danceShift = Double(Int.random(in: 0..<96)) * 0.42
@@ -305,6 +307,7 @@ final class Pet {
         }
     }
     var lastStance = Stance.stand, transitionUntil = 0.0
+    private var heldSince: Double?         // when it came to a complete stop for an open menu or card
     var drawnEdge = -1
     /// Holds still while any of its menus or cards is open, so they stay with it.
     var frozen: Bool { world.popoverPet === self || world.cardOpen }
@@ -748,7 +751,7 @@ final class Pet {
         let live = !frozen || inAir || mode == .held || mode == .glide || mode == .drift
         if live { modeT += dt; actT += dt }
         moving = false; running = false
-        if t > nextBlink { blinkUntil = t + 0.12; nextBlink = t + rnd(2.5, 6) }
+        if live && t > nextBlink { blinkUntil = t + 0.12; nextBlink = t + rnd(2.5, 6) }
         if live {
             think(dt)
             physics(dt)
@@ -756,7 +759,12 @@ final class Pet {
         if species == .giraffe { neckSettle(dt) } else if (tall != 0 || aloft != 0) && !(family == .rodent && umbrella) { neck = 0; aloft = 0; setTall(0) }
         updateParticles(dt)
         let old = canvas.px
+        // (a blink, a landing or getting up is finished first, so it never stops halfway through one)
+        if live || hopY > 0 || hopV != 0 || t < blinkUntil || t < transitionUntil || t - landedAt < 0.2 || !popAt.isEmpty || mode == .call { heldSince = nil }
+        else if heldSince == nil { heldSince = t }
+        stoppedAt = heldSince
         renderCanvas()
+        stoppedAt = nil
         if canvas.px != old || edge != drawnEdge {
             drawnEdge = edge
             if resized { view.needsDisplay = true } else { view.showPicture() }
@@ -2881,6 +2889,10 @@ final class Pet {
             }
         case .listening:
             if moving { break }
+            if stoppedAt != nil {                   // a menu or card is open: sat (or stood) quietly, never stuck mid-jump
+                p.stance = isBird || [.turtle, .bat].contains(family) || species == .shark || species == .giraffe ? .stand : .sit
+                break
+            }
             dance(&p, blink: blink)
         case .agenda:
             p.stance = .sit; p.prop = agendaProp; p.arm = isBird ? .forward : .hold; p.tailUp = false; p.bob = 0
@@ -3603,7 +3615,7 @@ final class Pet {
         let low: Set<Stance> = [.sit, .lie, .curl, .upright], high: Set<Stance> = [.stand, .walk, .eat]
         if pose.stance != lastStance {
             if (low.contains(pose.stance) && high.contains(lastStance)) || (high.contains(pose.stance) && low.contains(lastStance)) {
-                transitionUntil = t + 0.2
+                if stoppedAt == nil { transitionUntil = t + 0.2 }
             }
             lastStance = pose.stance
         }
