@@ -459,7 +459,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     /// Several pets at once (a setting): your pet, plus up to four companions picked in the Pets tab (or everyone: `goCrazy`).
     var multiPets = false
     var playTogether = true              // several pets visit each other, play tag and nap together
-    /// Several pets: nap, wake, stay put, freeze and study apply to all of them (on), or just the one you're looking after.
+    /// Several pets: nap, wake, stay put and study apply to all of them (on), or just the one you're looking after.
     var modesTogether = UserDefaults.standard.object(forKey: "modesTogether") as? Bool ?? true {
         didSet { UserDefaults.standard.set(modesTogether, forKey: "modesTogether") }
     }
@@ -1749,16 +1749,15 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         save()
     }
 
-    /// The menu's stay-in-place button: roams, then stays put, then holds completely still, then roams again.
-    /// The paw button, in four steps: roams, stays put, holds completely still, reads (study mode), then roams again.
-    /// The paw button for one pet (when modes aren't shared): roam, stay put, freeze, read.
+    /// The paw button, in three steps: roams, stays put, reads (study mode), then roams again. This is for one pet, when
+    /// modes aren't shared.
     func cycleStillness(for p: Pet) {
         guard !together else { cycleStillness(); return }
-        if p.ownStudying || p.ownStillness == 2 {
+        if p.ownStudying || p.ownStillness > 0 {
             study(p, !p.ownStudying)
         } else {
-            p.ownStillness += 1
-            p.say([["I'LL STAY HERE"], ["FREEZE!"]][p.ownStillness - 1], 1.8)
+            p.ownStillness = 1
+            p.say(["I'LL STAY HERE"], 1.8)
         }
     }
 
@@ -1791,10 +1790,10 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     func cycleStillness() {
         if studying { toggleStudy(); stillness = 0; save(); return }          // reading -> free to roam
-        if stillness == 2 { stillness = 0; save(); toggleStudy(); return }    // completely still -> reading
-        stillness += 1
+        if stillness > 0 { stillness = 0; save(); toggleStudy(); return }     // staying put -> reading
+        stillness = 1
         save()
-        pet.say([["FREE TO ROAM!"], ["I'LL STAY HERE"], ["FREEZE!"]][stillness], 1.8)
+        pet.say(["I'LL STAY HERE"], 1.8)
     }
 
     // MARK: Advanced settings window
@@ -2173,7 +2172,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         sizeSetting = d.object(forKey: "size") as? Int ?? 4
         sleepAfter = d.object(forKey: "sleepAfter") as? Double ?? 120
         soundOn = d.object(forKey: "sound") as? Bool ?? true
-        stillness = d.integer(forKey: "stillness")
+        stillness = min(1, d.integer(forKey: "stillness"))      // 2 was "completely still", no longer a choice: those pets stay put
         stillTyping = d.object(forKey: "stillTyping") as? Bool ?? true
         stillWatching = d.object(forKey: "stillWatching") as? Bool ?? true
         stillMusic = d.object(forKey: "stillMusic") as? Bool ?? true

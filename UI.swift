@@ -632,17 +632,15 @@ struct RootView: View {
                 }
             }
             Tile(img: world.itemImage(pet.family == .cat ? .yarn : .ball), help: "Throw a toy\(whose)", size: 31) { world.fromMenu { world.throwBall(for: pet) } }
-            Tile(img: world.itemImage(.butterfly), help: world.stillness == 2 ? "Your pet is holding completely still, so no butterflies" : "Let a butterfly out", size: 31) { world.fromMenu { world.releaseButterfly() } }
-                .disabled(world.stillness == 2).opacity(world.stillness == 2 ? 0.4 : 1)
+            Tile(img: world.itemImage(.butterfly), help: "Let a butterfly out", size: 31) { world.fromMenu { world.releaseButterfly() } }
             Tile(img: world.iconImage(pet.napping ? .sun : .moon), help: (pet.napping ? "Wake up" : "Nap") + (world.together && !world.companions.isEmpty ? " (all of them)" : ""), size: 31) { world.fromMenu { world.toggleNap(for: pet) } }
             Tile(img: world.iconImage(.pin), help: pet.following ? "Stop following" : "Come here: follows your cursor (press again to stop)",
                  selected: pet.following ? true : nil, size: 31) { world.fromMenu { pet.comeHere() } }
-            // stay in place, in four steps: roams, stays put (still grooms), completely still, reading (study mode)
+            // stay in place, in three steps: roams, stays put (still grooms), reading (study mode)
             let still = world.together ? world.stillness : pet.ownStillness, reading = pet.studying
-            Tile(img: world.iconImage(reading ? .book : [Icon.roam, .anchor, .still][still]),
+            Tile(img: world.iconImage(reading ? .book : still > 0 ? .anchor : .roam),
                  help: reading ? "Reading with you (study mode). Click: roam again"
-                    : ["Roams around. Click: stay put", "Stays put but still grooms. Click: hold completely still",
-                       "Holds completely still. Click: read with you (study mode)"][still],
+                    : still > 0 ? "Stays put but still grooms. Click: read with you (study mode)" : "Roams around. Click: stay put",
                  selected: still > 0 || reading ? true : nil, size: 31) { world.cycleStillness(for: pet); m.refresh() }
         } }
     }
@@ -1564,8 +1562,9 @@ struct RootView: View {
                 Text("Gravity")
                 Text("Off: it walks on every edge of the screen, and birds fly about")
             }
-            Picker("Stay in place", selection: Binding(get: { world.stillness }, set: { world.stillness = $0; save(world) })) {
-                Text("No, it roams").tag(0); Text("Yes, but still grooms").tag(1); Text("Yes, completely still").tag(2)
+            Toggle(isOn: Binding(get: { world.stillness > 0 }, set: { world.stillness = $0 ? 1 : 0; save(world) })) {
+                Text("Stay in place")
+                Text("It still grooms and looks around")
             }
             if world.stillness > 0 {
                 Toggle("Still types along with you", isOn: Binding(get: { world.stillTyping }, set: { world.stillTyping = $0; save(world) }))

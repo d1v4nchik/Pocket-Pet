@@ -366,7 +366,7 @@ if args.contains("--bat-test") {
         w.toggleNap(for: panda); run(4)
         print("together off, nap the turtle: main asleep \(main.isAsleep), turtle asleep \(panda.isAsleep)")
         w.toggleNap(for: panda); run(4)
-        w.cycleStillness(for: panda); w.cycleStillness(for: panda); w.cycleStillness(for: panda); run(3)
+        w.cycleStillness(for: panda); w.cycleStillness(for: panda); run(3)
         print("together off, turtle to study: turtle \(panda.mode), main \(main.mode)")
         w.modesTogether = savedTogether
     }
