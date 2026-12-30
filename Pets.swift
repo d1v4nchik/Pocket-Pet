@@ -1174,8 +1174,10 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         sideCoat(&c, q, cx - 9, cx + 7, g - 6, g)
         hx = cx - 2 + p.headDX
         ht = g - 8 + p.headDY
+        c.thick(cx - 9, g, cx + 7, g, 1, q.tail == .fluffy ? .mark : .body)          // its tail, round the front of it
+        c.rect(cx + 7, g - 2, 2, 2, q.tail == .fluffy ? .mark : .body)
         if p.outfit.neck != .none {
-            ht -= q.ears == .flop ? 3 : 2                       // its chin rests on it, a little off its paws
+            ht -= q.ears == .flop ? 4 : 3                       // its chin rests on it, a little off its paws
             drawCurledNeck(&c, p.outfit.neck, hx, ht, chin: q.ears == .flop ? 7 : 6)
         }
 
@@ -1249,10 +1251,6 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         c.set(tx, ty, sk == .body ? .belly : q.coat == .redPanda ? .markShade : sk)
     }
 
-    if p.stance == .curl {
-        c.thick(cx - 9, g, cx + 7, g, 1, q.tail == .fluffy ? .mark : .body)
-        c.rect(cx + 7, g - 2, 2, 2, q.tail == .fluffy ? .mark : .body)
-    }
     if let sh = shoulder {
         var to: (Int, Int)?
         let wide = q.coat == .redPanda && p.stance == .sit ? 2 : 0     // Maple sits facing you, so its paw reaches round its round body
@@ -2174,6 +2172,25 @@ private let macawMap: [Character: Col] = ["O": .body, "D": .bodyShade, "R": .mar
     "W": .beak, "c": .nose, "T": .inner, "B": .wing, "N": .wingDark, "L": .speculum, "Y": .accent, "y": .mark2,
     "V": .ring, "S": .feet, "K": .outline]
 
+/// The parrot's neckwear while it sleeps, drawn before its head, which rests on it: right round its neck from nape to
+/// throat, with a line of its own to stand out from all those colours. `hx`, `hy`: the top left of its head's picture.
+private func drawParrotDozingNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ hy: Int) {
+    switch n {
+    case .none: break
+    case .scarf:
+        pinOn(&c, hx + 3, hy + 9, ["R.........", "RRSRRRSRRR", "RRSRRRSRRR", ".DDDDDDDD.", ".RRR......", ".SSS......", ".RRR......"],
+              ["R": .scarf, "S": .scarfStripe, "D": .berryDark])
+    case .bowtie:
+        pinOn(&c, hx + 3, hy + 9, ["X.........", "XXXXXXXXXX"], bowMap)
+        pinOn(&c, hx + 6, hy + 12, sideBow, bowMap)
+    case .bell:
+        pinOn(&c, hx + 3, hy + 9, ["C.........", "CCCCCCCCCC"], ["C": .collar])
+        pinOn(&c, hx + 8, hy + 11, sideBell, bellMap, strap: .collar)
+    case .bandana:
+        pinOn(&c, hx + 3, hy + 9, ["B.........", "BBBBBBBBBB", ".BBBBBBBB.", "..BBWBBB..", "...BBBB...", "....BB...."], ["B": .bandana, "W": .white])
+    }
+}
+
 private func drawParrot(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     let g = c.h - 2
     let st = p.stance
@@ -2208,12 +2225,15 @@ private func drawParrot(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     // the head: nods and pecks move it a few cells, its bottom rows drawn along the way so the neck stays joined
     var dx = max(-2, min(3, p.headDX)), dy = max(-3, min(3, p.headDY))
     if st == .eat { dx = 2; dy = 3 }
+    let dozing = p.asleep && p.outfit.neck != .none
+    if dozing { dx = max(-1, dx); dy = min(0, dy) }                // its head sinks less far, so there's room for what it wears
     let n = max(abs(dx), abs(dy)), neck = Array(macawHead.suffix(3))
     for k in 0..<n {
         let sx = Int((Double(dx * k) / Double(n)).rounded()), sy = Int((Double(dy * k) / Double(n)).rounded())
         c.sprite(ox + sx, oy + 7 + sy, neck, macawMap)
     }
     // under a hat its little crest tuft is tucked away, so the hat sits down on its crown instead of perching on the tuft
+    if dozing { drawParrotDozingNeck(&c, p.outfit.neck, ox + dx, oy + dy) }
     let tucked = p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower && !p.nightcap
     c.sprite(ox + dx, oy + dy, tucked ? [String(repeating: ".", count: macawHead[0].count)] + Array(macawHead.dropFirst()) : macawHead, macawMap)
     let hx = ox + dx, hy = oy + dy
@@ -4057,7 +4077,7 @@ private func drawEatingNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ ht: I
 /// jaw and up the other side, with whatever hangs from it under its chin, on its paws. `hx`, `ht`: the top left of its
 /// head, which is drawn over this afterwards; `chin`: the head's last row.
 private func drawCurledNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ ht: Int, chin: Int) {
-    let floor = c.h - 3, y = ht + chin                                       // (its tail lies along the row below)
+    let floor = c.h - 3, y = ht + chin                                       // (what hangs from it may lie over its tail, the row below)
     // hugging the jaw, `thick` cells out from it
     func wrap(_ thick: Int, _ col: Col, _ under: Col) {
         for k in 0..<thick {
@@ -4077,39 +4097,39 @@ private func drawCurledNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ ht: I
         pinOn(&c, hx + 2, y + 1, sideBow, bowMap); c.set(hx + 4, y + 1, .outline)      // (the gap between its loops)
     case .bell:
         wrap(1, .collar, .collar)
-        pinOn(&c, hx + 3, y + 1, [".G.", "WGG", "GGG"], bellMap, strap: .collar)
+        pinOn(&c, hx + 3, y + 1, Array(sideBell.dropLast()), bellMap, strap: .collar)
     case .bandana:
         wrap(2, .bandana, .bandana)
         pinOn(&c, hx + 1, y + 1, ["BBBBBBB", ".BWBBB.", "..BBB.."], ["B": .bandana, "W": .white], strap: .bandana)
     }
 }
 
-/// Neckwear on the goose and the parrot dozing, side on, their head sunk down on their body so there's hardly any neck: from
-/// the nape down round under the cheek to the throat, and what hangs from it lying on their chest.
-private func drawDozingNeck(_ c: inout Canvas, _ sp: Species, _ n: Neckwear, _ a: Anchors, chin: Bool) {
-    let goose = sp == .goose, floor = c.h - 2                                 // `chin`: the goose's chin on its chest (GooseRest.swift)
-    let x0 = a.headX - (goose ? 2 : 8), y0 = a.headTop                        // the top left of its head
-    let path = chin ? [(-1, 6), (0, 7), (1, 8), (2, 8), (3, 8), (4, 8), (5, 8), (6, 8)] : goose ? [(-1, 4), (0, 5), (1, 6), (2, 6), (3, 6), (4, 6), (5, 5)] : [(1, 8), (2, 9), (3, 10), (4, 10), (5, 10), (6, 10), (7, 10), (8, 10), (9, 10), (10, 10)]
+/// Neckwear on the goose dozing, side on, its head sunk down on its body so there's hardly any neck: from the nape down
+/// round under the cheek to the throat, and what hangs from it lying on its chest. `chin`: its chin on its chest
+/// (GooseRest.swift).
+private func drawDozingNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors, chin: Bool) {
+    let x0 = a.headX - 2, y0 = a.headTop, floor = c.h - 2                      // the top left of its head
+    let path = chin ? [(-1, 6), (0, 7), (1, 8), (2, 8), (3, 8), (4, 8), (5, 8), (6, 8)] : [(-1, 4), (0, 5), (1, 6), (2, 6), (3, 6), (4, 6), (5, 5)]
     func wrap(_ thick: Int, _ col: Col, _ under: Col) {
         for k in 0..<thick { for (dx, dy) in path where y0 + dy + k <= floor && c.get(x0 + dx, y0 + dy + k) != 0 {
             c.set(x0 + dx, y0 + dy + k, k == thick - 1 ? under : col)
         } }
     }
-    let x = x0 + (chin ? 3 : goose ? 2 : 6), y = y0 + (chin ? 9 : goose ? 7 : 11)                    // where it hangs
+    let x = x0 + (chin ? 3 : 2), y = y0 + (chin ? 9 : 7)                       // where it hangs
     switch n {
     case .none: break
     case .scarf:
         wrap(3, .scarf, .berryDark)
-        pinOn(&c, x0 + (chin ? 1 : goose ? 0 : 3), y + 1, chin ? ["RR", "SS", "RR"] : goose ? ["RR", "RR", "SS", "RR"] : ["RR", "SS"], ["R": .scarf, "S": .scarfStripe], strap: .scarf)
+        pinOn(&c, x0 + (chin ? 1 : 0), y + 1, chin ? ["RR", "SS", "RR"] : ["RR", "RR", "SS", "RR"], ["R": .scarf, "S": .scarfStripe], strap: .scarf)
     case .bowtie:
         wrap(1, .ruby, .ruby)
-        pinOn(&c, x - 1, y - (goose ? 0 : 1), sideBow, bowMap)
+        pinOn(&c, x - 1, y, sideBow, bowMap)
     case .bell:
         wrap(1, .collar, .collar)
-        pinOn(&c, x, y, goose ? sideBell : Array(sideBell[1...2]), bellMap, strap: .collar)
+        pinOn(&c, x, y, sideBell, bellMap, strap: .collar)
     case .bandana:
         wrap(2, .bandana, .bandana)
-        pinOn(&c, x - 1, y + (goose ? 1 : 0), ["BBWBB", ".BBB.", "..B.."], ["B": .bandana, "W": .white], strap: .bandana)
+        pinOn(&c, x - 1, y + 1, ["BBWBB", ".BBB.", "..B.."], ["B": .bandana, "W": .white], strap: .bandana)
     }
 }
 
@@ -4507,8 +4527,9 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
     }
     if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
     if sp == .rat && a.profile { p.outfit.neck = .none }           // drawn to fit already
-    if sp == .goose && (p.rest == .chin || p.asleep && p.headDY >= 9) || sp == .parrot && p.asleep {
-        drawDozingNeck(&c, sp, p.outfit.neck, a, chin: p.rest == .chin); p.outfit.neck = .none
+    if sp == .parrot && p.asleep { p.outfit.neck = .none }         // drawn already, under its head
+    if sp == .goose && (p.rest == .chin || p.asleep && p.headDY >= 9) {
+        drawDozingNeck(&c, p.outfit.neck, a, chin: p.rest == .chin); p.outfit.neck = .none
     }
     if sp == .redPanda && p.stance == .curl { p.outfit.neck = .none }   // curled up asleep: its face is where the collar would go
     if sp == .turtle && a.profile && p.outfit.neck != .none {
