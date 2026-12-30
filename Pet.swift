@@ -9,6 +9,7 @@ enum Mode {
          social,                                 // doing something with another pet (Social.swift)
          cheer,                                  // your call's over: hooray (Calls.swift)
          party,                                  // New Year's Eve: the countdown and the cheer (Countdown.swift)
+         snow,                                   // playing in the snow the giraffe's cloud left (Snow.swift)
          study                                   // study mode: reading a book (thinking hard now and then, dozing off)
 }
 enum IdleAct { case stand, look, preen, peck, sit, vocal, yawn, flap, hop, gaze, lie, groom, stretch, beg,
@@ -38,7 +39,7 @@ enum FlyGoal { case wander, land }
 private let edgeAngle: [CGFloat] = [0, -.pi / 2, .pi, .pi / 2]
 
 private let groundModes: Set<Mode> = [.typing, .watching, .listening, .yawning, .sleeping, .waking, .catnap,
-                                      .tired, .beg, .zoomies, .hunt, .walk, .refusing, .agenda, .social, .study, .party, .cheer]
+                                      .tired, .beg, .zoomies, .hunt, .walk, .refusing, .agenda, .social, .study, .party, .cheer, .snow]
 
 struct PetRecord: Codable {
     var id: String
@@ -175,6 +176,7 @@ final class Pet {
     var apexY: CGFloat = 0
     var inAir = false               // birds flying
     var umbrella = false
+    var snowing = SnowPlay()        // what it's up to in the snow (Snow.swift)
     var floating: Floater?          // what it's coming down with, if it isn't the usual (FloatDown.swift)
     var floated = false             // the shark's trail or the giraffe's cloud (FloatShow.swift), once for each way down
     var floatShow: FloatShow?
@@ -401,6 +403,7 @@ final class Pet {
         if moving { return 15 }                           // its pixels are 4 pt wide, so walking looks the same at 15
         switch mode {
         case .party: return world.partyClock.cheering ? 15 : 6
+        case .snow: return [.look, .watch, .tuck, .sniff].contains(snowing.move) ? 8 : 15
         case .sleeping, .catnap: return 4                // drifting Zzz read fine at 4
         case .study: return studyState == 1 ? 12 : (studyState == 2 ? 4 : (t < pageUntil + 0.2 ? 16 : 6))
         default: break
@@ -992,6 +995,7 @@ final class Pet {
     func think(_ dt: Double) {
         if t < scaredUntil && mode != .held { moving = false; return }     // too frightened to do anything else yet
         if world.partyClock.left < 15 && party(dt) { return }
+        if world.snow.on { if snowTime(dt) { return } } else if mode == .snow || snowing.cap > 0 { snowing.cap = 0; if mode == .snow { greetOrIdle() } }
         if mode == .cheer { cheerThink(dt); return }
         if following { follow() }
         if inPlace && leaveTypingBox(dt) { return }
@@ -1092,7 +1096,7 @@ final class Pet {
                 act = isBird ? .stand : .sit; actT = 0; actDur = rnd(2, 4)
             }
         case .watching: watchThink(dt)
-        case .party, .cheer: break                         // (looked after above)
+        case .party, .cheer, .snow: break                         // (looked after above)
         case .listening: listenThink(dt)
         case .yawning:
             if startledByMusic() { return }
@@ -2858,6 +2862,7 @@ final class Pet {
             }
         case .party: partyPose(&p, blink: blink)
         case .cheer: cheerPose(&p)
+        case .snow: snowPose(&p, blink: blink)
         case .watching:
             if moving { break }
             if cozyMovie {
@@ -3662,6 +3667,7 @@ final class Pet {
         if species == .sheep { drawHatInPlay(&c, pose, a, cx: cx) }
         if mirrored { c.mirror(around: cx) }
         clearHabit(&c)
+        if underSnow { c = Canvas(cw, chh) }
         // hopping down onto clouds: the window reaches further down so the cloud under it fits, and the pet is
         // drawn that much higher up (sinking into the fluff as it lands)
         let room = cloudRoom, lift = room - cloudSink
@@ -3671,6 +3677,7 @@ final class Pet {
             c = up
         }
         head = (mirrored ? 2 * cx - a.headX : a.headX, a.headTop - lift)
+        if mode == .snow || snowing.cap > 0 { snowOver(&c) }
         hitCells = c.bounds()
         if species == .sheep && (room > 0 || !cloudsLeft.isEmpty) { drawHopClouds(&c, room: room) }
         if species == .sheep { drawGrass(&c, pose.graze, mirrored: mirrored) }

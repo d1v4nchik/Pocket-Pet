@@ -439,6 +439,7 @@ extension Pet {
             x += (h.x - headAhead - x) * min(1, fdt * 9)
             if y <= fl {
                 y = fl; vy = 0; feetDown = true; feetAt = t; hangV = .zero
+                if floatShow?.kind == .snowCloud { world.snow.fall(at: x, world) }        // it stays on the floor for a while
                 world.synth.play("pop")
             }
         } else {

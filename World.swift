@@ -363,6 +363,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var videoPID: pid_t?, videoFrame: CGRect?, lastVideoSeen = -1000.0
     /// New Year's Eve (Countdown.swift).
     var partyClock = PartyClock()
+    let snow = SnowDay()                 // the snow the giraffe's cloud leaves behind (Snow.swift)
     let sky = SkyShow()                  // ... the fireworks after it, and the first sunrise (NewYearMoments.swift)
     /// Apps making sound right now (asked off the main thread), so a muted clip in a document isn't taken for a video.
     private var soundingNow: [String] = []
@@ -662,6 +663,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         sense()
         partyClock.look(t, on: seasonalLooks && Season.newYear.isOn)
         sky.update(dt, self)
+        snow.update(dt, self)
         updateStats(dt)
         if !hidden { for p in pets { p.step(dt) } }
         for it in items where !it.gone { it.update(dt, world: self) }
@@ -730,7 +732,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         // Only run as fast as the pet needs right now.
         guard !paused else { return }
         let busyItems = items.contains { !$0.resting }
-        let want = hidden ? 1 : max(pets.map(\.wantsFPS).max() ?? 8, busyItems ? 20 : 0, sky.fps)
+        let want = hidden ? 1 : max(pets.map(\.wantsFPS).max() ?? 8, busyItems ? 20 : 0, sky.fps, snow.fps)
         if want > fps { schedule(want); lowSince = t }
         else if want < fps { if t - lowSince > 0.5 { schedule(want) } }
         else { lowSince = t }
