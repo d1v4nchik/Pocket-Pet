@@ -513,94 +513,109 @@ struct SharkTrail {
 /// Everything round its neck, in a picture whose top is `top` cells above its head. It's drawn twice: what's behind it,
 /// and what's in front.
 struct NeckShow {
-    static let w = 72, h = 88, top = 17, mid = 37.0
-    /// The lights go all the way down: a picture as tall as that takes, and no wider than it needs.
+    static let w = 72, h = 88, top = 17, mid = 37.0                          // (the picture gets as tall as the screen)
+    /// The lights' picture is no wider than it needs.
     static let lightsWide = 48, lightsMid = 24.0
     /// How far down its feet are, and the floor, in rows of the picture; and when its head started to come down.
     var feet = 0.0, floor = 200.0, headDown: Double?
+    /// How far down its head has come since (rows), and when it got there.
+    var sunk = 0.0 { didSet { if sunk > (sinks.last?.far ?? 0) + 0.5 { sinks.append((now, sunk)) } } }
+    var now = 0.0, home: Double?
+    private var sinks: [(t: Double, far: Double)] = []
     private var clouds: [Int: (back: [UInt32], front: [UInt32])] = [:]
 
     /// It's over, whatever happens.
     func done(_ kind: Floater, _ t: Double) -> Bool {
         guard let d = headDown else { return false }
-        return [.dragon, .leaves, .stardust].contains(kind) ? t > max(4.75, d + 0.2) : t > d + (Self.lingers(kind) ? 1.55 : 1.9)
+        if kind == .lights { return t > d + 1.9 }
+        guard let home else { return t > d + 6 }
+        return t > (kind == .dragon ? max(Self.dragonTime, home) : home + (kind == .snowCloud ? 1.6 : Self.lingers(kind) ? 0.75 : 1.1))
     }
     private static func lingers(_ k: Floater) -> Bool { [.cloud, .snowCloud, .smoke].contains(k) }
 
     mutating func draw(_ r: inout FloatRaster, _ kind: Floater, front: Bool, t: Double) {
-        let left = headDown.map { t - $0 } ?? 0, x0 = Self.mid
+        let x0 = Self.mid
         if Self.lingers(kind) {
-            let o = ease(t / 0.45) * (1 - ease((left - 0.8) / 0.7)), bob = 0.8 * sin(t * 1.9)
+            // round its neck, under its chin, all the way: it comes down with its head and breaks up when that's there
+            let o = ease(t / 0.45) * (1 - ease(((home.map { t - $0 } ?? 0) - 0.05) / 0.65)), bob = 0.8 * sin(t * 1.9) + sunk
             switch kind {
             case .smoke: smoke(&r, front, t, o, bob)
             case .snowCloud:
-                func snow() {
-                    let s = ease((o - 0.75) / 0.25)
-                    for i in 0..<22 where (i % 2 == 0) == front {
-                        let u = (t * (0.26 + 0.05 * Double(i % 3)) + Double(i) * 0.381).truncatingRemainder(dividingBy: 1), z = i % 5
-                        let x = (Double(i) * 7.31).truncatingRemainder(dividingBy: 27) - 13.5 + 1.7 * sin(t * 1.6 + Double(i) * 1.3)
-                        r.stamp(flakes[z == 0 ? 0 : z < 3 ? 1 : 2], x0 + x, 35 + bob + u * 42, s * ease(u / 0.08) * (1 - ease((u - 0.75) / 0.25)))
-                    }
-                }
-                if front { snow(); cloud(&r, o, front, snowy: true, bob) } else { cloud(&r, o, front, snowy: true, bob * 0.6); snow() }
-            default: cloud(&r, o, front, snowy: false, 1 + bob * (front ? 1 : 0.6))
+                if front { snow(&r, front, t, o); cloud(&r, o, front, snowy: true, bob) } else { cloud(&r, o, front, snowy: true, bob); snow(&r, front, t, o) }
+            default: cloud(&r, o, front, snowy: false, 1 + bob)
             }
             return
         }
-        let o = ease((t - 0.1) / 0.6) * (1 - ease((left - 1.15) / 0.7))
+        let o = ease((t - 0.1) / 0.6)
         switch kind {
         case .leaves:
-            stream(front, t, fall: 1) { p, x, y, z, age, a in
-                if a > 0.12 { r.stamp(leafPics[p / 2 % 3 * 6 + Int(age * 7 + Double(p) * 7.2) % 6], x, y, a) }
+            wind(front, t, gap: 7, speed: 9, spin: 2, 8, 13, fall: 1) { p, x, y, _, a in
+                let own = dice(p, 44) * 6, turn = Int(own + t * 6) % 6
+                r.stamp(leafPics[p % 3 * 6 + turn], x + 0.8 * sin(t * 3 + own), y, a)
             }
         case .stardust:
-            stream(front, t, fall: -0.25) { p, x, y, z, age, a in
-                if let pic = star(p / 2 % 3, [0.45, 0.6, 0.74, 0.9][Int(dice(p, 83) * 4)] * (1 + 0.18 * z) * ease(age / 0.25) * a) { r.stamp(pic, x, y) }
+            wind(front, t, gap: 4.6, speed: 9, spin: 2, 7, 14, fall: 0.2) { p, x, y, z, a in
+                let twinkle = 0.88 + 0.12 * sin(t * 6 + dice(p, 44) * 6), big = [0.8, 0.4, 0.62, 0.35][p % 4] * twinkle + 0.1 * z
+                if let pic = star(p % 3, big * a) { r.stamp(pic, x, y) }
             }
         case .lights: lights(&r, front, t)
         case .heartSwirl:
-            flow(6, 5, rise: 0.27, spin: 2, 10, 13, front, t, o) { p, x, y, z, a in r.stamp(heartPics[p % 3 * 3 + min(2, p % 3 + (z < -0.3 ? 1 : 0))], x, y, a) }
+            wind(front, t, gap: 13, speed: -10, spin: 2, 9, 12, fall: -1) { p, x, y, z, a in r.stamp(heartPics[p % 3 * 3 + min(2, p % 3 + (z < -0.3 ? 1 : 0))], x, y, a) }
         case .petals:
-            flow(22, 8, rise: -0.27, spin: 2.1, 8, 15, front, t, o) { p, x, y, _, a in
-                r.stamp(petalPics[p % 4 * 6 + Int(dice(p, 44) * 6 + t * 5) % 6], x + 0.8 * sin(t * 3 + dice(p, 44) * 6), y, a)
+            wind(front, t, gap: 5.5, speed: 9, spin: 2.1, 7, 14, fall: 0.7) { p, x, y, _, a in
+                let own = dice(p, 44) * 6, turn = Int(own + t * 5) % 6
+                r.stamp(petalPics[p % 4 * 6 + turn], x + 0.8 * sin(t * 3 + own), y, a)
             }
-            for j in 0..<3 {
-                let j2 = Double(j), th = 1.35 * t + j2 * 2.1, z = sin(th), wing = [0, 1, 2, 1][Int(t * 13 + j2 * 1.3) % 4]
-                if (z > 0) == front { r.stamp(butterflyPics[j * 3 + wing], x0 + 15 * cos(th), Double(Self.top) + 16 + j2 * 7 + 3.2 * sin(t * 1.7 + j2 * 2) + z * 2 + (wing == 2 ? 0.8 : 0), o) }
+            let long = max(26, neckLong)
+            for j in 0..<3 {                                                 // the butterflies, each at a height of its own
+                let j2 = Double(j), th = 1.35 * t + j2 * 2.1, z = sin(th), wing = [0, 1, 2, 1][Int(t * 13 + j2 * 1.3) % 4], deep = 2 + long * (0.12 + 0.33 * j2)
+                let away = passed(deep).map { ease((t - $0) / 0.9) } ?? 0, y = Double(Self.top) + 10 + deep + 3.2 * sin(t * 1.7 + j2 * 2) + z * 2 + (wing == 2 ? 0.8 : 0) - away * 14
+                if (z > 0) == front { r.stamp(butterflyPics[j * 3 + wing], x0 + (15 + away * 12) * cos(th), y, o * (1 - ease((away - 0.5) / 0.5))) }
             }
         case .dragon:
-            flow(12, 3, rise: 0.33, spin: 1.7, 10, 17, front, t, o) { p, x, y, _, a in r.stamp(specks[p % 2], x, y, a * (0.45 + 0.55 * pow(sin(t * 7 + dice(p, 44) * 6), 2))) }
+            wind(front, t, gap: 9, speed: -14, spin: 1.7, 9, 16, fall: -1) { p, x, y, _, a in
+                let glint = sin(t * 7 + dice(p, 44) * 6)
+                r.stamp(specks[p % 2], x, y, a * (0.45 + 0.55 * glint * glint))
+            }
             dragon(&r, front, t)
         default: break
         }
     }
 
-    /// Little things winding their way up or down round its neck.
-    private func flow(_ n: Int, _ seed: Int, rise: Double, spin: Double, _ r0: Double, _ r1: Double, _ front: Bool, _ t: Double, _ o: Double,
+    /// From under its chin to its body, in rows.
+    private var neckLong: Double { feet + 2 - Double(Self.top) - 10 }
+    /// When its head came past something that winds along its neck, `d` rows down it at the start; nil if it hasn't yet.
+    private func passed(_ d: Double, _ speed: Double = 0) -> Double? { sinks.first { $0.far > d + speed * $0.t - 4 }?.t ?? home }
+
+    /// Little things winding down round its neck (up, if `speed` is below zero), one every `gap` rows, all the way from its
+    /// chin to its body however long that is by now. As its head comes down past them they let go: they drift outwards and
+    /// drop (`fall`), or rise below zero. `draw` gets which one, where, how far to the front and how much of it there is.
+    private func wind(_ front: Bool, _ t: Double, gap: Double, speed: Double, spin: Double, _ r0: Double, _ r1: Double, fall: Double,
                       _ draw: (Int, Double, Double, Double, Double) -> Void) {
-        let top = Double(Self.top) + 3, bottom = min(floor - 4, Double(Self.h) - 6, max(top + 22, feet + 30))
-        for i in 0..<n {
-            var u = ((Double(i) + 0.6 * dice(i, seed) - 0.3) / Double(n) + rise * t).truncatingRemainder(dividingBy: 1)
-            if u < 0 { u += 1 }
-            let th = Double(i) * 2.4 + spin * t, z = sin(th)
-            guard (z > 0) == front else { continue }
-            let wide = (r0 + (r1 - r0) * dice(i, seed + 50)) * (0.75 + 0.35 * sin(.pi * u))
-            draw(i, Self.mid + cos(th) * wide, bottom - (bottom - top) * u + z * 2, z, min(1, u / 0.12, (1 - u) / 0.14) * o * (z > -0.1 ? 1 : 0.8))
+        let long = neckLong, y0 = Double(Self.top) + 10, run = speed * t
+        guard long > 4 else { return }
+        let first = Int(((-run - abs(speed)) / gap).rounded(.up))             // (a second's worth more: what let go is still about)
+        for i in first...max(first, Int((long - run + abs(speed)) / gap)) {
+            let start = Double(i) * gap, gone = headDown == nil ? nil : passed(start, speed), off = gone.map { t - $0 } ?? 0
+            let d = start + speed * (gone ?? t)                              // it stays where it let go
+            guard d >= 0, d <= long else { continue }
+            let p = i + 1000, th = Double(p) * 2.4 + spin * t, z = sin(th)
+            guard off < 1, (z > 0) == front else { continue }
+            let wide = (r0 + (r1 - r0) * dice(p, 50)) * (0.4 + 0.6 * ease(d / 8)) + off * 8, there = min(1, d / 4, (long - d) / 6) * ease((t - 0.1) / 0.3)
+            draw(p, Self.mid + cos(th) * wide, min(floor - 2, y0 + d + z * 2 + fall * (off * off * 16 + off * 3)), z, there * (1 - ease((off - 0.45) / 0.55)))
         }
     }
 
-    /// A stream winding down round its neck, just behind its body, that lets go at the bottom. `fall`: what's loose drops,
-    /// or rises below zero. `draw` gets which one, where, how far to the front, its age and how much of it is left.
-    private func stream(_ front: Bool, _ t: Double, fall: Double, _ draw: (Int, Double, Double, Double, Double, Double) -> Void) {
-        let top = Double(Self.top) + 4, deep = min(42, floor - top - 3, Double(Self.h) - top - 8)
-        for p in 0..<26 {
-            let b = Double(p) / 26 + 0.02 * dice(p, 81) - 0.01, age = t - 0.1 - b * 2
-            guard age > 0 else { continue }
-            let off = max(0, age - 1.35), th = Double(p) * 2.4 + age * 4.9, z = sin(th), a = 1 - ease((off - 0.35) / 0.7)
-            guard (z > 0) == front, a > 0 else { continue }
-            let wide = (8 + 5 * dice(p, 82)) * (0.15 + 0.85 * ease(age / 0.35)) + off * 9
-            let y = top + ease(age / 1.35) * deep * (0.5 + 0.5 * b) + fall * off * off * 16 + off * 3
-            draw(p, Self.mid + cos(th) * wide, min(y + z * 2.2, floor - 2), z, age, a)
+    /// Snow out of the cloud, down past its body and to the floor.
+    private func snow(_ r: inout FloatRaster, _ front: Bool, _ t: Double, _ o: Double) {
+        let y0 = Double(Self.top) + 14, from = y0 + 4 + sunk, low = headDown == nil ? min(floor, feet + 14) : floor, gap = 3.4, run = 24 * t
+        let first = Int((-run / gap).rounded(.up))
+        for i in first...max(first, Int((low - y0 - run) / gap)) where (i & 1 == 0) == front {
+            let p = i + 1000, y = y0 + Double(i) * gap + run
+            // (the last ones left the cloud when it broke up)
+            guard y > from, y < low - 1, Double(-i) * gap / 24 < home ?? .infinity else { continue }
+            let x = (dice(p, 92) * 2 - 1) * (12 + min(8, (y - from) / 8)) + 1.7 * sin(t * 1.6 + Double(p) * 1.3)
+            r.stamp(flakes[[0, 1, 2, 1, 2, 2, 1][p % 7]], Self.mid + x, y, min(1, (low - 1 - y) / 5) * ease((t - 0.35) / 0.3))
         }
     }
 
@@ -692,7 +707,7 @@ struct NeckShow {
         func bats() {
             for j in 0..<3 {
                 let j2 = Double(j), th = 1.7 * t + j2 * 2.1, z = sin(th)
-                if (z > 0) == front { r.stamp(batPics[Int(t * 7 + j2) % 2], Self.mid + cos(th) * 21, 18 + j2 * 2 + 4 * z + 1.5 * sin(t * 3 + j2), o) }
+                if (z > 0) == front { r.stamp(batPics[Int(t * 7 + j2) % 2], Self.mid + cos(th) * 21, 18 + sunk + j2 * 2 + 4 * z + 1.5 * sin(t * 3 + j2), o) }
             }
         }
         if !front { bats() }
@@ -708,22 +723,31 @@ struct NeckShow {
             return .init(x: Self.mid + 13.5 * wide * cos(a) * (0.3 + 0.7 * o), y: 28 + bob + 4 * dice(i, 73) + 4 * sin(a), r: (front ? 4.6 : 4.2) * (0.8 + 0.4 * dice(i, 74)) * o,
                          dark: 1, ph: dice(i, 75) * 6, age: t)
         }, tones: tones, t: t, flat: 1.25)
+        var wisps: [FloatRaster.Puff] = []
+        wind(front, t, gap: 11, speed: 12, spin: 2.2, 5, 9, fall: 0.5) { p, x, y, z, a in
+            wisps.append(.init(x: x, y: y, r: 2.6 + 1.4 * dice(p, 76), dark: 0.8 * a, ph: dice(p, 75) * 6, age: t))
+        }
+        r.puffs(wisps, tones: tones, t: t, flat: 1.25)
         if front { bats() }
     }
 
     // MARK: The dragon
 
     /// Its way: in from the left, down round the neck in tilted rings, each at a height of its own, and off up to the right.
-    private static let way: (at: [(x: Double, y: Double, z: Double)], far: [Double]) = {
+    /// It takes as many rings as the neck is long.
+    static let dragonTime = 4.75
+    private var way: (at: [(x: Double, y: Double, z: Double)], far: [Double]) = ([], [])
+    private static func way(_ floor: Double) -> (at: [(x: Double, y: Double, z: Double)], far: [Double]) {
         var pts = [(-34.0, 6.0, 0.6), (-16, 14, 0.6), (4, 25, 0.8)]
         let tilt = [0.30, 0.12, 0.34, 0.18, 0.30]
-        for i in 0...44 {
-            let a = Double(i) / 16, th = .pi * 0.62 - a * 2 * .pi, n = Int(a), tl = tilt[n] + (tilt[n + 1] - tilt[n]) * (a - Double(n))
+        let deep = max(29, floor - 33 - 22), rings = max(2.75, (deep / 34).rounded(.down) + 0.75), pitch = deep / rings
+        for i in 0...Int(rings * 16) {
+            let a = Double(i) / 16, th = .pi * 0.62 - a * 2 * .pi, n = Int(a), tl = tilt[n % 4] + (tilt[n % 4 + 1] - tilt[n % 4]) * (a - Double(n))
             let r = 12.5 + 1.3 * sin(a * 2.3), c = cos(th)
-            pts.append((mid + r * c, 33 + 10.5 * a - c * r * tl + sin(th) * 3.4, sin(th)))
+            pts.append((mid + r * c, 33 + pitch * a - c * r * tl + sin(th) * 3.4, sin(th)))
         }
         let e = pts.last!
-        pts += [(e.0 + 9, e.1 - 9, 0.6), (66, 40, 0.6), (76, 22, 0.6), (90, 4, 0.6), (118, -26, 0.6)]
+        pts += [(e.0 + 9, e.1 - 9, 0.6), (66, e.1 - 22, 0.6), (76, e.1 - 40, 0.6), (90, e.1 - 58, 0.6), (118, e.1 - 88, 0.6)]
         let p = [pts[0]] + pts + [pts.last!]
         var at: [(x: Double, y: Double, z: Double)] = []
         for i in 1..<p.count - 2 {                                           // a smooth curve through all of them
@@ -740,8 +764,8 @@ struct NeckShow {
         var far = [0.0]
         for i in 1..<at.count { far.append(far[i - 1] + hypot(at[i].x - at[i - 1].x, at[i].y - at[i - 1].y)) }
         return (at, far)
-    }()
-    private static func along(_ s: Double) -> (x: Double, y: Double, z: Double) {
+    }
+    private func along(_ s: Double) -> (x: Double, y: Double, z: Double) {
         let (at, far) = way
         if s <= 0 { return (at[0].x + s, at[0].y, at[0].z) }
         var lo = 0, hi = far.count - 1
@@ -751,12 +775,13 @@ struct NeckShow {
         return (a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u)
     }
 
-    private func dragon(_ r: inout FloatRaster, _ front: Bool, _ t: Double) {
-        let nose = (t + 0.1) / 4.7 * Self.way.far.last!, n = 74, long = 62.0
+    private mutating func dragon(_ r: inout FloatRaster, _ front: Bool, _ t: Double) {
+        if way.at.isEmpty { way = Self.way(floor) }
+        let nose = (t + 0.1) / 4.7 * way.far.last!, n = 110, long = 92.0
         func seg(_ d: Double) -> (x: Double, y: Double, z: Double) {
-            let p = Self.along(nose - d)
+            let p = along(nose - d)
             guard nose > d else { return p }
-            let a = Self.along(max(0, nose - d - 0.6)), b = Self.along(nose - d + 0.6), h = max(0.01, hypot(b.x - a.x, b.y - a.y))
+            let a = along(max(0, nose - d - 0.6)), b = along(nose - d + 0.6), h = max(0.01, hypot(b.x - a.x, b.y - a.y))
             let sway = 0.6 * ease(d / 9) * sin(d / 4 - t * 8)
             return (p.x - (b.y - a.y) / h * sway, p.y + (b.x - a.x) / h * sway, p.z)
         }
@@ -767,7 +792,7 @@ struct NeckShow {
                 switch layer {
                 case 0: r.disc(p.x, p.y, thick + 1, 0x6e1420)
                 case 1: r.disc(p.x, p.y, j == n ? 1.6 : thick, j == n ? 0xffc84a : p.z > -0.35 ? 0xe23b35 : 0xc22e30, light: j == n || p.z <= 0 ? nil : 0xf4604e)
-                default: if j % 4 == 0 { r.disc(p.x, p.y - thick * 0.55, j < 50 ? 0.9 : 0.5, 0xffc84a) }
+                default: if j % 4 == 0 { r.disc(p.x, p.y - thick * 0.55, j < 76 ? 0.9 : 0.5, 0xffc84a) }
                 }
             }
         }
@@ -829,7 +854,7 @@ final class FloatShow {
     /// `neck`: round the giraffe's neck, or else behind the shark or off a dandelion.
     init(_ kind: Floater, neck: Bool, on area: CGRect, _ s: CGFloat) {
         self.kind = kind; self.neck = neck; self.area = area
-        raster = kind == .lights ? FloatRaster(NeckShow.lightsWide, max(NeckShow.h, Int(area.height / s) + 1)) : neck ? FloatRaster(NeckShow.w, NeckShow.h) : kind == .dandelion ? FloatRaster(DandelionSeeds.w, DandelionSeeds.h)
+        raster = neck ? FloatRaster(kind == .lights ? NeckShow.lightsWide : NeckShow.w, max(NeckShow.h, Int(area.height / s) + 1)) : kind == .dandelion ? FloatRaster(DandelionSeeds.w, DandelionSeeds.h)
             : FloatRaster(SharkTrail.w, SharkTrail.h)
         for off in neck ? [-1, 1] : kind == .dandelion ? [1] : [-1] {                                   // behind the pets, and in front of them
             let panel = Panel(size: area.size), view = FloatView(frame: NSRect(origin: .zero, size: area.size))
@@ -882,11 +907,13 @@ final class FloatShow {
     }
 
     /// The giraffe: its head, its feet, the floor, and whether its head is on its way down too.
-    func hang(_ head: CGPoint, facing: Int, feet: CGFloat, floor: CGFloat, held: Bool, leaving: Bool, _ s: CGFloat, _ dt: Double) -> Bool {
-        t += dt; since += dt
+    func hang(_ head: CGPoint, facing: Int, feet: CGFloat, floor: CGFloat, held: Bool, leaving: Bool, there: Bool, _ s: CGFloat, _ dt: Double) -> Bool {
+        t += dt; since += dt; ring.now = t
+        if there && ring.home == nil { ring.home = t }
         if leaving && landed == nil { landed = t; ring.headDown = t }
         guard !ring.done(kind, t) else { return false }
         if held { top = CGPoint(x: head.x - CGFloat(2 * facing) * s, y: head.y) }
+        if !held && !there { ring.sunk = max(ring.sunk, Double((top.y - head.y) / s)) }
         guard since > 0.03 else { return true }
         since = 0
         let corner = CGPoint(x: top.x - CGFloat(kind == .lights ? NeckShow.lightsMid : NeckShow.mid) * s, y: top.y + CGFloat(NeckShow.top) * s)
@@ -928,7 +955,7 @@ extension Pet {
         else if neck {
             let head = hang ?? CGPoint(x: x, y: y + 22 * s)
             going = show.hang(head, facing: facing, feet: y, floor: world.floorY(x, y), held: falling && !feetDown,
-                              leaving: !falling || feetDown && t - feetAt > 0.3, s, dt)
+                              leaving: !falling || feetDown && t - feetAt > 0.3, there: !falling, s, dt)
         } else {
             let (middle, tail) = sharkEnds()
             going = show.swim(middle, tail: tail, down: !falling, s, dt)

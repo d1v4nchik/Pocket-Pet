@@ -24,7 +24,7 @@ enum Floater: String, CaseIterable {
         case .turtle: return [.propeller, .fruit, .flowers, .planets]
         case .sheep: return [.cottonCandy, .mushroom, .flower]
         case .shark: return [.bubbles, .jellyfish, .fishes, .stars, .rainbow, .blossoms]
-        case .giraffe: return [.cloud, .leaves, .stardust, .lights, .petals]
+        case .giraffe: return [.cloud, .snowCloud, .leaves, .stardust, .lights, .petals]
         default: return [.frog, .kitty, .leaf, .toadstool, .dandelion, .parasol]
         }
     }
