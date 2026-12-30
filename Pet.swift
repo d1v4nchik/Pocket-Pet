@@ -190,7 +190,8 @@ final class Pet {
     var mode: Mode = .glide, modeT = 0.0
     var act: IdleAct = .stand, actT = 0.0, actDur = 2.0
     var habitNo = Int.random(in: 0...1)              // which of its habits it did last (or is doing)
-    var nextHabit = rnd(8, 40)                       // when it may next do its own little habit (Habits.swift)
+    var nextHabit = rnd(20, 90)                      // when it may next do its own little habit (Habits.swift)
+    var habitSeen: HabitLeft?, habitLeft: HabitLeft?         // how it was last drawn, and what a cut-off one leaves to clear up
     var walkTarget: CGFloat = 0
     var flyGoal: FlyGoal = .land, afterLand: Mode?, flyTarget: CGPoint?, nextFlyPick = 0.0
     var nextBlink = 2.0, blinkUntil = 0.0, blushUntil = 0.0
@@ -385,6 +386,7 @@ final class Pet {
         // As few frames as each moment needs: being dragged or thrown is the only thing that gets 30.
         if mode == .held || mode == .glide || mode == .drift || (hopY > 0 && (riding == nil || rideHop < 1)) { return 30 }
         if hopV != 0 { return 30 }                        // a quick crouch for a jump
+        if habitLeft != nil { return 20 }                 // a cut-off habit's cup or box sinking away: under a second
         if t - landedAt < 0.17 { return 20 }              // just landed: its legs give a little
         if climbing != 0 { return 30 }                    // half a second up onto a friend's back, or down again
         if floatShow != nil { return 30 }                 // what came down with it is still fading
@@ -891,6 +893,7 @@ final class Pet {
         }
         guard m != mode else { return }
         if mode == .call && quitCall(for: m) { return }
+        if act == .habit { act = isBird || family == .bat ? .stand : .sit; actT = 0; actDur = 2 }       // cut off: it doesn't pick up in the middle of it later
         shuffleTo = nil; leavingBox = false; chasing = false
         let floorPlay = mode == .social && edgeWalker
         if mode == .social && family == .bat {                 // done visiting: off again, from wherever it's hovering
@@ -963,9 +966,10 @@ final class Pet {
     }
 
     /// High-priority reasons to stop whatever ambient thing the pet is doing.
-    func ambientInterrupt(skipMusic: Bool = false) -> Bool {
+    /// `finishing`: in the middle of a little habit, which your typing and its own bedtime can wait for.
+    func ambientInterrupt(skipMusic: Bool = false, finishing: Bool = false) -> Bool {
         let w = world
-        if w.typingNow && allowed(.typing) { return begin(.typing) }
+        if !finishing && w.typingNow && allowed(.typing) { return begin(.typing) }
         if w.videoPlaying && allowed(.watching) { return begin(.watching) }
         if hungry, let f = w.items.first(where: { $0.isFood && !$0.gone && $0.claim == nil && !$0.refusedBy && reachable($0) }) {
             f.claim = self
@@ -980,7 +984,7 @@ final class Pet {
             return begin(.butterfly)
         }
         if !skipMusic && !following && w.musicPlaying && allowed(.listening) && w.idleSecs < max(sleepThreshold * 3, 600) { return begin(.listening) }
-        if w.idleSecs > sleepThreshold { return begin(.yawning) }
+        if !finishing && w.idleSecs > sleepThreshold { return begin(.yawning) }
         return false
     }
 
@@ -1033,7 +1037,7 @@ final class Pet {
         let cannot: Set<Mode> = [.held, .glide, .drift, .landing, .dizzy, .eating, .typing, .watching, .waking, .study,
                                  .sleeping, .yawning, .catnap, .agenda]
         if !inAir && !cannot.contains(mode) && !(mode == .ball && t < playUntil) {
-            if world.typingNow && allowed(.typing) { begin(.typing); return }
+            if world.typingNow && allowed(.typing) && !(mode == .idle && act == .habit) { begin(.typing); return }      // (a habit it finishes first)
             if world.videoPlaying && mode != .listening && allowed(.watching) { begin(.watching); return }
             // music that's just started is answered at once, not once a little routine (begging, a yowl, zoomies) ends
             if world.musicPlaying && world.musicStartedAt > t - modeT && !following && allowed(.listening),
@@ -1232,8 +1236,14 @@ final class Pet {
         if pal != nil { pal = nil; game = nil; socialGoal = nil }          // a game that got interrupted
         visiting = nil; napWithFriend = false; drowsyNext = false
         if let c = fleeFrom, family == .rodent { bolt(from: c); return }
-        if ambientInterrupt() { return }
+        if ambientInterrupt(finishing: act == .habit) { return }
         if act == .peek { peekThink(dt); return }
+        // once it's started, nothing it thinks of by itself cuts a habit short: no walk, visit, flight or hunt till it's done
+        if act == .habit {
+            habitThink(dt)
+            if actT > actDur { restAfterHabit() }
+            return
+        }
         if species == .giraffe && boopThink(dt) { return }
         // your cursor resting on it: it comes right up to the glass and presses a paw against it
         if mouseInside && t - cursorMovedAt > 1.0 && act != .press && (edge == 0 || family == .bat) && !isBird && family != .turtle && family != .rodent && !species.hoofed && chance(dt * 1.5) {   // (no hoof up on the glass)
@@ -1244,6 +1254,7 @@ final class Pet {
         if batVisits() || friendThink() { return }
         if modeT > (amongPlayers ? 0.4 : 2) && !following && makeRoom() { return }
         if flyMode && modeT > (t - world.lastPlay > 180 ? 20 : 1.5) * (family == .bat ? 4 : 1) {    // calm birds perch a while
+            if startHabit() { return }                      // (it would hardly ever sit long enough otherwise)
             if family == .bat { batFlight() } else { takeOff() }
             return
         }
@@ -1263,7 +1274,6 @@ final class Pet {
             if Int(actT / 1.4) != Int((actT - dt) / 1.4) && chance(0.6) && edge == 0 { facing = -facing; turnAt = t }
         case .press:
             break
-        case .habit: habitThink(dt)
         case .drowsy:
             drowsyThink(dt)
             if mode != .idle { return }
@@ -3647,10 +3657,14 @@ final class Pet {
         var c = Canvas(cw, chh)
         let a = drawPet(&c, species, pose, cx: cx)
         drawBlower(&c, species, a, length: pose.blower)
-        drawHabit(&c, species, pose, a, cx: cx)
+        let loose = drawHabit(&c, species, pose, a, cx: cx)
+        noteHabit(pose, loose, a)
+        climbOut(&c)                                                        // of the cup or box it was down in
+        hideRobin(&c)
         danceFrame(&c, a, cx: cx, pose)                                     // dancing to the music
         if species == .sheep { drawHatInPlay(&c, pose, a, cx: cx) }
         if mirrored { c.mirror(around: cx) }
+        clearHabit(&c)
         // hopping down onto clouds: the window reaches further down so the cloud under it fits, and the pet is
         // drawn that much higher up (sinking into the fluff as it lands)
         let room = cloudRoom, lift = room - cloudSink
