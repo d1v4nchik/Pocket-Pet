@@ -609,11 +609,13 @@ struct RootView: View {
                 }
                 if world.hidden { Button("Show pet") { world.toggleHidden(); m.refresh() }.buttonStyle(Pill(strong: true)) }
             }
-            HStack(spacing: 12) {
-                Meter(icon: world.itemImage(.fish), value: pet.fullness, name: "Food", about: "Feed it when it's low")
-                Meter(icon: world.iconImage(.heart), value: pet.happiness, name: "Happiness",
-                      about: "Goes up when you pet, feed and play with it, and when it keeps you company")
-                Meter(icon: world.iconImage(.bolt), value: pet.energy, name: "Energy", about: "Naps fill it up")
+            if m.tab != 3 {             // focusing: no needs to look at
+                HStack(spacing: 12) {
+                    Meter(icon: world.itemImage(.fish), value: pet.fullness, name: "Food", about: "Feed it when it's low")
+                    Meter(icon: world.iconImage(.heart), value: pet.happiness, name: "Happiness",
+                          about: "Goes up when you pet, feed and play with it, and when it keeps you company")
+                    Meter(icon: world.iconImage(.bolt), value: pet.energy, name: "Energy", about: "Naps fill it up")
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
