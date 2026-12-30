@@ -261,8 +261,11 @@ struct Tile: View {
     var size: CGFloat = 34
     /// In a seasonal look: its art (snow, say) lies on this tile while it's selected. The number varies it a little.
     var snow: Int? = nil
+    /// Part of a TileGroup, which has the glass: this one only lights up a little under the cursor.
+    var grouped = false
     let action: () -> Void
     @Environment(\.look) private var look
+    @State private var hover = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
@@ -282,13 +285,29 @@ struct Tile: View {
             // outline and fill go under the glass: drawn over it, glass blurs them away
             .background(shape.fill(accent.opacity(on ? 0.24 : 0)))
             .overlay(shape.strokeBorder(accent.opacity(on ? 1 : 0), lineWidth: 1.5))
-            .glass(size * 0.3, interactive: selected == nil)
+            .background(shape.fill(Color.primary.opacity(grouped && hover && !on ? 0.1 : 0)))
+            .modifier(TileGlass(radius: size * 0.3, interactive: selected == nil, off: grouped))
             .overlay(alignment: .top) { if let dressed { LookCap(look: dressed, width: size, corner: size * 0.3, place: .tile(snow ?? 0)) } }
         }
         .buttonStyle(.plain)
+        .onHover { if grouped { hover = $0 } }
         .help(help)
         .accessibilityLabel(help)
     }
+}
+
+/// A tile's own glass, unless the group it's in has it.
+struct TileGlass: ViewModifier {
+    let radius: CGFloat, interactive: Bool, off: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if off { content } else { content.glass(radius, interactive: interactive) }
+    }
+}
+
+/// Buttons that belong together, side by side on one piece of glass.
+struct TileGroup<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { HStack(spacing: 0, content: content).padding(1).glass(31 * 0.3 + 1, interactive: false) }
 }
 
 /// Small pixel pictures in one color, for buttons.
@@ -624,24 +643,33 @@ struct RootView: View {
         // three foods of its own, its favourite first; on a holiday the last one is that holiday's
         let foods = pet.species.menu(world.seasonalLooks ? Season.foodToday : nil), fav = foods[0]
         let whose = world.companions.isEmpty ? "" : " for \(pet.name)"
-        // eight buttons, sized to fit the menu's width
-        return GlassGroup { HStack(spacing: 5) {
-            ForEach(foods, id: \.1) { f in
-                Tile(img: world.itemImage(f.0), help: f.0 == fav.0 ? "Feed: \(f.1), \(pet.name)'s favourite" : "Feed: \(f.1)\(whose)", size: 31) {
-                    world.fromMenu { world.feed(f.0, for: pet) }
+        let still = world.together ? world.stillness : pet.ownStillness, reading = pet.studying
+        // eight buttons in three groups (food, play, what it does), sized to fit the menu's width
+        return GlassGroup { HStack(spacing: 0) {
+            TileGroup {
+                ForEach(foods, id: \.1) { f in
+                    Tile(img: world.itemImage(f.0), help: f.0 == fav.0 ? "Feed: \(f.1), \(pet.name)'s favourite" : "Feed: \(f.1)\(whose)", size: 31, grouped: true) {
+                        world.fromMenu { world.feed(f.0, for: pet) }
+                    }
                 }
             }
-            Tile(img: world.itemImage(pet.family == .cat ? .yarn : .ball), help: "Throw a toy\(whose)", size: 31) { world.fromMenu { world.throwBall(for: pet) } }
-            Tile(img: world.itemImage(.butterfly), help: "Let a butterfly out", size: 31) { world.fromMenu { world.releaseButterfly() } }
-            Tile(img: world.iconImage(pet.napping ? .sun : .moon), help: (pet.napping ? "Wake up" : "Nap") + (world.together && !world.companions.isEmpty ? " (all of them)" : ""), size: 31) { world.fromMenu { world.toggleNap(for: pet) } }
-            Tile(img: world.iconImage(.pin), help: pet.following ? "Stop following" : "Come here: follows your cursor (press again to stop)",
-                 selected: pet.following ? true : nil, size: 31) { world.fromMenu { pet.comeHere() } }
-            // stay in place, in three steps: roams, stays put (still grooms), reading (study mode)
-            let still = world.together ? world.stillness : pet.ownStillness, reading = pet.studying
-            Tile(img: world.iconImage(reading ? .book : still > 0 ? .anchor : .roam),
-                 help: reading ? "Reading with you (study mode). Click: roam again"
-                    : still > 0 ? "Stays put but still grooms. Click: read with you (study mode)" : "Roams around. Click: stay put",
-                 selected: still > 0 || reading ? true : nil, size: 31) { world.cycleStillness(for: pet); m.refresh() }
+            Spacer(minLength: 7)
+            TileGroup {
+                Tile(img: world.itemImage(pet.family == .cat ? .yarn : .ball), help: "Throw a toy\(whose)", size: 31, grouped: true) { world.fromMenu { world.throwBall(for: pet) } }
+                Tile(img: world.itemImage(.butterfly), help: "Let a butterfly out", size: 31, grouped: true) { world.fromMenu { world.releaseButterfly() } }
+            }
+            Spacer(minLength: 7)
+            TileGroup {
+                Tile(img: world.iconImage(pet.napping ? .sun : .moon), help: (pet.napping ? "Wake up" : "Nap") + (world.together && !world.companions.isEmpty ? " (all of them)" : ""),
+                     size: 31, grouped: true) { world.fromMenu { world.toggleNap(for: pet) } }
+                Tile(img: world.iconImage(.pin), help: pet.following ? "Stop following" : "Come here: follows your cursor (press again to stop)",
+                     selected: pet.following ? true : nil, size: 31, grouped: true) { world.fromMenu { pet.comeHere() } }
+                // stay in place, in three steps: roams, stays put (still grooms), reading (study mode)
+                Tile(img: world.iconImage(reading ? .book : still > 0 ? .anchor : .roam),
+                     help: reading ? "Reading with you (study mode). Click: roam again"
+                        : still > 0 ? "Stays put but still grooms. Click: read with you (study mode)" : "Roams around. Click: stay put",
+                     selected: still > 0 || reading ? true : nil, size: 31, grouped: true) { world.cycleStillness(for: pet); m.refresh() }
+            }
         } }
     }
 
