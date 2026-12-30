@@ -53,6 +53,8 @@ final class MusicPlayer {
 
     /// Set by World from what's actually making sound, for players that can't be asked directly.
     var otherName = "", otherPlaying = false
+    /// A video is playing: the media keys would pause that instead of the music.
+    var videoOn = false
 
     var appName: String { app == .spotify ? "Spotify" : app == .music ? "Music" : (otherName.isEmpty ? "your player" : otherName) }
     /// Song info, shuffle and repeat (Spotify and Apple Music); other players only get the three buttons.
@@ -515,18 +517,23 @@ final class MusicPlayer {
                                : ("POST", id == "Next" ? "/v1/me/player/next" : "/v1/me/player/previous")
             api(method, path) { [weak self] _, code in
                 self?.log?("button \(id) via account: \(code)")
-                if !(200..<300).contains(code) { MediaKey.press(key) }
+                if !(200..<300).contains(code) { self?.pressKey(key) }
             }
         case .spotify, .music:
             let bid = self.bid, cls = app == .music ? "hook" : "spfy"
             cmdQ.async {
                 let (_, status) = AE.send(bid, cls, id, timeout: 1)
                 DispatchQueue.main.async { self.log?("button \(id) via app: \(status)") }
-                if status == AE.notAllowed || status == AE.notAsked { DispatchQueue.main.async { MediaKey.press(key) } }
+                if status == AE.notAllowed || status == AE.notAsked { DispatchQueue.main.async { self.pressKey(key) } }
             }
-        case .other: MediaKey.press(key)
+        case .other: pressKey(key)
         }
         later(1.2) { self.refresh(); self.refreshUpNext() }
+    }
+    /// The keyboard's media keys. They go to whatever played last, so never while a video is on.
+    private func pressKey(_ key: Int32) {
+        guard !videoOn else { log?("media key skipped: it would control the video"); return }
+        MediaKey.press(key)
     }
     private let cmdQ = DispatchQueue(label: "pocketpet.music.buttons", qos: .userInteractive)
     /// Just pressed play/pause: a look that set off before the press mustn't flip the button back.

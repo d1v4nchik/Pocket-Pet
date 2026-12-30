@@ -32,8 +32,10 @@ final class TabWatcher {
     private var primed = Set<String>()           // browsers scanned once (the first look only sets the baseline)
     private var busy = false
     private var asked = Set<String>()            // browsers macOS has been asked about this launch
-    private var sites: [String: (at: Date, hosts: [String])] = [:]   // each browser's open sites, from the last look
+    private var sites: [String: (at: Date, hosts: [String], showing: [Tab])] = [:]   // each browser's open sites, and the ones in view, from the last look
     private var ringing = true
+
+    private typealias Tab = (id: String, title: String, url: String, showing: Bool)
 
     /// `ring: false` just looks (for the music check): no bell, and no permission question.
     func poll(ring: Bool = true, then done: (() -> Void)? = nil) {
@@ -45,7 +47,7 @@ final class TabWatcher {
         let ask = ring ? browsers.filter { !asked.contains($0) } : []
         if ring { asked.formUnion(browsers) }
         q.async { [self] in
-            var found: [(bid: String, name: String, tabs: [(id: String, title: String, url: String)])] = []
+            var found: [(bid: String, name: String, tabs: [Tab])] = []
             // the first time per browser, macOS asks you once whether Pocket Pet may look at its tabs
             for bid in browsers where AE.permission(bid, ask: ask.contains(bid)) == noErr {
                 let name = NSRunningApplication.runningApplications(withBundleIdentifier: bid).first?.localizedName ?? "your browser"
@@ -70,10 +72,23 @@ final class TabWatcher {
         guard let s = sites[bid], Date().timeIntervalSince(s.at) < 30 else { return nil }
         return Self.musicSites.first { m in s.hosts.contains { $0.contains(m.0) } }?.1
     }
+    /// Is a page for watching things in view in that browser, and no music site? Only if its tabs were looked at since
+    /// `then`; when in doubt it's no, so a muted clip on a page you're reading never passes for a film.
+    func watchPage(in bid: String, since then: Date) -> Bool {
+        guard let s = sites[bid], s.at > then else { return false }
+        let hosts = s.showing.compactMap { URL(string: $0.url)?.host?.lowercased() }
+        guard !Self.musicSites.contains(where: { m in hosts.contains { $0.contains(m.0) } }) else { return false }
+        return s.showing.contains { tab in
+            let text = (tab.url + " " + tab.title).lowercased()
+            return Self.watchWords.contains { text.contains($0) }
+        }
+    }
+    private static let watchWords = ["/watch", "watch?", "episode", "anime", "movie", "/video", "netflix.", "crunchyroll.", "disneyplus.",
+                                     "primevideo.", "twitch.tv", "vimeo.com", "bilibili.", "hulu.com", "max.com", "tv.apple.com", "plex.tv"]
     func sitesStale(_ bid: String) -> Bool { Date().timeIntervalSince(sites[bid]?.at ?? .distantPast) > 12 }
 
-    private func update(_ bid: String, _ name: String, _ tabs: [(id: String, title: String, url: String)]) {
-        sites[bid] = (Date(), tabs.compactMap { URL(string: $0.url)?.host?.lowercased() })
+    private func update(_ bid: String, _ name: String, _ tabs: [Tab]) {
+        sites[bid] = (Date(), tabs.compactMap { URL(string: $0.url)?.host?.lowercased() }, tabs.filter(\.showing))
         let first = !primed.contains(bid)
         primed.insert(bid)
         var seen = Set<String>()
@@ -110,7 +125,7 @@ final class TabWatcher {
     private static let sep = "\u{1F}", end = "\u{1E}"
 
     /// Safari tabs have no id, so their address stands in for one.
-    private static func tabs(_ bid: String) -> [(id: String, title: String, url: String)] {
+    private static func tabs(_ bid: String) -> [Tab] {
         let safari = DocBrowsers.safari.contains(bid)
         let src = """
             tell application id "\(bid)"
@@ -120,8 +135,12 @@ final class TabWatcher {
                         set ids to \(safari ? "URL" : "id") of every tab of w
                         set ts to \(safari ? "name" : "title") of every tab of w
                         set us to URL of every tab of w
+                        set cur to 0
+                        try
+                            set cur to \(safari ? "index of current tab of w" : "active tab index of w")
+                        end try
                         repeat with i from 1 to count of ids
-                            set out to out & (item i of ids) & (character id 31) & (item i of ts) & (character id 31) & (item i of us) & (character id 30)
+                            set out to out & (item i of ids) & (character id 31) & (item i of ts) & (character id 31) & (item i of us) & (character id 31) & ((i is cur) as text) & (character id 30)
                         end repeat
                     end try
                 end repeat
@@ -131,7 +150,7 @@ final class TabWatcher {
         guard let s = run(src, keep: true) else { return [] }
         return s.components(separatedBy: end).compactMap { row in
             let f = row.components(separatedBy: sep)
-            return f.count == 3 ? (f[0], f[1], f[2]) : nil
+            return f.count == 4 ? (f[0], f[1], f[2], f[3] == "true") : nil
         }
     }
 

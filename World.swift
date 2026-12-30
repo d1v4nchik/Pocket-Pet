@@ -372,6 +372,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var soundingNow: [String] = []
     /// Apps keeping the screen awake (a video player, or a browser playing a clip), with their assertion's name.
     private var videoCandidates: [(pid: pid_t, name: String)] = []
+    private var awakeSince: [pid_t: Date] = [:]        // when each of them began keeping the screen awake
     /// You're on a call (Calls.swift): which apps have the microphone open, and which are connected to other people.
     var call = CallWatch()
     var lastCall: (pid: pid_t, at: Double, todo: [CallScene]) = (0, -1000, [])
@@ -871,6 +872,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             isNew = candidates.contains { c in !videoCandidates.contains { $0.pid == c.pid } }
             if isNew || candidates.count != videoCandidates.count { musicLog("screen-awake holds: " + candidates.map { "\($0.pid) \($0.name)" }.joined(separator: ", ")) }
             videoCandidates = candidates
+            awakeSince = candidates.reduce(into: [:]) { $0[$1.pid] = awakeSince[$1.pid] ?? Date() }
+            if isNew { nextQuietTabPoll = 0 }          // and its browser's tabs are worth a fresh look
             if candidates.isEmpty && !mic.on { soundingNow = [] }
         }
         if videoCandidates.isEmpty && !mic.on { micApps = [] }
@@ -927,7 +930,10 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
                 if call.pid == c.pid || micApps.contains(where: { $0.hasPrefix(bid) || Self.safariHelper($0, of: bid) }) { return false }      // a call in a browser tab
                 let browser = DocBrowsers.all.contains { bid.hasPrefix($0) }
                 // a browser's sound is the whole browser's: the music site playing in another tab isn't the video
-                if browser && musicPlaying && tabWatcher.musicSite(in: DocBrowsers.all.first { bid.hasPrefix($0) } ?? bid) != nil { return false }
+                // (unless you're on a page for watching things, with no music site in view)
+                let id = DocBrowsers.all.first { bid.hasPrefix($0) } ?? bid
+                if browser && musicPlaying && tabWatcher.musicSite(in: id) != nil
+                    && !tabWatcher.watchPage(in: id, since: awakeSince[c.pid] ?? .distantFuture) { return false }
                 let heard = sounding.contains { $0 == bid || $0.hasPrefix(bid + ".") || $0.hasPrefix(bid) && browser || Self.safariHelper($0, of: bid) }
                 // silent but clearly a video player in front of you while you've sat back: not a browser, where a
                 // muted clip on a page you're reading keeps the screen awake too (unless that page fills the screen)
@@ -1151,6 +1157,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         let other = heard.map { $0 != "Spotify" && $0 != "Music" } ?? false
         player.otherPlaying = other && notifiedPlaying != true
         player.otherName = other ? heard! : ""
+        player.videoOn = videoPID != nil
     }
 
     private var audioScanning = false
