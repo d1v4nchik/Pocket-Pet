@@ -1280,6 +1280,7 @@ let floatArt: [String: FloatArt] = [
 /// A little picture, a letter for each cell.
 struct FloatPic {
     let w: Int, h: Int, cells: [UInt32]          // 0xAARRGGBB, 0 where it's empty
+    init(_ wide: Int, _ cells: [UInt32]) { w = wide; h = cells.count / wide; self.cells = cells }
     init(_ colours: [UInt32], _ rows: [String]) {
         w = rows.map(\.count).max() ?? 0; h = rows.count
         var out = [UInt32](repeating: 0, count: w * h)

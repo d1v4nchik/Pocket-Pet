@@ -186,6 +186,167 @@ struct DandelionSeeds {
     }
 }
 
+// MARK: - Under Puff
+
+/// The things Puff hops down on, in a picture of their own: finer steps than its window has, and room for what flies off.
+struct PuffPads {
+    static let w = 128, h = 92
+    /// Where Puff's hooves are when it stands on it (in cells, down is down), and when it came, was landed on and left.
+    struct Pad { var x, y, born: Double; var landed, left: Double? }
+    var pads: [Pad] = []
+    private(set) var origin = (x: 0, y: 0)
+    private let art: FloatArt, kind: Floater
+    /// Each piece in its own colours with a line round it, and where its top left corner is from Puff's hooves.
+    private let pieces: [(pic: FloatPic, x: Int, y: Int)]
+    private static let goes = 0.62                                       // how long it's still there after Puff has left
+
+    init(_ kind: Floater, _ art: FloatArt) {
+        self.kind = kind; self.art = art
+        let deep = [.cottonCandy, .flower, .present].contains(kind) ? 2 : 1       // its hooves are this far into it
+        pieces = art.parts.enumerated().map { n, p in
+            let colours = art.solid.map { 0xff000000 | $0 } + [UInt32](repeating: 0, count: 26 - art.solid.count) + art.soft
+            let wide = p.rows[0].utf8.count + 2, rows = p.rows.map { Array($0.utf8) }
+            var cells = [UInt32](repeating: 0, count: wide * (rows.count + 2))
+            for (y, row) in rows.enumerated() { for (x, ch) in row.enumerated() where ch != 46 {
+                cells[(y + 1) * wide + x + 1] = colours[ch < 91 ? Int(ch) - 65 : Int(ch) - 71]
+            } }
+            if !(kind == .pumpkin && n == 2) {                              // (the pumpkin's glow has none)
+                let shape = cells
+                for i in shape.indices where shape[i] == 0 {
+                    let x = i % wide
+                    if x > 0 && shape[i - 1] != 0 || x < wide - 1 && shape[i + 1] != 0 || i >= wide && shape[i - wide] != 0 || i + wide < shape.count && shape[i + wide] != 0 { cells[i] = 0xff2b2738 }
+                }
+            }
+            return (FloatPic(wide, cells), p.x - 1, p.y - 1 - deep)
+        }
+    }
+
+    mutating func tidy(_ t: Double) { pads.removeAll { t - ($0.left ?? t) > Self.goes } }
+
+    /// `x`, `y`: where Puff is.
+    mutating func draw(_ r: inout FloatRaster, x: Double, y: Double, t: Double) {
+        origin = (Int(x) - Self.w / 2, Int(y) - Self.h / 2 - 4)
+        for pad in pads { draw(&r, pad, pad.x - Double(origin.x), pad.y - Double(origin.y), t) }
+    }
+
+    private func draw(_ r: inout FloatRaster, _ pad: Pad, _ x: Double, _ y: Double, _ t: Double) {
+        let q = pad.landed.map { t - $0 } ?? -1, left = pad.left.map { t - $0 } ?? -1, sag = kind.padSag(q)
+        // it pops up a little too big and settles, and goes the same way: a bit bigger, then gone
+        let u = (t - pad.born) / 0.26, come = u >= 1 ? 1 : 1 + 2.7 * pow(u - 1, 3) + 1.7 * pow(u - 1, 2)
+        let v = clamp((left - Self.goes + 0.22) / 0.22, 0, 1), size = max(0, come) * (1 - 2.7 * v * v * v + 1.7 * v * v)
+        guard size > 0.04 else { return }
+        switch kind {
+        case .mushroom:
+            piece(&r, 0, x, y, size, sag, wide: 0.5) { 1 - 0.3 * $0 * $0 }
+            bits(&r, x, y, q, 14, [0xfff3dff0, 0xfff7e6c8], life: 0.75, out: 34, up: 16, down: 26, from: 9)
+        case .flower:
+            // its petals fold up round Puff as it sinks into the middle, and swing down as it leaves
+            piece(&r, 0, x, y, size, sag, wide: -0.35) { 1 - 1.7 * $0 * $0 }
+            bits(&r, x, y, q, 12, [0xffffe88a, 0xffffd23f], life: 0.7, out: 24, up: 30, down: 50, from: 4)
+            petals(&r, x, y, left)
+        case .cottonCandy: candy(&r, x, y, size, sag, left)
+        case .pumpkin:
+            // a lamp: it flickers on as Puff lands, and goes off again once it has left
+            let lit = q > 0.05 && !(q > 0.1 && q < 0.16) && !(left > 0.2 && left < 0.26) && left < 0.34
+            if lit { piece(&r, 2, x, y, size * (1 + 0.05 * max(0, sag) / 3), 0, wide: 0) { _ in 1 } }
+            piece(&r, lit ? 1 : 0, x, y, size, sag, wide: 0.7) { 1 - 0.15 * $0 * $0 }
+            if lit { bits(&r, x, y, q - 0.05, 12, [0xffffd23f, 0xffffa03a, 0xfffff3b0], life: 0.7, out: 38, up: 34, down: 44, from: 9) }
+        case .present: present(&r, x, y, size, max(0, sag), left)
+        default: break
+        }
+    }
+
+    /// One of its pieces, `size` times as big (from the middle of its bottom row), pressed down by `sag` rows: as much of
+    /// that as `at` says from the middle (0) to the edge (1). `wide`: how much it spreads to the sides for that.
+    private func piece(_ r: inout FloatRaster, _ n: Int, _ x: Double, _ y: Double, _ size: Double, _ sag: Double, wide: Double, at: (Double) -> Double) {
+        let p = pieces[n], w = p.pic.w, h = p.pic.h, half = Double(w) / 2, mid = x + Double(p.x) + half, bottom = y + Double(p.y + h)
+        let spread = size * (1 + wide * sag / Double(h)), k = Double(FloatRaster.k)
+        for i in 0..<w {
+            guard let first = (0..<h).first(where: { p.pic.cells[$0 * w + i] != 0 }) else { continue }
+            let tall = Double(h - first), high = max(1, tall - sag * at(abs((Double(i) + 0.5 - half) / half))) / tall * size
+            let x0 = Int(((mid + (Double(i) - half) * spread) * k).rounded()), x1 = Int(((mid + (Double(i + 1) - half) * spread) * k).rounded())
+            for j in first..<h where p.pic.cells[j * w + i] != 0 {
+                let y0 = Int(((bottom - Double(h - j) * high) * k).rounded()), y1 = Int(((bottom - Double(h - j - 1) * high) * k).rounded())
+                r.fill(x0, y0, x1 - x0, y1 - y0, p.pic.cells[j * w + i])
+            }
+        }
+    }
+
+    /// Little bits that jump out from under its hooves, `q` seconds after it came down.
+    private func bits(_ r: inout FloatRaster, _ x: Double, _ y: Double, _ q: Double, _ n: Int, _ colours: [UInt32], life: Double, out: Double, up: Double, down: Double, from: Double) {
+        guard q > 0, q < life else { return }
+        for i in 0..<n {
+            let side = i % 2 == 0 ? 1.0 : -1, long = life * (0.6 + 0.4 * dice(i, 1)), slow = 1 - exp(-3 * q)
+            guard q < long else { continue }
+            let px = x + side * (from * (0.4 + 0.6 * dice(i, 2)) + out * (0.3 + 0.7 * dice(i, 3)) * slow / 3)
+            let py = y - 1 - up * (0.4 + 0.6 * dice(i, 4)) * slow / 3 * 2 + down * q * q * 0.6
+            let k = q > long * 0.7 ? 2 : 4                                    // smaller, then gone
+            r.fill(Int(px * 4), Int(py * 4), k, k, colours[i % colours.count])
+        }
+    }
+
+    /// Petals that come loose as Puff leaves the flower, and flutter down.
+    private func petals(_ r: inout FloatRaster, _ x: Double, _ y: Double, _ q: Double) {
+        guard q > 0 else { return }
+        for i in 0..<6 {
+            let side = i % 2 == 0 ? 1.0 : -1, long = 0.42 + 0.2 * dice(i, 5)
+            guard q < long else { continue }
+            let px = x + side * (5 + 5 * dice(i, 6) + 11 * (1 - exp(-2.5 * q))) + 1.4 * sin(q * 8 + Double(i)), py = y - (10 + 8 * dice(i, 7)) * (1 - exp(-5 * q)) + 22 * q * q
+            r.stamp(petalPics[Int(q * 11 + Double(i)) % 6], px, py)
+        }
+    }
+
+    /// Cotton candy: Puff sinks into it, and as it leaves it comes apart into three tufts that drift off, like the cloud.
+    private func candy(_ r: inout FloatRaster, _ x: Double, _ y: Double, _ size: Double, _ sag: Double, _ left: Double) {
+        guard left > 0 else {
+            piece(&r, 0, x, y, size, sag, wide: 0.45) { 1 - 0.75 * $0 * $0 }
+            return
+        }
+        let u = left / Self.goes, far = 1 - pow(1 - u, 2), k = pow(max(0, 1 - u), 0.6)
+        let lumps: [(x: Double, y: Double, r: Double)] = [(-3.6, 1, 2.9), (0.2, -0.8, 3.8), (4, 1.2, 2.7), (0, 2, 3)]
+        func fluff(_ i: Int, _ j: Int) -> Bool { j <= 4 && lumps.contains { hypot(Double(i) - $0.x, Double(j) - $0.y) <= $0.r } }
+        for part in [0, 2, 1] {
+            let side = Double(part - 1), cx = x + side * (10 + far * 11), cy = y + 3 - far * (part == 1 ? 7 : 4), flip = part == 2 ? -1 : 1
+            for j in -6...6 {
+                for i in -8...8 {
+                    let a = i * flip, inside = fluff(a, j)
+                    guard inside || fluff(a - 1, j) || fluff(a + 1, j) || fluff(a, j - 1) || fluff(a, j + 1) else { continue }
+                    let c: UInt32 = !inside ? 0xff2b2738 : !fluff(a, j - 1) ? 0xffffdbe9 : !fluff(a, j + 2) ? 0xfff093ba : 0xffffbcd6
+                    let x0 = Int(((cx + Double(i) * k) * 4).rounded()), x1 = Int(((cx + Double(i + 1) * k) * 4).rounded())
+                    let y0 = Int(((cy + Double(j) * k) * 4).rounded()), y1 = Int(((cy + Double(j + 1) * k) * 4).rounded())
+                    r.fill(x0, y0, x1 - x0, y1 - y0, c)
+                }
+            }
+        }
+    }
+
+    /// The present: the lid throws Puff up, and out come light, glitter and paper.
+    private func present(_ r: inout FloatRaster, _ x: Double, _ y: Double, _ size: Double, _ press: Double, _ q: Double) {
+        let open = 0.46, o = q > 0 && q < open ? pow(sin(pow(q / open, 0.7) * .pi), 0.8) : 0
+        let hop = q > open && q < open + 0.1 ? 1.2 * sin((q - open) / 0.1 * .pi) : 15 * o, tilt = 2.2 * o * sin(q * 14)
+        if o > 0 {
+            for i in 0..<Int(13 * o) {                                       // the light
+                let up = Double(i), a = 1 - up / (13 * o), half = 10 + up / 3
+                r.fill(Int((x - half) * 4), Int((y - up) * 4), Int(half * 8), 4, 0xffffe07a, a * 0.75)
+                r.fill(Int((x - half * 0.6) * 4), Int((y - up) * 4), Int(half * 4.8), 4, 0xfffff6c8, a * 0.7)
+            }
+        }
+        if q > 0 {
+            let paper = art.soft.suffix(5).map { $0 }
+            for i in 0..<26 {
+                let z = q - dice(i, 1) * 0.08, side = i % 2 == 0 ? 1.0 : -1
+                guard z > 0, z < 0.42 + dice(i, 2) * 0.2 else { continue }
+                let px = x + side * (3 + 7 * dice(i, 3)) + side * (20 + 44 * dice(i, 4)) * (1 - exp(-2.2 * z)) / 2.2 + 0.9 * sin(z * 9 + Double(i))
+                let py = y - (24 + 62 * dice(i, 5)) * (1 - exp(-3 * z)) / 3 + 26 * z * z, flat = sin(z * 14 + Double(i) * 2) > 0
+                r.fill(Int(px * 4), Int(py * 4), flat ? 8 : 4, flat ? 4 : 8, paper[i % paper.count])
+            }
+        }
+        // the box gives, its lid goes down with Puff
+        piece(&r, 1, x, y, size, press * 0.6, wide: 0.5) { _ in 1 }
+        piece(&r, 0, x + tilt, y + (press * 0.6 - hop) * size, size, press * 0.4, wide: 0.2) { 1 - $0 * $0 }
+    }
+}
+
 // MARK: - Behind the shark
 
 /// Where the shark has been, in cells (down is down), and what follows it there.
@@ -845,6 +1006,7 @@ final class FloatShow {
     let kind: Floater
     private let neck: Bool, area: CGRect
     private var t = 0.0, since = 1.0, landed: Double?
+    private var pads: PuffPads?
     private var trail = SharkTrail(), ring = NeckShow(), seeds = DandelionSeeds(), raster: FloatRaster
     private var windows: [(panel: Panel, view: FloatView)] = []
     private var top = CGPoint.zero                                           // where the giraffe's head was, till its feet were down
@@ -854,8 +1016,10 @@ final class FloatShow {
     /// `neck`: round the giraffe's neck, or else behind the shark or off a dandelion.
     init(_ kind: Floater, neck: Bool, on area: CGRect, _ s: CGFloat) {
         self.kind = kind; self.neck = neck; self.area = area
-        raster = neck ? FloatRaster(kind == .lights ? NeckShow.lightsWide : NeckShow.w, max(NeckShow.h, Int(area.height / s) + 1)) : kind == .dandelion ? FloatRaster(DandelionSeeds.w, DandelionSeeds.h)
+        raster = neck ? FloatRaster(kind == .lights ? NeckShow.lightsWide : NeckShow.w, max(NeckShow.h, Int(area.height / s) + 1)) 
+            : kind == .dandelion ? FloatRaster(DandelionSeeds.w, DandelionSeeds.h) : kind.isPad ? FloatRaster(PuffPads.w, PuffPads.h)
             : FloatRaster(SharkTrail.w, SharkTrail.h)
+        if kind.isPad, let art = kind.art { pads = PuffPads(kind, art) }
         for off in neck ? [-1, 1] : kind == .dandelion ? [1] : [-1] {                                   // behind the pets, and in front of them
             let panel = Panel(size: area.size), view = FloatView(frame: NSRect(origin: .zero, size: area.size))
             panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + off)
@@ -906,6 +1070,31 @@ final class FloatShow {
         return true
     }
 
+    /// Puff at `at`: the pad it's about to land on or stands on, if any, since when it's on that, or that it just left it.
+    func hop(_ at: CGPoint, coming: CGPoint?, landed: Double?, on ledge: Bool, _ s: CGFloat, _ dt: Double) -> Bool {
+        t += dt; since += dt
+        guard pads != nil else { return false }
+        let cell = { (p: CGPoint) in (Double((p.x - self.area.minX) / s), Double((self.area.maxY - p.y) / s)) }
+        let last = pads!.pads.count - 1
+        if ledge {
+            if last >= 0, pads!.pads[last].landed == nil { pads!.pads[last].landed = t - (landed ?? 0) }
+        } else if last >= 0, pads!.pads[last].left == nil, pads!.pads[last].landed != nil || coming == nil {
+            pads!.pads[last].left = t
+        } else if let coming {
+            let c = cell(coming)
+            if last >= 0, pads!.pads[last].left == nil { pads!.pads[last].x = c.0; pads!.pads[last].y = c.1 }
+            else { pads!.pads.append(.init(x: c.0, y: c.1, born: t)) }
+        }
+        pads!.tidy(t)
+        guard since > 0.03 else { return true }
+        since = 0
+        raster.clear()
+        let m = cell(at)
+        pads!.draw(&raster, x: m.0, y: m.1, t: t)
+        windows[0].view.show(raster, at: CGPoint(x: area.minX + CGFloat(pads!.origin.x) * s, y: area.maxY - CGFloat(pads!.origin.y) * s), scale: s, opacity: 1)
+        return !pads!.pads.isEmpty
+    }
+
     /// The giraffe: its head, its feet, the floor, and whether its head is on its way down too.
     func hang(_ head: CGPoint, facing: Int, feet: CGFloat, floor: CGFloat, held: Bool, leaving: Bool, there: Bool, _ s: CGFloat, _ dt: Double) -> Bool {
         t += dt; since += dt; ring.now = t
@@ -937,6 +1126,18 @@ extension Pet {
             let middle = blowing ? dandelionMiddle() : nil
             if floatShow == nil, middle != nil, !world.hidden { floatShow = FloatShow(.dandelion, neck: false, on: world.area(near: CGPoint(x: x, y: y)), s) }
             if world.hidden || floatShow?.blow(middle, s, dt) == false { endFloat() }
+            return
+        }
+        if species == .sheep {
+            let hopping = mode == .glide && !quickDrop && edge == 0 && ledgeY != 0
+            guard let kind = hopping ? floating : floatShow?.kind, kind.isPad, !world.hidden else { endFloat(); return }
+            let next = ledgeY - ledgeDrop, coming = hopping && !onLedge && vy < 0 && next - world.floorY(x, y) > ledgeDrop * 0.6
+            if floatShow == nil {
+                guard coming else { return }
+                floatShow = FloatShow(kind, neck: false, on: world.area(near: CGPoint(x: x, y: y)), s)
+            }
+            let going = floatShow!.hop(CGPoint(x: x, y: y), coming: coming ? CGPoint(x: cloudX, y: next) : nil, landed: t - cloudLandT, on: hopping && onLedge, s, dt)
+            if !going && !hopping { endFloat() }
             return
         }
         guard species == .shark || species == .giraffe else { endFloat(); return }

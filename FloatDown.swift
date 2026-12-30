@@ -166,26 +166,6 @@ extension FloatArt {
         for row in parts[part].rows { for ch in row.utf8 where ch != 46 { n[ch, default: 0] += 1 } }
         return n.max { ($0.value, $1.key) < ($1.value, $0.key) }.flatMap { Self.col($0.key) } ?? .balloonRed
     }
-
-    /// Behind whatever is already there, `grow` times its size (from the middle of its bottom row), pressed down by
-    /// `sag` rows: `sag` gets how far a column is from the middle, -1 to 1.
-    func drawBehind(_ c: inout Canvas, _ part: Int = 0, x: Int, y: Int, grow: Double = 1, sag: (Double) -> Double = { _ in 0 }) {
-        guard grow > 0 else { return }
-        let p = parts[part], rows = p.rows.map { Array($0.utf8) }, wide = rows[0].count, half = Double(wide) / 2
-        let bottom = p.y + rows.count, mid = Double(p.x) + half - 0.5
-        for dx in Int((Double(p.x) * grow).rounded(.down)) - 1...Int((Double(p.x + wide) * grow).rounded(.up)) + 1 {
-            let sx = Int((mid + (Double(dx) - mid) / grow).rounded()) - p.x
-            guard sx >= 0, sx < wide, let first = rows.indices.first(where: { rows[$0][sx] != 46 }) else { continue }
-            let tall = Double(rows.count - first), press = min(tall - 1, sag((Double(sx) + 0.5 - half) / half))
-            let top = Double(bottom) - (tall - press) * grow
-            for dy in Int(top.rounded())..<bottom {
-                let u = (Double(dy) + 0.5 - top) / (Double(bottom) - top)
-                let sy = first + Int(u * tall)
-                guard sy >= first, sy < rows.count, let col = Self.col(rows[sy][sx]), c.get(x + dx, y + dy) == 0 else { continue }
-                c.set(x + dx, y + dy, col)
-            }
-        }
-    }
 }
 
 extension Pet {
@@ -204,77 +184,29 @@ extension Pet {
 // MARK: - What Puff hops down on
 
 extension Floater {
-    /// How long one stays after Puff has left it.
-    var padLife: Double { self == .present ? 1.15 : 0.7 }
-    /// Puff's feet are this far below the top of the drawing's first row.
-    private var padDepth: Int { [.cottonCandy, .flower, .present].contains(self) ? 2 : 1 }
+    /// How each one takes Puff's weight: how long till it springs back, how deep it goes (rows), how fast it throws Puff up
+    /// again, and how it wobbles afterwards: how far, how quickly, how soon it's calm.
+    var spring: (long: Double, deep: Double, up: CGFloat, back: Double, quick: Double, calm: Double) {
+        switch self {
+        case .mushroom: return (0.40, 5.4, 205, 3.2, 19, 5)          // a trampoline
+        case .cottonCandy: return (0.52, 5.0, 150, 0, 1, 1)          // soft and slow: Puff sinks right in
+        case .flower: return (0.44, 4.4, 180, 2.6, 17, 5)
+        case .pumpkin: return (0.36, 3.2, 175, 1.5, 24, 7)
+        case .present: return (0.46, 4.6, 215, 0, 1, 1)              // the lid throws it up
+        default: return (0.33, 2, 160, 0, 1, 1)
+        }
+    }
+    /// It's drawn in a window of its own (FloatShow.swift).
+    var isPad: Bool { [.mushroom, .cottonCandy, .flower, .pumpkin, .present].contains(self) }
 
-    /// How far it's pressed down (rows) `q` seconds after a landing; below zero it springs up past where it was.
+    /// How far it's pressed down (rows) `q` seconds after a landing: down fast, a moment of stillness, and up faster and
+    /// faster till Puff leaves. Then it swings past where it was (below zero) and calms down.
     func padSag(_ q: Double) -> Double {
-        let (long, deep, back, quick, calm): (Double, Double, Double, Double, Double)
-        switch self {
-        case .mushroom: (long, deep, back, quick, calm) = (0.42, 4.4, 2.4, 17, 4.6)
-        case .flower: (long, deep, back, quick, calm) = (0.40, 3.2, 2, 19, 5)
-        case .pumpkin: (long, deep, back, quick, calm) = (0.26, 1.3, 0.6, 26, 8)
-        case .present: (long, deep, back, quick, calm) = (0.40, 4.2, 0, 1, 1)
-        default: (long, deep, back, quick, calm) = (0.34, 2, 0.6, 20, 6)
-        }
-        if q < 0 { return 0 }
-        if q < long { return deep * sin(.pi * q / long) }
-        return -back * exp(-calm * (q - long)) * sin((q - long) * quick)
-    }
-
-    /// One of them, behind Puff, its feet on row `feet`. `landed`: how long ago it came down on it; `left`: how long ago it
-    /// sprang off again.
-    func drawPad(_ c: inout Canvas, x: Int, feet: Int, grow: Double, landed: Double?, left: Double?) {
-        guard let art else { return }
-        let y = feet - padDepth, sag = landed.map(padSag) ?? 0
-        let grow = left.map { min(grow, 1 - pow(max(0, ($0 - padLife + 0.3) / 0.3), 2)) } ?? grow
-        switch self {
-        case .pumpkin:
-            // a lamp: it flickers on as Puff lands, and goes off again once it has left
-            let q = landed ?? -1, out = left ?? 0
-            let lit = q > 0.05 && !(q > 0.1 && q < 0.17) && !(out > 0.16 && out < 0.22) && out < 0.3
-            art.drawBehind(&c, lit ? 1 : 0, x: x, y: y, grow: grow) { _ in sag }
-            if lit && grow > 0.95 { art.drawBehind(&c, 2, x: x, y: y) }
-        case .present:
-            let press = max(0, sag), q = left ?? -1, open = 0.9
-            let o = q > 0 && q < open ? sin(q / open * .pi) : 0
-            let hop = q > open && q < open + 0.15 ? 1.2 * sin((q - open) / 0.15 * .pi) : 15 * o
-            if o > 0 { drawSurprise(&c, art, x: x, y: y, q: q, o: o) }
-            art.drawBehind(&c, 0, x: x, y: y + Int((press * 0.54 - hop).rounded()), grow: grow) { u in press * 0.42 * (1 - u * u) }
-            art.drawBehind(&c, 1, x: x, y: y, grow: grow) { _ in press * 0.75 }
-        case .mushroom: art.drawBehind(&c, x: x, y: y, grow: grow) { u in sag * (1 - 0.25 * u * u) }
-        case .flower: art.drawBehind(&c, x: x, y: y + Int((max(0, sag) * 0.45).rounded()), grow: grow) { u in sag * (1 - u * u) }
-        default: art.drawBehind(&c, x: x, y: y, grow: grow) { _ in sag }
-        }
-    }
-
-    /// Out of the present: warm light, glitter and paper confetti. `q`: since the lid popped, `o`: how open it is.
-    private func drawSurprise(_ c: inout Canvas, _ art: FloatArt, x: Int, y: Int, q: Double, o: Double) {
-        func put(_ px: Int, _ py: Int, _ soft: UInt8) { if c.get(px, py) == 0, let col = FloatArt.col(97 + soft) { c.set(px, py, col) } }
-        for i in 0..<20 {                                                // confetti first: it's in front of the light
-            let d = dice(i, 1) * 0.1, z = q - d, side = i % 2 == 0 ? 1.0 : -1
-            guard z > 0, z < 0.8 + dice(i, 2) * 0.2 else { continue }
-            let px = side * (3 + 7 * dice(i, 3)) + side * (20 + 38 * dice(i, 4)) * (1 - exp(-2.2 * z)) / 2.2 + 0.9 * sin(z * 9 + Double(i))
-            let py = -(14 + 48 * dice(i, 5)) * (1 - exp(-3 * z)) / 3 + 24 * z * z
-            let cx = x + Int(px.rounded()), cy = y + 1 + Int(py.rounded()), col = UInt8(6 + i % 5)
-            put(cx, cy, col)
-            if sin(z * 14 + Double(i) * 2) > 0 { put(cx + 1, cy, col) } else { put(cx, cy + 1, col) }
-        }
-        for i in 0..<10 {
-            let k = (q * 1.5 + dice(i, 6)).truncatingRemainder(dividingBy: 1), px = x + Int((dice(i, 7) * 20 - 10).rounded())
-            let py = y + 1 - Int(((9 + 8 * dice(i, 8)) * k * 1.1 * o).rounded()), col = UInt8(3 + i % 3)
-            put(px, py, col)
-            if k < 0.45 { for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] { put(px + a, py + b, col) } }
-        }
-        let high = Int(13 * o)
-        for up in 0..<max(0, high) {
-            for dx in (-11 - up / 3)...(11 + up / 3) {
-                let a = (1 - Double(up) / (13 * o)) * (1.25 - 0.4 * abs(Double(dx)) / 14)
-                if a > 0.12 { put(x + dx, y + 2 - up, a > 0.75 ? 0 : a > 0.42 ? 1 : 2) }
-            }
-        }
+        let k = spring, u = q / k.long
+        if u <= 0 { return 0 }
+        if u < 0.42 { return k.deep * sin(.pi / 2 * u / 0.42) }
+        if u < 1 { return k.deep * (1 - pow((u - 0.42) / 0.58, 2.2)) }
+        return -k.back * exp(-k.calm * (q - k.long)) * sin((q - k.long) * k.quick)
     }
 }
 

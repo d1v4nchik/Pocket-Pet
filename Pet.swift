@@ -1555,6 +1555,9 @@ final class Pet {
         }
     }
 
+    /// From one ledge to the next, on Puff's way down: a bit further where it bounces.
+    var ledgeDrop: CGFloat { (floating?.isPad == true ? 100 : 80) * s / 4 }
+
     /// Gravity on: pop an umbrella and float down.
     func glideThink(_ dt: Double) {
         if species == .giraffe { neckGlide(dt); return }             // no umbrella: it comes down on its own neck
@@ -1564,17 +1567,19 @@ final class Pet {
             // no umbrella: it hops down like a goat coming down a cliff. Goats zigzag: a hop down and across to a
             // ledge, all four hooves landing together, a short stop to steady itself and turn, then a hop down the
             // other way. Unhurried: about one hop a second, each dropping roughly its own height.
-            let drop = 80 * s / 4
+            let drop = ledgeDrop
             if onLedge {
                 vx = 0; vy = 0; y = ledgeY
+                let pad = floating.flatMap { $0.isPad ? $0 : nil }
+                if let pad, t <= perchUntil { y -= CGFloat(max(0, pad.padSag(t - cloudLandT))) * s }        // down with it and up again
                 if t > perchUntil {                                   // spring off, down the other way
                     onLedge = false
-                    cloudsLeft.append((cloudX, ledgeY, t))                // the cloud it leaves drifts off in puffs
+                    if pad == nil { cloudsLeft.append((cloudX, ledgeY, t)) }                // the cloud it leaves drifts off in puffs
                     let r = world.xRange(margin)
                     var dir: CGFloat = -CGFloat(facing)
                     if x < r.lowerBound + 40 { dir = 1 } else if x > r.upperBound - 40 { dir = -1 }
                     facing = dir < 0 ? -1 : 1
-                    vx = dir * 55 * s / 4; vy = 160 * s / 4
+                    vx = dir * (pad == nil ? 55 : 72) * s / 4; vy = (pad?.spring.up ?? 160) * s / 4
                     world.synth.play("boing")
                 }
             } else if !quickDrop && modeT > 0.15 && vy < 0 {
@@ -1583,7 +1588,7 @@ final class Pet {
                 let next = ledgeY - drop
                 if y <= next && next - fl > drop * 0.6 {                  // lands on the next ledge down (not the floor yet)
                     onLedge = true; ledgeY = next; y = next; vx = 0; vy = 0
-                    perchUntil = t + rnd(0.28, 0.38)
+                    perchUntil = t + (floating.flatMap { $0.isPad ? $0.spring.long : nil } ?? rnd(0.28, 0.38))
                     cloudLandT = t
                 } else if next - fl > drop * 0.6 && vy < 0 {
                     // the cloud it's about to land on forms where it will come down
@@ -2972,7 +2977,7 @@ final class Pet {
             // on a ledge: knees bent as it lands, then standing to look down for the next one
             // (goats come down front hooves first, using their front legs as brakes: reaching down as it drops,
             // knees bending as it lands, a moment to steady itself, then it looks down for the next ledge)
-            if onLedge { p.stance = perchUntil - t > 0.2 ? .crouch : .stand; p.eyes = .open }
+            if onLedge { p.stance = perchUntil - t > (floating?.isPad == true ? 0.1 : 0.2) ? .crouch : .stand; p.eyes = floating?.isPad == true ? .happy : .open }
             else {
                 p.stance = .leap
                 p.eyes = vy > -60 * s / 4 ? .happy : .open
@@ -3608,34 +3613,31 @@ final class Pet {
     var cloudSink: Int {
         guard cloudRoom > 0, onLedge else { return 0 }
         let k = t - cloudLandT
-        if let pad = floating, pad.art != nil { return max(0, Int(pad.padSag(k).rounded())) }
+        if floating?.isPad == true { return 0 }                  // (the whole of Puff goes down with it)
         return k < 0.06 ? 1 : k < 0.18 ? 2 : k < 0.26 ? 1 : 0
     }
 
     func drawHopClouds(_ c: inout Canvas, room: Int) {
+        if floating?.isPad == true { return }
         let feet = g - room                                  // the row its hooves are on when not sunk in
         func row(_ wy: CGFloat) -> Int { feet + Int(((y - wy) / s).rounded()) }
         func col(_ wx: CGFloat) -> Int { cx + Int(((wx - x) / s).rounded()) }
         if room > 0 {
-            let drop = 80 * s / 4, next = ledgeY - drop, fl = world.floorY(x, y)
-            if onLedge, let pad = floating, pad.art != nil {
-                pad.drawPad(&c, x: col(cloudX), feet: row(ledgeY), grow: 1, landed: t - cloudLandT, left: nil)
-            } else if onLedge {
+            let drop = ledgeDrop, next = ledgeY - drop, fl = world.floorY(x, y)
+            if onLedge {
                 drawCloud(&c, x: col(cloudX), top: row(ledgeY) - 2, grow: 1, squish: cloudSink, front: row(ledgeY))
             } else if ledgeY != 0 && vy < 0 && next - fl > drop * 0.6 {
                 // puffs into view below it as it comes down: small and growing, full size a moment before it lands
                 let d = (y - next) / s
                 let grow = Double(min(1, max(0, (11 - d) / 8)))
-                if grow > 0, let pad = floating, pad.art != nil { pad.drawPad(&c, x: col(cloudX), feet: row(next), grow: grow, landed: nil, left: nil) }
-                else if grow > 0 { drawCloud(&c, x: col(cloudX), top: row(next) - 2, grow: grow, squish: 0, front: nil) }
+                if grow > 0 { drawCloud(&c, x: col(cloudX), top: row(next) - 2, grow: grow, squish: 0, front: nil) }
             }
         }
         for l in cloudsLeft {
             let age = t - l.t0
-            if let pad = floating, pad.art != nil { pad.drawPad(&c, x: col(l.x), feet: row(l.y), grow: 1, landed: age + 0.33, left: age) }
-            else if age < 0.7 { drawCloud(&c, x: col(l.x), top: row(l.y) - 2, grow: 1, squish: 0, front: nil, drift: age / 0.7) }
+            if age < 0.7 { drawCloud(&c, x: col(l.x), top: row(l.y) - 2, grow: 1, squish: 0, front: nil, drift: age / 0.7) }
         }
-        cloudsLeft.removeAll { t - $0.t0 >= (floating?.art == nil ? 0.7 : floating!.padLife) }
+        cloudsLeft.removeAll { t - $0.t0 >= 0.7 }
     }
 
     /// A little fluffy cloud, 35 wide and 10 tall, its top-centre at (x, top): cream with a white top and a soft grey
