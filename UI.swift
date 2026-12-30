@@ -1082,7 +1082,7 @@ struct RootView: View {
                     Circle().fill(i == page ? accent : look?.empty ?? Color.primary.opacity(0.14)).frame(width: 5, height: 5)
                         .accessibilityHidden(true)
                 }
-                if full { hint("5 is the most").padding(.leading, 6).help("Want more? Press Go crazy in More settings") }
+                if full { hint("5 is the most").padding(.leading, 6).help("Want more? Look for Go crazy in More settings") }
                 Spacer(minLength: 0)
                 Button("Done") { m.choosing = false }.buttonStyle(Pill()).fixedSize()
             }
@@ -1765,7 +1765,7 @@ struct RootView: View {
             if m.habitEvery == 0 { DatePicker("Time", selection: $m.habitTime, displayedComponents: .hourAndMinute) }
             HStack {
                 Spacer()
-                Button("Add Reminder") {
+                Button("Add") {
                     let text = m.habitText.trimmingCharacters(in: .whitespaces)
                     guard !text.isEmpty else { return }
                     let c = Calendar.current.dateComponents([.hour, .minute], from: m.habitTime)
@@ -1781,7 +1781,7 @@ struct RootView: View {
     @ViewBuilder
     func soundsPane(_ world: World) -> some View {
         Section {
-            Toggle("Sounds", isOn: Binding(get: { world.soundOn }, set: { world.setSound($0); m.refresh() }))
+            Toggle("Play sounds", isOn: Binding(get: { world.soundOn }, set: { world.setSound($0); m.refresh() }))
         }
         Section("Volume") {
             volumeRow(world, "all", "All sounds", sample: "pop")
@@ -1860,7 +1860,7 @@ struct RootView: View {
         Section("Calendar") { calendar(world) }
         Section("Homework") { manageBac(world) }
         Section("Music") {
-            connection("music.note", "Music",
+            connection("music.note", "Play and skip songs",
                        world.player.running ? "Playing in \(world.player.appName)" : "Works with every player, nothing to sign in to") {
                 EmptyView()
             }
@@ -1920,8 +1920,8 @@ struct RootView: View {
                 }
                 caption("\(world.pets.count) of \(Species.lineup.count) out. Click a pet to bring it out or send it home. The more there are, the more battery they use.")
             } else {
-                Button("Go crazy") { smoothly { world.setGoCrazy(true); m.refresh() } }
-                caption("No limit on how many pets are out: pick any of them, or all \(Species.lineup.count) at once.")
+                Button("Remove the limit") { smoothly { world.setGoCrazy(true); m.refresh() } }
+                caption("Normally up to five pets can be out. Without the limit, pick any of them, or all \(Species.lineup.count) at once.")
             }
         }
     }
@@ -2050,7 +2050,7 @@ struct RootView: View {
         let hasMac = mac.authorized && !mac.accounts.isEmpty
         let allIn = g.signedIn && ics.connected && hasMac
         VStack(alignment: .leading, spacing: 6) {
-            connection("calendar", "Calendar", calendarStatus(world)) {
+            connection("calendar", "Your events", calendarStatus(world)) {
                 if !allIn {
                     let label = m.calWay != 0 ? "Close" : world.calendarConnected ? "Add" : "Set up"
                     Button(label) { m.calWay = m.calWay != 0 ? 0 : !ics.connected ? 1 : !hasMac ? 2 : 3 }
