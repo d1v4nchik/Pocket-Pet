@@ -172,13 +172,6 @@ enum Cup: String, Codable, CaseIterable {
     }
 }
 
-/// A square of the cloth, for the closet.
-func clothSwatch(_ b: Blanket) -> Canvas {
-    var c = Canvas(9, 9)
-    for y in 0..<9 { for x in 0..<9 where !([0, 8].contains(x) && [0, 8].contains(y)) { c.set(x, y, b.weave(x + (b == .plaid ? 2 : 0), y + (b == .plaid ? 1 : 0))) } }
-    return c
-}
-
 /// The snacks in the closet: something in each cup, then the others.
 enum Treat: Equatable {
     case cocoa(Cup), other(Snack)

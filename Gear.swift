@@ -169,14 +169,6 @@ func laptopPicture(_ s: Laptop) -> Canvas {
     return c.trimmed(0)
 }
 
-func capPicture(_ s: Nightcap) -> Canvas {
-    var c = Canvas(21, 15)
-    c.sprite(3, 6, sharkSleepingCap, ["C": .cap, "W": .capTrim])
-    if s != .classic { styleCap(&c, s) }
-    c.outline()
-    return c.trimmed(0)
-}
-
 // MARK: - Drawing
 
 /// Where the last tub of popcorn went (its left column, its top row counting the heap).

@@ -1182,7 +1182,10 @@ struct RootView: View {
                         let name = "\(k.name): \(wornName(pet.outfit, k, pet.species))"
                         Button { smoothly { m.slot = k } } label: {
                             VStack(spacing: 1) {
-                                picture(worn(world, pet.outfit, k, pet.species), 50, 26)
+                                Group {
+                                    if let on = worn(world, pet.outfit, k, pet.species) { picture(on, 50, 26) }
+                                    else { picture(example(world, k), 50, 26).grayscale(1).opacity(0.35) }
+                                }
                                     .frame(maxHeight: .infinity)
                                 Text(k.name).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
                                     .lineLimit(1).minimumScaleFactor(0.8)
@@ -1247,7 +1250,7 @@ struct RootView: View {
                         if n < all.count {
                             let on = all[n] == now, shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
                             Button { pick(all[n]) } label: {
-                                picture(image(all[n]), across == 4 ? 30 : 45, min(36, height - 8))
+                                picture(image(all[n]), across == 4 ? 38 : 45, min(36, height - 8))
                                     .frame(maxWidth: .infinity).frame(height: height)
                                     .background(shape.fill(on ? accent.opacity(0.24) : quiet))
                                     .overlay(shape.strokeBorder(accent.opacity(on ? 1 : 0), lineWidth: 1.5))
@@ -1283,6 +1286,17 @@ struct RootView: View {
         case .snack: return world.treatImage(o.treat, o.cozy ?? Cozy())
         case .blanket: return o.cover.map(world.clothImage)
         case .float: return world.floatImage(o.floater(sp), sp)
+        }
+    }
+
+    /// What a slot with nothing on shows, faded: one of the things that go there.
+    func example(_ world: World, _ k: Slot) -> NSImage? {
+        switch k {
+        case .hat: return world.accessoryImage(Outfit(hat: .crown))
+        case .glasses: return world.accessoryImage(Outfit(glasses: .round))
+        case .neck: return world.accessoryImage(Outfit(neck: .bowtie))
+        case .blanket: return world.clothImage(.plaid)
+        default: return nil
         }
     }
 

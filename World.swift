@@ -2427,6 +2427,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     func accessoryImage(_ o: Outfit) -> NSImage? {
         let key = "acc-\(o.hat.rawValue)-\(o.glasses.rawValue)-\(o.neck.rawValue)"
         if let i = imageCache[key] { return i }
+        if let own = closetPicture(o) { return cached(key) { own.image(basePalette, scale: 8) } }
         var c = Canvas(32, 28)
         drawAccessory(&c, o)
         guard c.bounds() != nil else { return nil }
@@ -2437,7 +2438,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     }
 
     /// The closet's movie night. The whole closet is always in color, also in the gray menu, since the color is what you're choosing.
-    func clothImage(_ b: Blanket) -> NSImage { cached("cloth-\(b.rawValue)") { clothSwatch(b).image(basePalette, scale: 8) } }
+    func clothImage(_ b: Blanket) -> NSImage { cached("cloth-\(b.rawValue)") { blanketPicture(b).image(basePalette, scale: 8) } }
     func cupImage(_ own: Cozy) -> NSImage {
         cached("cup-\(own.cup.rawValue)") { cupPicture(own).image(basePalette, scale: 8) }
     }
@@ -2457,7 +2458,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         guard let p = Floater.picture(f, sp) else { return nil }
         return cached(key) { p.cells.image(p.palette, scale: 8) }
     }
-    func capImage(_ s: Nightcap) -> NSImage { cached("nightcap-\(s.rawValue)") { capPicture(s).image(basePalette, scale: 8) } }
+    func capImage(_ s: Nightcap) -> NSImage { cached("nightcap-\(s.rawValue)") { nightcapPicture(s).image(basePalette, scale: 8) } }
     func laptopImage(_ s: Laptop) -> NSImage { cached("laptop-\(s.rawValue)") { laptopPicture(s).image(basePalette, scale: 8) } }
     /// The pet using one of them: listening (0), watching a video (1), asleep (2) or typing (3).
     func gearImage(_ sp: Species, _ o: Outfit, _ part: Int, cozy: Bool) -> NSImage {
