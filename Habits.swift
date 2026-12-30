@@ -141,6 +141,29 @@ extension Pet {
     }
 }
 
+/// 0 before `a`, 1 after `b`, easing in and out in between.
+func ease(_ k: Double, _ a: Double, _ b: Double) -> Double {
+    let q = min(1, max(0, (k - a) / (b - a)))
+    return q * q * (3 - 2 * q)
+}
+
+/// How much of something is there, 0 to 1: it comes up between the first two times and goes down again between the last two.
+func there(_ k: Double, _ up: ClosedRange<Double>, _ down: ClosedRange<Double>) -> Double {
+    ease(k, up.lowerBound, up.upperBound) - ease(k, down.lowerBound, down.upperBound)
+}
+
+extension Canvas {
+    /// Draws something `tall` rows high that comes up out of the ground and goes back down into it, all in one piece:
+    /// `amount` 1 stands on the ground row, 0 is out of sight below it.
+    mutating func grounded(_ amount: Double, tall: Int, _ draw: (inout Canvas) -> Void) {
+        let down = tall - Int((Double(tall) * amount).rounded()), g = h - 2
+        guard down < tall else { return }
+        var s = Canvas(w, h)
+        draw(&s)
+        for y in down...g { for x in 0..<w { let v = s.px[(y - down) * w + x]; if v != 0 { px[y * w + x] = v } } }
+    }
+}
+
 private let finch = ["..YYY.", "..YEYb", "SYSSYY", ".YYYY.", "...f.."], finchFly = ["S..SYYY.", ".S.SYYEYb", "..YSYYYY.", "SSYYYYY.."], finchFlap = ["....YYY.", "....YYEYb", "SSYSSYYY.", "..YSYYY..", "...S....."]
 private let finchMap: [Character: Col] = ["Y": .popYellow, "S": .cookieDark, "E": .lapDark, "b": .popRed, "f": .handle]
 
@@ -185,19 +208,18 @@ func drawHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, cx: In
         // the cup: nudged twice, then over it goes
         let slid = k < 1.6 ? 0 : k < 3.4 ? 1 : 3, x = cx + 10 + slid
         let push = [1.4, 3.2, 5].first { k >= $0 && k < $0 + 0.5 }
-        if k < 5.2 { c.sprite(x, g - 5, ["WWWW.", "PPPPP", "PPPPP", "PPPPP", "DDDD."], ["W": .waterLight, "P": .mugPink, "D": .mugPinkDark]); c.set(x + 4, g - 3, .outline) }
-        else if k < 8.7 {
-            let spill = min(5, Int((k - 5.2) * 8))
-            c.sprite(x, g - 3, ["DPPP", "DPPP", "DPPP", "DPPP"], ["P": .mugPink, "D": .mugPinkDark])
-            if spill > 0 { c.hline(x + 4, x + 3 + spill, g, .waterLight); if spill > 2 { c.hline(x + 4, x + 2 + spill / 2, g - 1, .waterLight) } }
+        let mug: [Character: Col] = ["W": .waterLight, "P": .mugPink, "D": .mugPinkDark, "h": .outline]
+        // the spill dries up first, then the cup sinks away
+        c.grounded(there(k, 0...0.9, 7.9...8.8), tall: k < 5.4 ? 6 : 5) { c in
+            if k < 5.2 { c.sprite(x, g - 5, ["WWWW.", "PPPPP", "PPPPh", "PPPPP", "DDDD."], mug) }
+            else if k < 5.4 { c.sprite(x, g - 5, ["...WW.", ".PPPWW", "PPPPPW", "DPPPP.", ".DPP..", "..D..."], mug) }
+            else { c.sprite(x, g - 3, ["DPPP", "DPPD", "DPPD", "DPPP"], mug) }
         }
-        if push != nil {                                       // a paw, reaching out low
-            let reach = x - 1
-            c.rect(cx + 5, g - 3, reach - cx - 6, 2, .body); c.rect(reach - 1, g - 3, 1, 2, .belly)
-            c.hline(cx + 5, reach - 1, g - 4, .outline); c.hline(cx + 5, reach - 1, g - 1, .outline)
-        }
+        let spill = Int((5 * (min(1, max(0, (k - 5.4) * 1.6)) - ease(k, 7, 7.9))).rounded())
+        if spill > 0 { c.hline(x + 4, x + 3 + spill, g, .waterLight); if spill > 2 { c.hline(x + 4, x + 2 + spill / 2, g - 1, .waterLight) } }
+        if let push { reachOut(&c, from: cx + 5, to: x - 1, g: g, k - push) }
     case .calico:
-        let rise = min(10, Int(min(k, max(0, 9.6 - k)) / 0.03))
+        let rise = Int((10 * there(k, 0...0.6, 8.7...9.5)).rounded())
         // how far down it's ducked: right out of sight, ears, eyes, all the way up, down again and a last pop up
         let duck = k < 0.6 ? 0 : k < 0.8 ? 7 : k < 1.6 ? 13 : k < 2.2 ? 11 : k < 4.2 ? 6 : k < 5.4 ? 13 : k < 5.6 ? 6 : k < 8.6 ? 1 : 0
         if duck > 0 {
@@ -207,10 +229,11 @@ func drawHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, cx: In
         guard rise > 0 else { return }
         let top = g - rise + 1, L = cx - 11, R = cx + 9
         for y in top...(g + 1) where y < c.h { for x in (L - 1)...(R + 1) { c.set(x, y, .clear) } }
-        for y in top...g { c.hline(L, R, y, .bread); c.set(R, y, .crust); c.set(R - 1, y, .crust) }
-        c.hline(L - 1, R + 1, top - 1, .outline); c.hline(L, R, g, .crust)
-        if rise == 10 {
-            c.hline(L, R, top, .crust)
+        c.hline(L - 1, R + 1, top - 1, .outline)
+        c.grounded(Double(rise) / 10, tall: 10) { c in                      // flaps, heart and all, up and down in one piece
+            let top = g - 9
+            for y in top...g { c.hline(L, R, y, .bread); c.set(R, y, .crust); c.set(R - 1, y, .crust) }
+            c.hline(L, R, g, .crust); c.hline(L, R, top, .crust)
             c.rect(cx - 2, top, 3, 4, .cheeseLight)                             // the tape down the middle
             c.sprite(L + 2, g - 5, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .berry])  // a heart on the front
             for i in 0..<3 { c.hline(L - 2 - i, L - 1 - i, top + i, .crust); c.hline(R + 1 + i, R + 2 + i, top + i, .crust) }   // flaps folded out
@@ -243,7 +266,7 @@ func drawHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, cx: In
         if k < 1.6 || k > 8.6 {
             // in over its head from the front, and off again behind
             let q = k < 1.6 ? 1 - k / 1.6 : (k - 8.6) / 1.4, s = k < 1.6 ? 1.0 : -1.0
-            let x = x0 - 2 + Int(s * q * 26), y = top - 4 - Int(q * 14)
+            let x = x0 - 2 + Int(s * q * 40), y = top - 4 - Int(q * 20)       // (all the way from outside, and out of sight again)
             let art = flap ? finchFly : finchFlap
             c.sprite(x, y, art.map { String($0.reversed()) }, finchMap)
         } else {
@@ -289,7 +312,7 @@ func drawHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, cx: In
         guard let e = a.eyes.first else { return }
         if k < 4.6 {
             let n = max(1, 3 - Int(k / 1.5))                                    // smaller with every nibble
-            front(e.0 + 3, e.1 + 4 - p.headDY, Array(repeating: String(repeating: "C", count: n), count: n), ["C": .cheese])
+            front(e.0 + 3, e.1 + 4 - p.headDY + Int((5 * (1 - ease(k, 0, 0.5))).rounded()), Array(repeating: String(repeating: "C", count: n), count: n), ["C": .cheese])
         } else if k < 7.4 && Int(k / 0.13) % 2 == 0 {
             c.rect(e.0 - 1, e.1 - 1, 3, 3, .eye); c.set(e.0 - 1, e.1 - 1, .white)     // boggling: its eyes pop in and out
         }
@@ -297,6 +320,14 @@ func drawHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, cx: In
         drawPuffWiggle(&c, cx: cx, g: g, k)
     case .siamese, .fox, .giraffe: break
     }
+}
+
+/// A paw reaching out low along the ground and drawn back in again: half a second, out and back in small steps.
+func reachOut(_ c: inout Canvas, from: Int, to: Int, g: Int, _ t: Double) {
+    let far = from + 1 + Int((Double(to - from - 1) * min(1, t / 0.16, (0.5 - t) / 0.16)).rounded())
+    guard far > from + 1 else { return }
+    c.rect(from, g - 3, far - from - 1, 2, .body); c.rect(far - 1, g - 3, 1, 2, .belly)
+    c.hline(from, far - 1, g - 4, .outline); c.hline(from, far - 1, g - 1, .outline)
 }
 
 /// Tips a head to one side, everything it wears along with it.

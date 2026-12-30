@@ -26,12 +26,6 @@ extension Species {
     }
 }
 
-/// 0 before `a`, 1 after `b`, easing in and out in between.
-private func ease(_ k: Double, _ a: Double, _ b: Double) -> Double {
-    let q = min(1, max(0, (k - a) / (b - a)))
-    return q * q * (3 - 2 * q)
-}
-
 private let paperPats = [1.2, 2.6, 4.0]
 private let chaseEnds = 5.6
 private let hiccups = [1.0, 2.5, 5.7]
@@ -39,7 +33,7 @@ private let hiccups = [1.0, 2.5, 5.7]
 /// How far down in the teacup the rat is: ears, a peek, and up it comes.
 private func cupDuck(_ k: Double) -> Int {
     let stops: [(Double, Double)] = [(0.5, 0), (0.8, 14), (1.5, 14), (1.8, 7), (2.6, 7), (2.8, 14), (3.4, 14), (3.8, 2), (5, 2), (5.2, 14), (6, 14),
-                                     (6.2, -5), (6.4, -4), (8.4, -4), (8.8, 14), (9, 14), (9.4, 0)]
+                                     (6.2, -5), (6.4, -4), (8.4, -4), (9.4, 0)]
     guard let i = stops.firstIndex(where: { k < $0.0 }), i > 0 else { return 0 }
     let (a, from) = stops[i - 1], (b, to) = stops[i]
     return Int((from + (to - from) * ease(k, a, b)).rounded())
@@ -222,16 +216,15 @@ func drawOtherHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, c
         let roll = gone < 0.3 ? ["..PPPPP..", ".PPPPPPP.", "PPPPPPPPP", "PPPcccPPP", "PPPckcPPs", "PPPcccPPs", "PPPPPPPPs", ".PPPPPss.", "..Psss..."]
             : gone < 0.8 ? ["..PPP..", ".PPPPP.", "PPcccPP", "PPckcPs", "PPcccPs", ".PPPss.", "..sss.."] : [".PPP.", "PcccP", "Pckcs", "Pcccs", ".sss."]
         let half = roll.count / 2, rx = cx + 15 + Int((gone * 12).rounded())
-        guard k < 8.6 else { return }
-        c.hline(cx + 9, rx, g, .page); c.set(cx + 8, g - 1, .page)                                              // the loose end turned up
-        for x in stride(from: cx + 13, to: rx - half, by: 4) { c.set(x, g, .hemShade) }                       // where it tears
-        c.sprite(rx - half, g - 2 * half, roll, ["P": .page, "s": .hemShade, "c": .cookie, "k": .crustDark])
-        c.hline(rx - half + 1, rx, g, .page)
-        if paperPats.contains(where: { k >= $0 && k < $0 + 0.4 }) {                 // the paw that does it, low and quick
-            let reach = cx + 13
-            c.rect(cx + 5, g - 3, reach - cx - 6, 2, .body); c.rect(reach - 1, g - 3, 1, 2, .belly)
-            c.hline(cx + 5, reach - 1, g - 4, .whisker); c.hline(cx + 5, reach - 1, g - 1, .whisker)
+        // (at the end the strip is rolled up into it, and it sinks away)
+        let shown = there(k, 0...0.8, 8.1...8.8), start = cx + 8 + Int((Double(rx - cx - 8) * ease(k, 6.9, 8)).rounded())
+        c.grounded(shown, tall: roll.count) { c in
+            c.hline(min(start + 1, rx), rx, g, .page); if start < rx - half { c.set(start, g - 1, .page) }                    // the loose end turned up
+            for x in stride(from: cx + 13, to: rx - half, by: 4) where x > start + 1 { c.set(x, g, .hemShade) }                       // where it tears
+            c.sprite(rx - half, g - 2 * half, roll, ["P": .page, "s": .hemShade, "c": .cookie, "k": .crustDark])
+            c.hline(rx - half + 1, rx, g, .page)
         }
+        if let pat = paperPats.first(where: { k >= $0 && k < $0 + 0.5 }) { reachOut(&c, from: cx + 5, to: cx + 13, g: g, k - pat) }      // the paw that does it
     case .tuxedo:
         // the wiggle: its back end up a little and going from side to side, faster and faster, then dead still
         guard k > 1 && k < 3.4 else { return }
@@ -334,15 +327,15 @@ func drawOtherHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, c
         }
     case .goose:
         // growing there, in its beak, and left on the ground for you
-        if k < 1.1 { flower(cx + 14, g) }
-        else if k < 7.1 { flower(a.headX + 7, min(g, ey + 5)) }
-        else if k < 9.2 { c.sprite(cx + 11, g - 3, ["......PP.", "...L.PgGP", "lllllLgGP", "......PP."].map { String($0.prefix(9)) }, petals) }
-        func flower(_ x: Int, _ foot: Int) {
+        if k < 1.1 { c.grounded(ease(k, 0, 0.8), tall: 9) { flower(&$0, cx + 14, g) } }
+        else if k < 7.1 { flower(&c, a.headX + 7, min(g, ey + 5)) }
+        else { c.grounded(1 - ease(k, 8.4, 9.3), tall: 4) { $0.sprite(cx + 11, g - 3, ["......PP.", "...L.PgGP", "lllllLgGP", "......PP."], petals) } }
+        func flower(_ c: inout Canvas, _ x: Int, _ foot: Int) {
             c.sprite(x - 2, foot - 8, [".PP.P", "PPgPP", ".gGg.", "PPgPP", ".P.PP", "..l..", "..lL.", ".Ll..", "..l.."], petals)
         }
     case .redPanda:
         // a fallen log comes up under it, and it hangs over the top with its legs dangling
-        let up = min(7, Int(min(k, 10 - k) * 14))
+        let up = Int((7 * there(k, 0...1, 8.5...9.9)).rounded())
         guard up > 0 else { return }
         raise(up)
         var log = Canvas(c.w, c.h)
@@ -354,24 +347,25 @@ func drawOtherHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, c
         for (i, row) in [".bb.", "bbbb", "bccb", "bccb", "bccb", "bbbb", ".bb."].enumerated() where top + i <= g { log.sprite(R - 3, top + i, [row], ["b": .bread, "c": .crust]) }
         log.outline()
         for i in log.px.indices where log.px[i] != 0 && (c.px[i] == 0 || i / c.w >= top) { c.px[i] = log.px[i] == Col.outline.rawValue ? Col.whisker.rawValue : log.px[i] }
-        guard up == 7 else { return }
+        guard up > 2 else { return }
         // (one leg gives a sleepy kick now and then)
         let kick = [3.2, 6.6].contains { k > $0 && k < $0 + 0.3 } ? 1 : 0
-        front(cx - 9, top - 2, ["mmmm", "mmmm", "mmmm", ".mmm", ".mmm"], ["m": .mark])
-        front(cx + 5 + kick, top - 2, ["mmmm", "mmmm", "mmmm", ".mmm", ".mmm"], ["m": .mark])
+        for x in [cx - 9, cx + 5 + kick] { front(x, top - 2, Array(["mmmm", "mmmm", "mmmm", ".mmm", ".mmm"].prefix(up + 1)), ["m": .mark]) }
     case .rat:
         // the cup comes up round it: down in it, ears, down, a peek, down, there it is!
         raise(-cupDuck(k))
-        let tall = min(8, Int(min(k, 9.6 - k) * 20))
+        let shown = there(k, 0...0.5, 8.5...9.5), tall = Int((8 * shown).rounded())
         guard tall > 0 else { return }
         let top = g - tall, L = cx - 7, R = cx + 6
         for y in top...(g + 1) where y < c.h { for x in 0..<c.w where y > top || (x >= L && x <= R) { c.set(x, y, .clear) } }
-        for (i, inset) in [0, 0, 0, 0, 0, 1, 1, 2].enumerated() where top + 1 + i <= g { c.hline(L + inset, R - inset, top + 1 + i, i == 0 ? .hem : .mugPink); c.set(R - inset, top + 1 + i, .mugPinkDark) }
-        c.hline(L + 3, R - 3, g, .mugPinkDark)
+        c.grounded(shown, tall: 8) { c in                                       // heart, handle and all, up and down in one piece
+            let top = g - 8
+            for (i, inset) in [0, 0, 0, 0, 0, 1, 1, 2].enumerated() { c.hline(L + inset, R - inset, top + 1 + i, i == 0 ? .hem : .mugPink); c.set(R - inset, top + 1 + i, .mugPinkDark) }
+            c.hline(L + 3, R - 3, g, .mugPinkDark)
+            c.sprite(cx - 3, top + 3, ["h.h", "hhh", ".h."], ["h": .white])
+            for (x, y) in [(1, 2), (2, 2), (3, 3), (3, 4), (2, 5), (1, 5)] { c.set(R + x, top + y, .mugPinkDark) }     // its handle
+        }
         c.hline(L, R, top, .outline)
-        guard tall == 8 else { return }
-        c.sprite(cx - 3, top + 3, ["h.h", "hhh", ".h."], ["h": .white])
-        for (x, y) in [(1, 2), (2, 2), (3, 3), (3, 4), (2, 5), (1, 5)] { c.set(R + x, top + y, .mugPinkDark) }     // its handle
     case .sheep:
         // a robin, right down in the wool: a peep, up for a look round, a beakful of wool for its nest, and home again
         var up = Int((4 * ease(k, 0.8, 1.2) - 3 * ease(k, 1.8, 2) + 8 * ease(k, 2.4, 2.9) - 9 * ease(k, 7.2, 7.8)).rounded())
