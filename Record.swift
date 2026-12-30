@@ -59,7 +59,7 @@ struct Disc: NSViewRepresentable {
     func makeNSView(context: Context) -> DiscView { DiscView(Self.pressed(cover, size), size) }
     func updateNSView(_ v: DiscView, context: Context) { v.turning = turning }
 
-    /// The cover cut round, with a dark rim, fine grooves and a hole in the middle.
+    /// The cover cut round, with a dark rim and a hole in the middle.
     static func pressed(_ cover: NSImage, _ size: CGFloat) -> NSImage {
         NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
             let mid = NSPoint(x: rect.midX, y: rect.midY), R = size / 2
@@ -72,12 +72,8 @@ struct Disc: NSViewRepresentable {
             let s = cover.size, side = min(s.width, s.height)
             cover.draw(in: rect, from: NSRect(x: (s.width - side) / 2, y: (s.height - side) / 2, width: side, height: side),
                        operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
-            NSColor(srgbRed: 0.08, green: 0.055, blue: 0.12, alpha: 0.26).setStroke()
-            for r in stride(from: R - 4, to: R * 0.36, by: -2.5) { let c = circle(r); c.lineWidth = 0.6; c.stroke() }
             NSGraphicsContext.restoreGraphicsState()
 
-            NSColor(srgbRed: 0.08, green: 0.055, blue: 0.12, alpha: 0.32).setStroke()
-            let label = circle(R * 0.3); label.lineWidth = 0.75; label.stroke()
             vinyl.setFill(); circle(2.3).fill()
             NSColor(white: 0.95, alpha: 1).setFill(); circle(1.3).fill()
             return true
