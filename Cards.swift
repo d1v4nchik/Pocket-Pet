@@ -210,7 +210,7 @@ struct PopoverMaterial: NSViewRepresentable {
     func updateNSView(_ v: NSVisualEffectView, context: Context) { v.layer?.cornerRadius = cornerRadius }
 }
 
-/// Can take typing (for the search box) without activating the app.
+/// Can take typing without activating the app.
 private final class CardPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
@@ -228,9 +228,6 @@ final class MusicCardModel: ObservableObject {
 struct MusicCardView: View {
     let player: MusicPlayer
     @ObservedObject var model: MusicCardModel
-    @State private var query = ""
-    @State private var searching = false      // the search opens from the magnifying glass, and closes again
-    @FocusState private var typing: Bool
 
     var body: some View {
         let sp = player
@@ -243,17 +240,6 @@ struct MusicCardView: View {
                     Text(sp.song?.artist ?? "").font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Button {
-                    searching.toggle()
-                    if searching { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { typing = true } }
-                    else { query = ""; sp.clearResults() }
-                    model.tick &+= 1
-                } label: {
-                    Image(systemName: searching ? "xmark" : "magnifyingglass").font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(.secondary).frame(width: 20, height: 20).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(searching ? "Close search" : "Search and play")
             }
             // only when there's no other way in: with your Spotify account connected everything works through it
             if sp.full && !(sp.app == .spotify && sp.connected) && (sp.permission == AE.notAllowed || sp.permission == AE.notAsked) {
@@ -285,61 +271,6 @@ struct MusicCardView: View {
                 button("forward.fill", 10.5) { sp.next() }
                 Spacer()
                 if sp.full { button("repeat", 9, on: sp.repeating) { sp.setRepeat(!sp.repeating) } }
-            }
-            // search and play, right here (when you open it)
-            if searching || plainGlass {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(.secondary)
-                if plainGlass {         // pictures for the README: a text field can't be drawn offscreen
-                    Text("Search and play").font(.system(size: 12)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    TextField("Search and play", text: $query, onCommit: { sp.quickSearch(query) }).textFieldStyle(.plain).font(.system(size: 12))
-                        .focused($typing)
-                }
-                if !query.isEmpty {
-                    Button { query = ""; sp.clearResults() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                        .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 9).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.07)))
-            if !sp.results.isEmpty {
-                ScrollView {
-                    VStack(spacing: 5) {
-                        ForEach(sp.results) { s in
-                            HStack(spacing: 4) {
-                                // the song itself plays this song now; + puts it in the queue instead
-                                Button { sp.play(s); query = ""; sp.clearResults() } label: {
-                                    HStack(spacing: 8) {
-                                        Art(url: s.art, size: 26)
-                                        VStack(alignment: .leading, spacing: 0) {
-                                            Text(s.name).font(.system(size: 11.5)).lineLimit(1)
-                                            Text(s.artist).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-                                        }
-                                        Spacer(minLength: 0)
-                                        Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(.secondary)
-                                    }
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(RowButton())
-                                .help("Play this song now")
-                                if sp.connected && !s.id.hasPrefix("music:") {
-                                    Button { sp.addToQueue(s); model.tick &+= 1 } label: {
-                                        Image(systemName: "plus").font(.system(size: 12)).frame(width: 24, height: 24).contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help("Add to queue")
-                                }
-                            }
-                        }
-                    }
-                }
-                .scrollIndicators(.never)              // no scroll bar over the rows' buttons
-                .padding(.horizontal, -6)
-                .frame(maxHeight: 160)
-            } else if !sp.status.isEmpty {
-                Text(sp.status).font(.system(size: 10.5)).foregroundStyle(.secondary)
-            }
             }
         }
         .padding(.horizontal, 9).padding(.top, 9).padding(.bottom, 5)
@@ -704,7 +635,7 @@ final class FloatingCard {
 
     private func makePanel() -> NSPanel {
         let p = CardPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.becomesKeyOnlyIfNeeded = true        // takes the keyboard only for a text field (the music search), never your app's focus otherwise
+        p.becomesKeyOnlyIfNeeded = true        // takes the keyboard only for a text field, never your app's focus otherwise
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = false                    // the glass card draws its own edge; a window shadow turned square when tapped

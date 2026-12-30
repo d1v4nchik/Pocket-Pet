@@ -414,12 +414,8 @@ final class MusicPlayer {
 
     /// Plays this song now, then carries on with what you were listening to: through your Spotify account it joins
     /// the front of your queue and is skipped to (Spotify's own "play track" would play its whole album instead).
-    /// A song from your Apple Music library plays from your library.
     func play(_ s: Song) {
-        if s.id.hasPrefix("music:") {
-            let id = String(s.id.dropFirst(6)).filter { $0.isHexDigit }        // persistent ids are hex, nothing else gets in
-            q.async { Self.runScript("tell application id \"\(Self.musicID)\" to play (some track of library playlist 1 whose persistent ID is \"\(id)\")") }
-        } else if connected {
+        if connected {
             api("POST", "/v1/me/player/queue", ["uri": s.id]) { [weak self] _, code in
                 guard let self else { return }
                 if code == 200 || code == 204 {
@@ -458,52 +454,7 @@ final class MusicPlayer {
         later(0.8) { self.refresh(); self.refreshUpNext() }
     }
 
-    /// The music card's search: your Spotify account if it's connected, otherwise your Apple Music library.
-    func quickSearch(_ text: String) {
-        let t = text.trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty else { clearResults(); return }
-        if connected { search(t); return }
-        guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.musicID) != nil else {
-            status = "Connect Spotify in the Music tab to search"; changed(); return
-        }
-        q.async {
-            let found = Self.searchMusic(t)
-            DispatchQueue.main.async {
-                self.results = found
-                self.status = found.isEmpty ? "Nothing found in your Music library" : ""
-                self.changed()
-            }
-        }
-    }
-
     func clearResults() { results = []; status = ""; changed() }
-
-    private static func searchMusic(_ text: String) -> [Song] {
-        let q = text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        let out = runScript("""
-            tell application id "\(musicID)"
-                set out to ""
-                set found to search library playlist 1 for "\(q)"
-                repeat with i from 1 to (count of found)
-                    if i > 8 then exit repeat
-                    set t to item i of found
-                    set out to out & (persistent ID of t) & (character id 31) & (name of t) & (character id 31) & (artist of t) & (character id 30)
-                end repeat
-                return out
-            end tell
-            """) ?? ""
-        return out.components(separatedBy: "\u{1E}").compactMap { row in
-            let f = row.components(separatedBy: "\u{1F}")
-            return f.count == 3 ? Song(id: "music:" + f[0], name: f[1], artist: f[2]) : nil
-        }
-    }
-
-    @discardableResult
-    private static func runScript(_ src: String) -> String? {
-        var err: NSDictionary?
-        let r = NSAppleScript(source: src)?.executeAndReturnError(&err)
-        return err == nil ? r?.stringValue : nil
-    }
 
     /// The buttons go out on their own queue, never behind a look at what's playing, and fall back to the
     /// keyboard's media keys if the app won't take them (not allowed to control it yet). What changed comes back
