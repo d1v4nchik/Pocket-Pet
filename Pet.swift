@@ -242,6 +242,8 @@ final class Pet {
     var hitCells: (Int, Int, Int, Int)?
     var head = (x: 32, y: 10)
     var sharkPitch = 0.0                 // the swimming shark's nose angle, eased so it turns smoothly
+    var sharkPitchAt = 0.0, sharkHeading = 0.0, sharkVeer = 0.0      // where it swims, and how fast it's turning
+    var comingBack = false, backTo = CGPoint.zero                    // thrown: slowing down, then curving back to this spot
     var sharkSeenAt = -100.0             // when the swimming shark last went right past this pet
     var circling: Pet?, circleUntil = 0.0, circleA = 0.0, nextCircle = 30.0   // the shark swimming a lap round a friend
     var nextZ = 0.0, nextSweat = 0.0, nextNote = 0.0
@@ -384,6 +386,7 @@ final class Pet {
         if climbing != 0 { return 30 }                    // half a second up onto a friend's back, or down again
         if floatShow != nil { return 30 }                 // what came down with it is still fading
         if particles.contains(where: { $0.kind == .dust }) { return 20 }       // half a second of dust
+        if comingBack && inAir { return 30 }              // the shark thrown: a few seconds, till it's swum back
         if neck != 0 { return 30 }                        // the giraffe's neck easing back
         if t < scaredUntil { return 20 }                  // the trembling needs the frames
         if stillness == 2 && !inAir && !leavingBox && [.idle, .typing, .watching, .listening].contains(mode) { return 2 }     // nothing moves
@@ -608,26 +611,83 @@ final class Pet {
 
     /// The shark cruising: it keeps a steady speed and turns in smooth wide arcs towards where it's heading, the way a
     /// shark glides, instead of braking at each spot and darting off to the next. Returns true once it's close.
+    /// Nothing here ever happens at once: thrown, it slows down like something in water (sooner past the edge of the
+    /// screen), and it eases into every turn and out of it.
     @discardableResult
     func cruiseTo(_ tp: CGPoint, speed: CGFloat, turn: Double, _ dt: Double) -> Bool {
-        let dx = tp.x - x, dy = tp.y - y, d = hypot(dx, dy)
-        var heading = hypot(vx, vy) > 5 ? atan2(Double(vy), Double(vx)) : (facing > 0 ? 0 : Double.pi)
-        var diff = atan2(Double(dy), Double(dx)) - heading
+        let b = flyBounds(), cruise = speed * s / 4
+        var sp = hypot(vx, vy)
+        if sp > 5 { sharkHeading = atan2(Double(vy), Double(vx)) }
+        var diff = atan2(Double(tp.y - y), Double(tp.x - x)) - sharkHeading
         while diff > Double.pi { diff -= 2 * Double.pi }
         while diff < -Double.pi { diff += 2 * Double.pi }
-        heading += clamp(diff, -turn * dt, turn * dt)
-        let cur = hypot(vx, vy), cruise = speed * s / 4
-        let sp = cur + (cruise - cur) * CGFloat(min(1, dt * 1.5))      // eases up to speed, never stops
-        vx = CGFloat(cos(heading)) * sp; vy = CGFloat(sin(heading)) * sp
-        let b = flyBounds()
-        x = clamp(x + vx * CGFloat(dt), b.minX, b.maxX); y = clamp(y + vy * CGFloat(dt), b.minY, b.maxY)
+        // turning right round, it keeps going the way it started
+        if abs(diff) > 2.5, abs(sharkVeer) > 0.2, (diff > 0) != (sharkVeer > 0) { diff += diff > 0 ? -2 * Double.pi : 2 * Double.pi }
+        // the edge coming up: it turns a little tighter, so it stays on the screen by itself
+        let soon = CGPoint(x: x + vx * 1.5, y: y + vy * 1.5)
+        let most = soon.x < b.minX || soon.x > b.maxX || soon.y < b.minY || soon.y > b.maxY ? max(turn, 2.2) : turn
+        sharkVeer += (clamp(diff * 2.5, -most, most) - sharkVeer) * (1 - exp(-5 * dt))
+        sharkHeading += sharkVeer * dt
+        let out = hypot(x - clamp(x, b.minX, b.maxX), y - clamp(y, b.minY, b.maxY))
+        let pull = sp > cruise ? 2.2 + 5 * min(1, Double(out / 120)) : 1.5
+        sp += (cruise - sp) * CGFloat(1 - exp(-pull * dt))
+        vx = CGFloat(cos(sharkHeading)) * sp; vy = CGFloat(sin(sharkHeading)) * sp
+        var mx = vx, my = vy
+        if !comingBack {                                    // and the edge itself is soft: slower and slower towards it, while it turns
+            mx = max((b.minX - x) * 2, min((b.maxX - x) * 2, mx)); my = max((b.minY - y) * 2, min((b.maxY - y) * 2, my))
+        }
+        x += mx * CGFloat(dt); y += my * CGFloat(dt)
         if abs(vx) > 5 { facing = vx > 0 ? 1 : -1 }
         flapT += dt
-        return d < 40 * s
+        return hypot(tp.x - x, tp.y - y) < 40 * s
     }
 
-    func flyBounds() -> CGRect {
-        let a = area()
+    /// Let go of the shark: where the throw will run out, and the spot on the screen it swims back to from there.
+    func sharkThrown() {
+        let sp = hypot(vx, vy)
+        if sp <= 40 { vx = 0; vy = 0 }                    // just put down: it sets off the way it's facing
+        sharkHeading = sp > 40 ? atan2(Double(vy), Double(vx)) : (facing > 0 ? 0 : Double.pi)
+        sharkPitch = sharkHeading; sharkPitchAt = t; sharkVeer = 0
+        circling = nil
+        let end = CGPoint(x: x + vx / 2.2, y: y + vy / 2.2), b = flyBounds(near: end)
+        let ahead = CGPoint(x: end.x + CGFloat(cos(sharkHeading)) * 60 * s, y: end.y + CGFloat(sin(sharkHeading)) * 60 * s)
+        func back(_ v: CGFloat, _ on: CGFloat, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat {
+            v < lo ? lo + (hi - lo) * 0.3 : v > hi ? hi - (hi - lo) * 0.3 : clamp(on, lo, hi)
+        }
+        backTo = CGPoint(x: back(end.x, ahead.x, b.minX, b.maxX), y: back(end.y, ahead.y, b.minY, b.maxY))
+        comingBack = true
+    }
+
+    /// After a throw: it slows down as it would in water, curves round and swims back, then goes on with its usual
+    /// swimming, or glides all the way down to the floor, slower and slower.
+    func sharkReturns(_ dt: Double) {
+        let b = flyBounds(), fl = world.floorY(x, y), landing = flyGoal == .land
+        let across = x >= b.minX && x <= b.maxX, slow = hypot(vx, vy) < 160 * s / 4
+        var to = backTo, speed: CGFloat = 120
+        if landing {
+            let high = max(0, y - fl)
+            if across && slow {                             // down on a slant, whichever way it's going (or back, if that's the edge)
+                let on = max(high * 0.5, 30 * s), way = CGFloat(facing)
+                let room = way > 0 ? b.maxX - x : x - b.minX, other = way > 0 ? x - b.minX : b.maxX - x
+                to = CGPoint(x: x + (room >= on || room >= other ? way : -way) * on, y: fl)
+                speed = 60 + 80 * min(1, high / (15 * s))
+            } else if !across { to.y = max(to.y, fl + 45 * s) }       // off the side, low down: it comes back up and over
+        }
+        cruiseTo(to, speed: speed, turn: 1.5, dt)
+        if landing {                                        // the floor coming up: it levels off just above it
+            let least = (fl - y) * 4
+            if vy < least { y += (least - vy) * CGFloat(dt); vy = least; sharkVeer = 0 }
+        }
+        guard slow, across else { return }
+        if landing { comingBack = abs(y - fl) >= 4 }
+        else if b.contains(CGPoint(x: x + vx * 0.6, y: y + vy * 0.6)), y >= b.minY, y <= b.maxY {       // and not about to leave again
+            comingBack = false
+            flyTarget = backTo; nextFlyPick = t + rnd(2.5, 5)
+        }
+    }
+
+    func flyBounds(near pt: CGPoint? = nil) -> CGRect {
+        let a = pt.map { world.area(near: $0) } ?? area()
         return CGRect(x: a.minX + margin, y: a.minY + 10, width: max(1, a.width - 2 * margin), height: max(1, a.height - CGFloat(canvasH) * s - 20))
     }
 
@@ -1474,6 +1534,7 @@ final class Pet {
     func flyThink(_ dt: Double) {
         if batArrives(dt) { return }
         if flyGoal == .wander && (!flyMode || shake >= 6 || (family == .bat && t > flyUntil)) { flyGoal = .land; afterLand = nil }
+        if comingBack { sharkReturns(dt); return }
         if flyGoal == .wander {
             if frozen { flyTarget = CGPoint(x: x, y: y); nextFlyPick = t + 1; flyTo(flyTarget!, speed: 95, dt); return }   // hover by the open menu
             // with music on it stays up and dances on the wing (notes float off it) instead of landing to listen
@@ -2600,6 +2661,7 @@ final class Pet {
         if isBird {
             inAir = true
             flyGoal = (world.gravity && !world.fullscreenUp) || afterLand != nil ? .land : .wander     // asked to nap or read while in your hand: it lands to
+            if species == .shark { sharkThrown() }
             setMode(.fly)
         } else if !wallMode {
             umbrella = false
@@ -2751,9 +2813,10 @@ final class Pet {
                     var d = atan2(Double(vy), Double(vx)) - sharkPitch
                     while d > Double.pi { d -= 2 * Double.pi }
                     while d < -Double.pi { d += 2 * Double.pi }
-                    sharkPitch += d * 0.15
+                    sharkPitch += d * (1 - exp(-6 * max(0, t - sharkPitchAt)))
                     if sharkPitch > Double.pi { sharkPitch -= 2 * Double.pi } else if sharkPitch < -Double.pi { sharkPitch += 2 * Double.pi }
                 }
+                sharkPitchAt = t
                 p.pitch = sharkPitch
             }
         }
