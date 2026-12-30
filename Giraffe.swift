@@ -334,7 +334,7 @@ private func drawGiraffeProps(_ c: inout Canvas, _ p: Pose, _ ox: Int, _ g: Int,
         drawCalendar(&c, x: ox + 20, y: g - 7)
         c.hline(ox + 16, ox + 18, g - 2, .body); c.set(ox + 19, g - 2, .mark)       // a hoof holding it up
     case .glass: drawGlass(&c, x: ox + 20, y: g - 5)
-    case .book: drawBook(&c, x: ox + 17, y: g - 5, turn: p.turn)
+    case .book: drawBook(&c, x: ox + 12, y: g - 5, turn: p.turn)              // right in front of it, over its folded legs
     }
 }
 
