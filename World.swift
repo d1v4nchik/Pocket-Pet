@@ -2326,6 +2326,13 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         open(from: b, rect: b.bounds, edge: .minY)
     }
 
+    /// The menu on its Focus tab, for a click on the Mac widget.
+    func openFocus() {
+        ui.tab = 3
+        if !popover.isShown { summon() }
+        if popover.isShown { ui.refresh() }
+    }
+
     func showPopover(for p: Pet) {
         // a name half-typed for the pet the menu was about still counts (the close finishes later, after the menu
         // has already moved on to the new pet)

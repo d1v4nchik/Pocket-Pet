@@ -2,6 +2,7 @@
 // ends, and holds the two things on screen: the small timer on your pet, only while it's on, and the tasks window.
 
 import SwiftUI
+import WidgetKit
 
 final class FocusHub: ObservableObject {
     unowned let world: World
@@ -69,6 +70,7 @@ final class FocusHub: ObservableObject {
         guard live else { return }
         if let data = try? JSONEncoder().encode(b) { world.defaults.set(data, forKey: "focusBook") }
         world.defaults.set(now, forKey: "focusChanged")
+        tellWidget(now)
         alarm?.invalidate()
         // the end of this round or break; or, with the next round waiting for you, the moment to stop waiting
         alarm = (clock.waiting ? now.addingTimeInterval(Self.patience) : clock.ends).map { end in
@@ -116,6 +118,42 @@ final class FocusHub: ObservableObject {
         b.work(on: w, now); b.play(now.addingTimeInterval(-378))
         if resting { b.skip(now) }
         book = b
+    }
+
+    // MARK: The Mac widget
+
+    /// What the widget shows, in today's look.
+    func glance(_ now: Date) -> FocusGlance {
+        let c = clock, ends = c.ends, today = book.seconds(on: now, nil, now)
+        func minutes(_ s: Double) -> Int { Int(s / 60) * 60 }       // whole ones, so the file only changes when the widget does
+        var g = FocusGlance()
+        g.kind = c.kind.rawValue; g.phase = c.phase.rawValue
+        g.running = c.running; g.active = c.active
+        g.ends = ends; g.beat = c.beat
+        g.shown = c.running ? 0 : c.shown(now); g.length = c.length
+        g.task = book.tasks.first { $0.id == book.current }?.text
+        g.tasks = book.list(nil, now).prefix(4).map { t in
+            .init(text: t.text, done: t.done, color: book.categories.first { $0.id == t.category }?.color)
+        }
+        g.day = StudyBook.calendar.startOfDay(for: now)
+        g.today = minutes(today)
+        g.todayAtEnd = minutes(today + (c.resting ? 0 : ends.map { max(0, $0.timeIntervalSince(now)) } ?? 0))
+        g.goal = book.dayGoal
+        g.light = FocusTheme(dark: false).colors; g.dark = FocusTheme(dark: true).colors
+        return g
+    }
+
+    /// Writes that down and has the widget look again, if anything it shows changed. Copies of the app under another
+    /// name (tests) leave the real one's widget alone.
+    private func tellWidget(_ now: Date) {
+        guard Bundle.main.bundleIdentifier == "local.honk.desktopgoose" else { return }
+        let coder = JSONEncoder(), home = FileManager.default.homeDirectoryForCurrentUser
+        coder.outputFormatting = .sortedKeys
+        let file = home.appendingPathComponent(FocusGlance.file)
+        guard let data = try? coder.encode(glance(now)), data != (try? Data(contentsOf: file)) else { return }
+        try? FileManager.default.createDirectory(at: home.appendingPathComponent(FocusGlance.folder), withIntermediateDirectories: true)
+        guard (try? data.write(to: file, options: .atomic)) != nil else { return }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     // MARK: Pets
@@ -340,25 +378,12 @@ final class FocusPanel {
 
 // MARK: - Art
 
-enum FocusBadge {
-    case tomato, mug, leaf
+extension FocusBadge {
     private static var kept: [FocusBadge: NSImage] = [:]
     var image: NSImage {
         if let i = Self.kept[self] { return i }
-        let rows: [String], colors: [Character: UInt32]
-        switch self {
-        case .tomato:
-            rows = ["....g....", "..ggmgg..", ".rrgmgrr.", "rrwrrrrrr", "rwrrrrrrd", "rrrrrrrrd", "rrrrrrrdd", ".rrrrrdd.", "..ddddd.."]
-            colors = ["g": 0x6fbf6a, "m": 0x3f8f52, "r": 0xff6f61, "w": 0xffc2b4, "d": 0xd8493f]
-        case .mug:
-            rows = ["..w..w...", "...w..w..", ".........", "ppppppp..", "pcccccpp.", "ppppppp.p", "ppppppp.p", "pppppppp.", ".ddddd..."]
-            colors = ["w": 0xb9c6e2, "p": 0xff9cc6, "c": 0x8a5a3c, "d": 0xd9709f]
-        case .leaf:
-            rows = ["......ll.", "....llgl.", "...lggld.", "..lglggd.", ".lglgggd.", ".lggggd..", ".dgggd...", ".sddd....", "s........"]
-            colors = ["l": 0xa8e08f, "g": 0x6fbf6a, "d": 0x3f8f52, "s": 0x8a6a4f]
-        }
         var a = PixelArt(9, 9)
-        a.print(rows, 0, 0, colors)
+        a.print(art.rows, 0, 0, art.colors)
         let i = a.image
         Self.kept[self] = i
         return i

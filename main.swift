@@ -11,7 +11,17 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let world = World()
-    func applicationDidFinishLaunching(_ notification: Notification) { world.start() }
+    private var up = false, clicked = false
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        world.start()
+        up = true
+        if clicked { DispatchQueue.main.async { self.world.openFocus() } }
+    }
+    /// A click on the Mac widget. It can come before the app is up, when the click is what opened it.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.contains(where: { $0.scheme == FocusGlance.scheme && $0.host == "focus" }) else { return }
+        if up { world.openFocus() } else { clicked = true }
+    }
     func applicationWillTerminate(_ notification: Notification) { world.save() }
     /// Opening the app again (Spotlight, Finder) while it runs: bring the pet back, or open its menu.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -780,6 +790,50 @@ if let i = args.firstIndex(of: "--focus-shot"), i + 1 < args.count {
         .padding(30).fixedSize().background(Color(red: 0.4, green: 0.47, blue: 0.56))
         let win = NSWindow(contentRect: NSRect(x: -5000, y: 100, width: 1300, height: 800), styleMask: [.borderless], backing: .buffered, defer: false)
         win.appearance = NSAppearance(named: args.contains("dark") ? .darkAqua : .aqua)
+        win.contentView = NSHostingView(rootView: view)
+        win.setContentSize(win.contentView!.fittingSize)
+        win.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        if let v = win.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[i + 1]))
+        }
+    }
+    exit(0)
+}
+if let i = args.firstIndex(of: "--widget-shot"), i + 1 < args.count {
+    // both sizes of the Mac widget, with made-up tasks (nothing is saved): running, on a break, paused, not started,
+    // a flow, a round that's over, and without its colors: `PocketPet --widget-shot out.png [dark] [--season winter|none]`
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        let w = World(), now = Date()
+        func glance(_ resting: Bool = false, _ edit: (FocusHub) -> Void = { _ in }) -> FocusGlance {
+            let h = FocusHub(world: w)
+            h.showExample(resting); edit(h)
+            return try! JSONDecoder().decode(FocusGlance.self, from: JSONEncoder().encode(h.glance(now)))      // as the widget gets it
+        }
+        let on = glance()
+        let all: [(String, FocusGlance, Date, Bool)] = [
+            ("Running", on, now, false), ("Break", glance(true), now, false), ("Paused", glance { $0.playPause() }, now, false),
+            ("Not started", glance { $0.stop() }, now, false),
+            ("Flow", glance { $0.change { b, now in b.choose(.flow, now); b.play(now.addingTimeInterval(-3723)) } }, now, false),
+            ("Over", on, on.ends ?? now, false), ("No tasks", FocusGlance(), now, false), ("No colors", on, now, true)]
+        let dark = args.contains("dark")
+        func tile(_ g: FocusGlance, _ at: Date, _ plain: Bool, _ wide: Bool) -> some View {
+            FocusGlanceView(glance: g, now: at, wide: wide, plain: plain).padding(16).frame(width: wide ? 344 : 164, height: 164)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(plain ? Color.gray.opacity(0.3) : FocusGlanceView.color((dark ? g.dark : g.light).paper)))
+        }
+        let view = LazyVGrid(columns: [GridItem(.fixed(530)), GridItem(.fixed(530))], spacing: 18) {
+            ForEach(Array(all.enumerated()), id: \.offset) { _, s in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(s.0).font(.system(size: 11)).foregroundStyle(.white)
+                    HStack(spacing: 16) { tile(s.1, s.2, s.3, false); tile(s.1, s.2, s.3, true) }
+                }
+            }
+        }
+        .padding(24).fixedSize().background(Color(red: 0.4, green: 0.47, blue: 0.56))
+        let win = NSWindow(contentRect: NSRect(x: -5000, y: 100, width: 1200, height: 900), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         win.contentView = NSHostingView(rootView: view)
         win.setContentSize(win.contentView!.fittingSize)
         win.orderFrontRegardless()

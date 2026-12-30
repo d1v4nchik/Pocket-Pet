@@ -276,10 +276,7 @@ struct StudyBook: Codable, Equatable {
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
     /// "6h 20m", "25m", "0m"
-    static func text(_ seconds: Double) -> String {
-        let m = Int(seconds / 60), h = m / 60
-        return h == 0 ? "\(m)m" : m % 60 == 0 ? "\(h)h" : "\(h)h \(m % 60)m"
-    }
+    static func text(_ seconds: Double) -> String { FocusGlance.text(seconds) }
     private static func tidy(_ s: String) -> String? {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? nil : t

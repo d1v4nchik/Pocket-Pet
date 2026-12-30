@@ -45,8 +45,7 @@ struct FocusTheme {
         guard let c else { return ink.opacity(0.45) }
         return Self.colors[c.color % Self.colors.count]
     }
-    static let colors = [Look.pair(0x148f5b, 0x2ba56c), Look.pair(0xf0609a, 0xe8709f), Look.pair(0x2f80d8, 0x4a8fe0),
-                         Look.pair(0xb98300, 0xc79224), Look.pair(0x8a5cd6, 0xa07be5), Look.pair(0xc2552d, 0xd9713f)]
+    static let colors = FocusGlance.categories.map { Look.pair($0.0, $0.1) }
     static let colorNames = ["Green", "Pink", "Blue", "Yellow", "Purple", "Orange"]
     /// A category's color in a menu, which would paint a symbol in its own. Nil: a ring.
     static func dot(_ color: Int?) -> Image {
@@ -58,6 +57,19 @@ struct FocusTheme {
         }
         i.isTemplate = false
         return Image(nsImage: i)
+    }
+
+    /// The same colors as plain numbers, for the widget.
+    var colors: FocusGlance.Colors {
+        func number(_ c: Color) -> UInt32 {
+            var n: UInt32 = 0
+            NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+                guard let c = NSColor(c).usingColorSpace(.sRGB) else { return }
+                for v in [c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent] { n = n << 8 | UInt32((min(max(v, 0), 1) * 255).rounded()) }
+            }
+            return n
+        }
+        return .init(paper: number(paper), ink: number(ink), accent: number(accent), faint: number(faint))
     }
 }
 

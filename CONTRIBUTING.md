@@ -36,6 +36,7 @@ cd Pocket-Pet
 | `Seasons.swift` | The year's schedule: which seasons and holidays are on today |
 | `Look.swift` | What a seasonal look is made of (colors, font, pixel art), and how the menu, the cards and the settings window wear it |
 | `Winter.swift` | The winter look: snow, icicles, icy colors |
+| `FocusWidget.swift`, `FocusGlance.swift` | The Mac widget (an extension inside the app), and what the app tells it |
 | `Music.swift` | Spotify, Apple Music and other players |
 | `Notifications.swift` | The notification bell (browser tabs and banners) |
 | `Google.swift`, `ICSCalendar.swift`, `MacCalendar.swift` | Calendar sources |
@@ -52,6 +53,7 @@ B="Pocket Pet.app/Contents/MacOS/PocketPet"
 "$B" --icons out.png         # snacks, toys and menu icons
 "$B" --panel out.png 1       # the menu (0 Pets, 1 Closet, 2 Music, 3 Focus, 4 Settings)
 "$B" --screens out.png       # the menu and cards side by side
+"$B" --widget-shot out.png   # the Mac widget in every state
 ```
 
 ## Making changes

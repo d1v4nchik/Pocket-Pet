@@ -30,10 +30,22 @@ if [[ "${1:-}" == "--new-signing-identity" ]]; then
     exit 0
 fi
 
-SOURCES=(main.swift PuffDress.swift Art.swift Pets.swift Giraffe.swift FoxPeek.swift GooseRest.swift Asleep.swift Grass.swift Cozy.swift Gear.swift ClosetArt.swift Festive.swift Countdown.swift Calls.swift TypingBox.swift NewYearMoments.swift Lantern.swift Balloons.swift FloatArt.swift FloatDown.swift FloatShow.swift Snow.swift Habits.swift MoreHabits.swift Pet.swift ItemArt.swift World.swift StudyClock.swift StudyBook.swift Focus.swift FocusViews.swift Google.swift MacCalendar.swift ICSCalendar.swift
+SOURCES=(main.swift PuffDress.swift Art.swift Pets.swift Giraffe.swift FoxPeek.swift GooseRest.swift Asleep.swift Grass.swift Cozy.swift Gear.swift ClosetArt.swift Festive.swift Countdown.swift Calls.swift TypingBox.swift NewYearMoments.swift Lantern.swift Balloons.swift FloatArt.swift FloatDown.swift FloatShow.swift Snow.swift Habits.swift MoreHabits.swift Pet.swift ItemArt.swift World.swift StudyClock.swift StudyBook.swift Focus.swift FocusViews.swift FocusGlance.swift Google.swift MacCalendar.swift ICSCalendar.swift
          Cards.swift Record.swift AppleEvents.swift Music.swift Notifications.swift Updater.swift UI.swift Sound.swift Sheet.swift Social.swift Scenes.swift Seasons.swift Look.swift Winter.swift NewYear.swift LunarNewYear.swift Valentines.swift
          Holi.swift Hanukkah.swift Spring.swift Summer.swift Autumn.swift Eid.swift StPatricks.swift Easter.swift Tanabata.swift
          MidAutumn.swift Diwali.swift DayOfTheDead.swift Halloween.swift)
+
+# The Mac widget is an extension of its own inside the app. Widgets need macOS 14; older ones just don't offer it.
+WIDGET="$APP/Contents/PlugIns/FocusWidget.appex"
+WIDGET_ID="local.honk.desktopgoose.focuswidget"        # has to begin with the app's bundle id
+WIDGET_SOURCES=(FocusWidget.swift FocusGlance.swift)
+build_widget() {    # build_widget <arm64 or x86_64> <where to>
+    swiftc -O -swift-version 5 -parse-as-library -application-extension -target "$1-apple-macos14" \
+        -Xlinker -e -Xlinker _NSExtensionMain -o "$2" "${WIDGET_SOURCES[@]}" || {
+        echo "The Mac widget didn't build (the errors are above), so there's no app either. It needs a macOS 14 SDK or newer; this used $SDK."
+        exit 1
+    }
+}
 
 # Version and update settings live in small files next to this script (release.sh sets VERSION).
 VERSION="$(cat VERSION 2>/dev/null || echo 3.0)"
@@ -60,15 +72,19 @@ rm -rf "$PROBE"
 export SDKROOT="$SDK"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$WIDGET/Contents/MacOS"
 
 if [[ "${1:-}" == "--universal" ]]; then
     TMP="$(mktemp -d)"
+    build_widget arm64 "$TMP/widget-arm64"
+    build_widget x86_64 "$TMP/widget-x86_64"
+    lipo -create -output "$WIDGET/Contents/MacOS/FocusWidget" "$TMP/widget-arm64" "$TMP/widget-x86_64"
     swiftc -O -swift-version 5 -target arm64-apple-macos13 -o "$TMP/arm64" "${SOURCES[@]}"
     swiftc -O -swift-version 5 -target x86_64-apple-macos13 -o "$TMP/x86_64" "${SOURCES[@]}"
     lipo -create -output "$APP/Contents/MacOS/PocketPet" "$TMP/arm64" "$TMP/x86_64"
     rm -rf "$TMP"
 else
+    build_widget "$(uname -m)" "$WIDGET/Contents/MacOS/FocusWidget"
     # The target pins the lowest macOS the app asks for (LSMinimumSystemVersion below). Left out, swiftc stamps the
     # toolchain's own default, which can be newer than the macOS that's running: macOS then refuses to open the app
     # (crossed-out icon, error -10825), so it can't be started from Finder, Spotlight or Open at login.
@@ -103,6 +119,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 d1v4nchik. Free software under the GPL-3.0.</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
+    <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>local.honk.desktopgoose</string><key>CFBundleURLSchemes</key><array><string>pocketpet</string></array></dict></array>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSCalendarsFullAccessUsageDescription</key><string>Your pet reads your calendar so it can tell you what is coming up.</string>
     <key>NSCalendarsUsageDescription</key><string>Your pet reads your calendar so it can tell you what is coming up.</string>
@@ -111,6 +128,41 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+cat > "$WIDGET/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>FocusWidget</string>
+    <key>CFBundleDisplayName</key><string>Pocket Pet</string>
+    <key>CFBundleIdentifier</key><string>$WIDGET_ID</string>
+    <key>CFBundleExecutable</key><string>FocusWidget</string>
+    <key>CFBundlePackageType</key><string>XPC!</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
+    <key>CFBundleShortVersionString</key><string>$VERSION</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSExtension</key><dict><key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string></dict>
+</dict>
+</plist>
+PLIST
+
+# macOS only runs widgets that are sandboxed. This one may read the folder the app writes its file to, and nothing else.
+ENTITLEMENTS="$(mktemp)"
+cat > "$ENTITLEMENTS" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.app-sandbox</key><true/>
+    <key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
+    <array><string>/Library/Application Support/PocketPet/</string></array>
+</dict>
+</plist>
+PLIST
+
+# What's inside is signed first: the app's signature covers the widget's.
 # Bundle id kept from the Honk days so your pet, sign-ins and permissions carry over.
 if [[ -f "$SIGNING.keychain-db" ]]; then
     # codesign only finds certificates on the keychain search list, so it joins the list just for this.
@@ -118,9 +170,12 @@ if [[ -f "$SIGNING.keychain-db" ]]; then
     trap 'security list-keychains -d user -s "${BEFORE[@]}"' EXIT
     security unlock-keychain -p "$(cat "$SIGNING.pass")" "$SIGNING.keychain-db"
     security list-keychains -d user -s "${BEFORE[@]}" "$SIGNING.keychain-db"
+    codesign --force --sign "$(cat "$SIGNING.id")" --entitlements "$ENTITLEMENTS" "$WIDGET" 2>&1 | grep -v "replacing existing signature" || true
     codesign --force --sign "$(cat "$SIGNING.id")" "$APP" 2>&1 | grep -v "replacing existing signature" || true
     security list-keychains -d user -s "${BEFORE[@]}"; trap - EXIT
 else
+    codesign --force --sign - --entitlements "$ENTITLEMENTS" "$WIDGET" >/dev/null 2>&1 || true
     codesign --force --sign - -r='designated => identifier "local.honk.desktopgoose"' "$APP" >/dev/null 2>&1 || true
 fi
+rm -f "$ENTITLEMENTS"
 echo "Built $APP"
