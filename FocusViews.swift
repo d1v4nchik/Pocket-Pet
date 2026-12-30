@@ -16,8 +16,9 @@ struct FocusTheme {
         let season = Look.wanted ? Season.menuLook : nil
         if let look = Look.today {
             let sky = look.sky(dark)
-            paper = Self.calm(sky[sky.count / 2].0)
-            ink = look.ink; accent = look.accent; onAccent = look.onAccent; faint = look.empty
+            // Valentine's day sky is nearly white in the middle, which looks gray next to the lace
+            paper = season == .valentines && !dark ? Self.calm(0xffd3e1) : Self.calm(sky[sky.count / 2].0)
+            ink = look.ink; accent = season == .valentines ? Look.pair(0xc22a62, 0xff8fb4) : look.accent; onAccent = look.onAccent; faint = look.empty
         } else {
             paper = dark ? Self.calm(0x2a2a2e) : Self.calm(0xf6f6f8)
             ink = .primary; accent = .accentColor; onAccent = .white; faint = Color.primary.opacity(0.12)
