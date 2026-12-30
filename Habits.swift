@@ -51,7 +51,7 @@ extension Pet {
         case (.tuxedo, _): return (32, 0)
         case (.ginger, 2), (.goose, 1): return (20, 0)
         case (.shark, 0): return (28, 0)
-        case (.shark, _): return (20, 20)
+        case (.shark, _): return (25, 25)
         case (.calico, _): return (15, 14)
         case (.redPanda, 1): return (17, 17)
         case (.rat, 1): return (12, 9)

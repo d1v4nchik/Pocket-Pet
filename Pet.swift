@@ -421,7 +421,7 @@ final class Pet {
         case .listening where species != .bat && dancingShow(): return 14     // its own dance has jumps in it (about 10 s in every 40)
         case .idle where act == .shakeOff: return 20         // a second of quick shaking
         case .idle where act == .peek: return peekSliding ? 20 : 8
-        case .idle where act == .habit: return habitNo == 0 && (species == .siamese || species == .dalmatian || species == .bat) ? 6 : species == .sheep ? 20 : 10
+        case .idle where act == .habit: return habitNo == 0 && (species == .siamese || species == .dalmatian || species == .bat) ? 6 : species == .sheep || (species == .shark && habitNo == 1) ? 20 : 10
         case .idle where act == .graze: return 12            // a quick tug at each tuft
         case .idle where act == .cud || act == .nod || act == .wing: return 6
         case .idle where idleWag > 0: return 16              // a wag needs the frames, or it only jitters

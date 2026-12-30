@@ -143,7 +143,7 @@ extension Pet {
             p.blush = k > 3.4
         case .shark:
             p.stance = .stand; p.chomp = true
-            if k > 5.4 && k < 6.4 { p.mouth = .open; p.eyes = .wide } else if k > 6.4 { p.eyes = .happy; p.blush = true }
+            if k > 5.3 && k < 6.3 { p.mouth = .open; p.eyes = .wide } else if k > 6.3 { p.eyes = .happy; p.blush = true }
         case .goose:
             // down to pick it, up to show you, and down again to leave it at your feet
             let low = max(ease(k, 0.3, 0.9) - ease(k, 1.3, 2.1), ease(k, 6.2, 7) - ease(k, 7.3, 8.1))
@@ -287,6 +287,7 @@ func drawOtherHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, c
         let deep = finDeep(k)
         if deep != 0 { raise(-deep); for x in 0..<c.w { for y in (g + 1)..<c.h where deep > 0 { c.set(x, y, .clear) } } }
         drawFin(&c, cx, g, k, 1)
+        finSplash(&c, cx, g, k)
     case .goose:
         // growing there, in its beak, and left on the ground for you
         if k < 1.1 { c.grounded(ease(k, 0, 0.8), tall: 9) { drawFlower(&$0, cx + 14, g) } }
@@ -335,7 +336,10 @@ private func flipped(_ r: [String]) -> [String] { let w = r.map { $0.count }.max
 
 /// How high the log has come up under it, how deep down the shark is, and how far the robin is out of the wool (rows).
 private func logUp(_ k: Double) -> Int { Int((7 * there(k, 0...1, 8.5...9.9)).rounded()) }
-private func finDeep(_ k: Double) -> Int { Int(((ease(k, 0.4, 1) - ease(k, 5.2, 5.5)) * 42).rounded()) - (k > 5.5 && k < 5.7 ? 3 : 0) }
+private func finDeep(_ k: Double) -> Int {
+    let leap = k > 5.4 && k < 6.1 ? 5 * sin((k - 5.4) / 0.7 * .pi) : 0            // out it leaps, and lands
+    return Int((42 * (ease(k, 0.5, 1.2) - ease(k, 5.2, 5.5)) - leap).rounded())
+}
 private func robinUp(_ k: Double) -> Int {
     let up = Int((4 * ease(k, 0.8, 1.2) - 3 * ease(k, 1.8, 2) + 8 * ease(k, 2.4, 2.9) - 9 * ease(k, 7.2, 7.8)).rounded())
     return up == 1 ? 0 : up
@@ -378,15 +382,45 @@ private func drawFlower(_ c: inout Canvas, _ x: Int, _ foot: Int) {
 /// The flower lying on the ground.
 private func drawPicked(_ c: inout Canvas, _ x: Int, _ g: Int) { c.sprite(x, g - 3, ["......PP.", "...L.PgGP", "lllllLgGP", "......PP."], petals) }
 
-/// The shark's fin cruising along, and the ripples it leaves; `shown`: how much of it's still out of the water.
+/// The shark's fin, front to the right: side on, and half turned. A curved front edge, the tip
+/// swept back, and a hollow back edge, like the real thing.
+private let finSide = [
+    ".BBB..........", "..BBBB........", "...BBBBL......", "...SBBBBL.....", "...SBBBBBL....", "...SSBBBBL....",
+    "...SSBBBBBL...", "..SSSBBBBBL...", "..SSSBBBBBBL..", ".SSSSBBBBBBL..", ".SSSSBBBBBBBL.", "SSSSSBBBBBBBBL"]
+private let finHalf = [
+    ".BBB....", "..BBB...", "..SBBL..", "..SBBL..", "..SBBBL.", "..SBBBL.",
+    ".SSBBBL.", ".SSBBBL.", ".SSBBBL.", ".SSBBBBL", "SSSBBBBL", "SSSBBBBL"]
+
+/// The shark's fin cruising one way and back again, with foam where it cuts through and the ripples it leaves spreading
+/// behind it; `shown`: how much of it's still out.
 private func drawFin(_ c: inout Canvas, _ cx: Int, _ g: Int, _ k: Double, _ shown: Double) {
-    let up = Int((8 * (ease(k, 1.1, 1.5) - ease(k, 4.6, 4.9)) * shown).rounded())
+    func across(_ k: Double) -> Double { 32 * (ease(k, 1.2, 2.9) - ease(k, 3.2, 4.8)) - 16 }
+    for n in 1...3 {
+        let ago = (Double(n) - (k / 0.24).truncatingRemainder(dividingBy: 1) + 0.6) * 0.24 + 0.1
+        guard shown > 0.5, k - ago > 1.4, k - ago < 4.8 else { continue }
+        let x = across(k - ago), l = cx + Int((x - 7 - ago * 9).rounded()), r = cx + Int((x + 7 + ago * 9).rounded())
+        for m in 0..<max(1, Int((6 - 5 * ago).rounded())) { c.set(l + m, g, .confBlue); c.set(r - m, g, .confBlue) }
+    }
+    let up = Int((Double(finSide.count) * (ease(k, 1.2, 1.7) - ease(k, 4.5, 4.9)) * shown).rounded())
     guard up > 0 else { return }
-    let back = k > 3.1, at = cx - 4 + Int((22 * (ease(k, 1.2, 2.9) - ease(k, 3.1, 4.7)) - 11).rounded())
-    let fin = ["BB......", "BBB.....", ".BBBB...", ".SBBBB..", ".SBBBBB.", ".SSBBBBB", ".SSBBBBB", ".SSBBBBB"]
-    c.sprite(at, g + 1 - up, Array((back ? flipped(fin) : fin).prefix(up)), ["B": .body, "S": .bodyShade])
-    let r = Int(k / 0.25) % 2, behind = back ? 1 : -1
-    for (d, len) in [(7 + r, 3), (12 + r, 2)] { let x = at + 4 + behind * d; c.hline(min(x, x + behind * len), max(x, x + behind * len), g, .confBlue) }
+    let back = k > 3.05, art = k > 2.95 && k < 3.15 ? finHalf : finSide, wide = art[0].count, l = cx + Int(across(k).rounded()) - wide / 2
+    c.sprite(l, g + 1 - up, Array((back ? flipped(art) : art).prefix(up)), ["B": .body, "S": .bodyShade, "L": .bodyLight])
+    c.hline(back ? l - 1 : l, back ? l + wide - 1 : l + wide, g, .plume)
+    if Int(k / 0.2) % 2 == 0 { c.set(back ? l - 1 : l + wide, g - 1, .plume) }
+}
+
+/// Drops thrown up as the shark bursts out.
+private func finSplash(_ c: inout Canvas, _ cx: Int, _ g: Int, _ k: Double) {
+    let s = k - 5.25
+    guard s > 0, s < 0.85 else { return }
+    for n in 0..<8 {
+        let far = Double(n / 2) + 1, x = (n % 2 == 0 ? 1 : -1) * (9 + far * 1.5 + s * (5 + far * 4.5))
+        let y = (26 + 4 * Double((n * 7) % 4)) * s - 23 * s * s
+        guard y > 0 else { continue }
+        let px = cx + Int(x.rounded()), py = g - Int(y.rounded())
+        c.set(px, py, n % 3 == 0 ? .plume : .confBlue)
+        if n % 3 != 1 { c.set(px, py - 1, .confBlue) }
+    }
 }
 
 /// The fallen log, `up` rows of it out of the ground, with its line round it.
