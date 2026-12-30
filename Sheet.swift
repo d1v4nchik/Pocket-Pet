@@ -321,7 +321,7 @@ func renderSheet(_ path: String, only: String? = nil) {
     w.hidden = true
     w.load()
     w.ui.world = w
-    w.ui.tab = tab >= 10 ? 3 : tab          // 11-13: Settings with a calendar way open
+    w.ui.tab = tab >= 10 ? 4 : tab          // 3: Focus, 4: Settings, 11-13: Settings with a calendar way open
     if tab >= 10 && tab < 20 { w.ui.calWay = tab - 10 }
     if tab == 30 { w.ui.tab = 1; w.ui.slot = .blanket }                                     // 30: the closet's blankets
     if tab >= 31 && tab <= 34 { w.ui.tab = 1; w.ui.touched = [.phones, .snack, .nightcap, .laptop][tab - 31] }       // 31-34: all of them, its headphones, snack, nightcap or laptop in use

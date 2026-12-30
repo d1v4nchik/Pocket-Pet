@@ -52,6 +52,8 @@ final class UIModel: ObservableObject {
     @Published var habitEvery = 0              // 0 = daily at habitTime
     @Published var habitTime = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
     @Published var waterDays = 7               // the Water chart: a week or a month
+    @Published var focusSpan = StudyBook.Span.week     // the Focus chart
+    @Published var openPage: String?           // the page Advanced Settings should turn to
     @Published var searching = false           // the Music tab's queue box is searching Spotify
     @Published var spotifySetup = false        // the steps to connect a Spotify account are open
 
@@ -502,7 +504,7 @@ struct AdvancedSettingsView: View {
     @State private var pane: String?
     init(m: UIModel, start: String = "Your pet") { self.m = m; _pane = State(initialValue: start) }
     static let panes = [("Pets", [("Your pet", "pawprint"), ("Behaviour", "figure.walk"), ("Sounds", "speaker.wave.2"), ("Looks", "paintpalette")]),
-                        ("Helping you", [("Water", "drop"), ("Reminders", "checklist"), ("Connections", "link")]),
+                        ("Helping you", [("Focus", "timer"), ("Water", "drop"), ("Reminders", "checklist"), ("Connections", "link")]),
                         ("Pocket Pet", [("App", "gearshape")])]
 
     var body: some View {
@@ -523,6 +525,7 @@ struct AdvancedSettingsView: View {
                     .navigationTitle(pane ?? "Your pet")
             }
             .frame(minWidth: 640, minHeight: 460)
+            .onChange(of: m.openPage) { p in if let p { pane = p; m.openPage = nil } }
         }
     }
 }
@@ -540,16 +543,17 @@ struct RootView: View {
             // several pets: the menu looks after the one you clicked or picked; your main pet otherwise
             let pet = world.pets.first { $0.id == m.focus } ?? main
             VStack(alignment: .leading, spacing: 14) {
-                // the same order on every tab; the Music tab just leaves out the snacks and toys
+                // the same order on every tab; the Music and Focus tabs just leave out the snacks and toys
                 header(world, pet)
                 nowPlaying(world)
-                if m.tab != 2 { actions(world, pet) }
+                if m.tab != 2 && m.tab != 3 { actions(world, pet) }
                 tabs
                 Group {
                     switch m.tab {
                     case 0: petsTab(world, main, pet)
                     case 1: closetTab(world, pet)
                     case 2: musicTab(world)
+                    case 3: focusTab(world)
                     default: settingsTab(world)
                     }
                 }
@@ -666,8 +670,8 @@ struct RootView: View {
                      selected: pet.following ? true : nil, size: 31, grouped: true) { world.fromMenu { pet.comeHere() } }
                 // stay in place, in three steps: roams, stays put (still grooms), reading (study mode)
                 Tile(img: world.iconImage(reading ? .book : still > 0 ? .anchor : .roam),
-                     help: reading ? "Reading with you (study mode). Click: roam again"
-                        : still > 0 ? "Stays put but still grooms. Click: read with you (study mode)" : "Roams around. Click: stay put",
+                     help: reading ? "Reading with you (focus mode). Click: roam again"
+                        : still > 0 ? "Stays put but still grooms. Click: read with you (focus mode)" : "Roams around. Click: stay put",
                      selected: still > 0 || reading ? true : nil, size: 31, grouped: true) { world.cycleStillness(for: pet); m.refresh() }
             }
         } }
@@ -915,7 +919,7 @@ struct RootView: View {
 
     var tabs: some View {
         HStack(spacing: 16) {
-            ForEach(Array(["Pets", "Closet", "Music", "Settings"].enumerated()), id: \.offset) { i, title in
+            ForEach(Array(["Pets", "Closet", "Music", "Focus", "Settings"].enumerated()), id: \.offset) { i, title in
                 Button { m.tab = i } label: {
                     VStack(spacing: 3) {
                         Text(title).font(.system(size: 12, weight: m.tab == i ? .semibold : .regular))
@@ -1541,6 +1545,7 @@ struct RootView: View {
     @ViewBuilder
     func pane(_ name: String, _ world: World) -> some View {
         switch name {
+        case "Focus": focusPane(world)
         case "Water": waterPane(world)
         case "Reminders": remindersPane(world)
         case "Sounds": soundsPane(world)

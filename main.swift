@@ -689,6 +689,39 @@ if let i = args.firstIndex(of: "--pets-shot"), i + 1 < args.count {
     }
     exit(0)
 }
+if let i = args.firstIndex(of: "--focus-shot"), i + 1 < args.count {
+    // the Focus tab, the small timer, the tasks window open, pointed at and folded, and the stats, with made-up tasks
+    // (nothing is saved): `PocketPet --focus-shot out.png [dark] [--season winter|none]`
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        plainGlass = true
+        let w = World()
+        w.hidden = true
+        w.load()
+        w.hidden = false
+        w.ui.world = w; w.ui.tab = 3
+        w.focus.showExample()
+        let hubs = (0..<4).map { n -> FocusHub in let h = FocusHub(world: w); h.showExample(n == 3); h.folded = n == 2; h.pointed = n == 1; return h }
+        let view = HStack(alignment: .top, spacing: 24) {
+            RootView(m: w.ui).background(Color(nsColor: .windowBackgroundColor))
+            VStack(spacing: 28) { FocusTasksView(hub: hubs[0]); FocusTasksView(hub: hubs[1]) }
+            VStack(alignment: .leading, spacing: 28) { FocusPillView(hub: hubs[0]); FocusPillView(hub: hubs[3]); FocusTasksView(hub: hubs[2]) }
+            Form { RootView(m: w.ui).focusPane(w) }.formStyle(.grouped).frame(width: 520, height: 640)
+        }
+        .padding(30).fixedSize().background(Color(red: 0.4, green: 0.47, blue: 0.56))
+        let win = NSWindow(contentRect: NSRect(x: -5000, y: 100, width: 1300, height: 800), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.appearance = NSAppearance(named: args.contains("dark") ? .darkAqua : .aqua)
+        win.contentView = NSHostingView(rootView: view)
+        win.setContentSize(win.contentView!.fittingSize)
+        win.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        if let v = win.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[i + 1]))
+        }
+    }
+    exit(0)
+}
 if let i = args.firstIndex(of: "--settings-shot"), i + 1 < args.count {
     _ = NSApplication.shared
     MainActor.assumeIsolated { renderSettingsWindow(args[i + 1], pane: i + 2 < args.count ? args[i + 2] : "Behaviour") }

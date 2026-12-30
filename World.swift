@@ -426,7 +426,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         lastPlay = t
         if studying {
             for p in pets where !p.inAir && p.mode != .held { p.forcedNap = false; p.begin(.study) }
-            pet.say(["STUDY TIME!"], 1.8)
+            pet.say(["FOCUS TIME!"], 1.8)
         } else {
             for p in pets where p.mode == .study { p.setMode(.idle); if p.family == .bat && p.edge == 0 { p.swoop(home: true) } }     // the bat flies back up
             pet.say(["BREAK TIME!"], 1.6); pet.hearts(2)
@@ -449,6 +449,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var statusItem: NSStatusItem!
     let popover = NSPopover()
     let ui = UIModel()
+    private(set) lazy var focus = FocusHub(world: self)     // the Focus tab: timer and tasks
     weak var popoverPet: Pet?
     /// Several pets at once (a setting): your pet, plus up to four companions picked in the Pets tab (or everyone: `goCrazy`).
     var multiPets = false
@@ -629,6 +630,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             self.nextAudioScan = 0; self.checkMedia(fresh: false)
         }
         checkSystem()
+        focus.start()
     }
 
     private func pause(_ on: Bool) {
@@ -1522,6 +1524,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         let now = Self.screenWatched?() ?? false
         guard now != sharing else { return }
         sharing = now
+        focus.show()
         if now && !hidden {
             let (tip, below) = pet.bubbleTip()
             askCard.show(AskView(title: "Sharing your screen?", detail: "Hide \(pet.name) until you stop sharing?", yes: "Hide", no: "Stay",
@@ -1759,7 +1762,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         p.ownStudying = on; p.ownStillness = 0
         if on {
             if !p.inAir && p.mode != .held { p.forcedNap = false; p.begin(.study) }
-            p.say(["STUDY TIME!"], 1.8)
+            p.say(["FOCUS TIME!"], 1.8)
         } else {
             if p.mode == .study { p.setMode(.idle); if p.family == .bat && p.edge == 0 { p.swoop(home: true) } }
             p.say(["BREAK TIME!"], 1.6); p.hearts(2)
@@ -1793,9 +1796,9 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var advancedWindow: NSWindow?
 
     /// Opens Advanced Settings in a window of its own (brought forward if it's already open).
-    func openAdvanced() {
+    func openAdvanced(_ page: String? = nil) {
         closePopover()
-        if advancedWindow == nil { advancedWindow = makeAdvancedWindow() }
+        if advancedWindow == nil { advancedWindow = makeAdvancedWindow(page) } else { ui.openPage = page }
         NSApp.activate(ignoringOtherApps: true)
         advancedWindow?.makeKeyAndOrderFront(nil)
         DispatchQueue.main.async { [weak self] in self?.advancedWindow?.makeFirstResponder(nil) }      // not straight into the name field
@@ -1808,14 +1811,14 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     }
 
     /// A standard settings window: title bar, sidebar up to the top like System Settings, resizable.
-    func makeAdvancedWindow() -> NSWindow {
+    func makeAdvancedWindow(_ page: String? = nil) -> NSWindow {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 660),       // most pages fit without scrolling
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Advanced Settings"
         w.isReleasedWhenClosed = false
         w.toolbar = NSToolbar()
         w.toolbarStyle = .unified
-        w.contentView = NSHostingView(rootView: AdvancedSettingsView(m: ui))
+        w.contentView = NSHostingView(rootView: AdvancedSettingsView(m: ui, start: page ?? "Your pet"))
         w.contentMinSize = NSSize(width: 640, height: 460)
         w.setFrameAutosaveName("AdvancedSettingsTall")
         if !w.setFrameUsingName("AdvancedSettingsTall") { w.center() }
