@@ -7,7 +7,7 @@ enum Mode {
          idle, walk, typing, watching, listening, yawning, sleeping, waking, catnap,
          eating, refusing, ball, tired, butterfly, vocal, angry, petted, beg, zoomies, hunt, agenda,
          social,                                 // doing something with another pet (Social.swift)
-         call,                                   // you're on a call: crashing it, or its own meeting in a box (Calls.swift)
+         cheer,                                  // your call's over: hooray (Calls.swift)
          party,                                  // New Year's Eve: the countdown and the cheer (Countdown.swift)
          study                                   // study mode: reading a book (thinking hard now and then, dozing off)
 }
@@ -38,7 +38,7 @@ enum FlyGoal { case wander, land }
 private let edgeAngle: [CGFloat] = [0, -.pi / 2, .pi, .pi / 2]
 
 private let groundModes: Set<Mode> = [.typing, .watching, .listening, .yawning, .sleeping, .waking, .catnap,
-                                      .tired, .beg, .zoomies, .hunt, .walk, .refusing, .agenda, .social, .study, .party, .call]
+                                      .tired, .beg, .zoomies, .hunt, .walk, .refusing, .agenda, .social, .study, .party, .cheer]
 
 struct PetRecord: Codable {
     var id: String
@@ -219,10 +219,8 @@ final class Pet {
     var tagShows = ""
     var socialGoal: CGFloat?, socialSpeed: CGFloat = 36, socialRun = false
     var game: Game?, stage = 0, stageT = 0.0, stageLen = 0.0, gameT = 0.0, lastDT = 0.0, legs = 0, rounds = 1, plot = 0
-    var seated = false, popT = 0.0
-    var boxWanted: BoxMode?          // you're leaving, so it is too
-    var callOut = false              // out of the meeting box for this call: you took it out, or sent it off to a movie
-    var callAct = CallAct()           // what it's up to while you're on a call
+    var seated = false, popT = 0.0, munchAt = 0.0           // (munchAt: resting between bites until then)
+    var cheerWait = 0.0, cheerSays = false
     // the tortoise's balloons: when each one pops (never, until it does), whether you've popped them all and it's falling,
     // from high enough to come down like a comet, and a click that went into popping one
     var popAt: [Double] = [], tumbling = false, comet = false, poppedOne = false
@@ -302,7 +300,7 @@ final class Pet {
         guard inPlace else { return true }
         switch m {
         case .typing: return world.stillTyping
-        case .watching: return world.stillWatching || world.movieNight
+        case .watching: return world.stillWatching
         case .listening: return world.stillMusic
         default: return true
         }
@@ -311,7 +309,7 @@ final class Pet {
     private var heldSince: Double?         // when it came to a complete stop for an open menu or card
     var drawnEdge = -1
     /// Holds still while any of its menus or cards is open, so they stay with it.
-    var frozen: Bool { world.popoverPet === self || world.cardOpen }
+    var frozen: Bool { world.popoverPet === self || world.menuOpen }
 
     // mouse
     var downAt: CGPoint?, grab = CGPoint.zero, dragging = false
@@ -398,7 +396,7 @@ final class Pet {
         if mode == .watching && moving { return 30 }      // the quick dash to its seat: smooth, and only for a second
         if balloons { return 20 }                         // popping: two seconds of it
         if mode == .social && running { return 30 }       // a chase: a few seconds of it, and it's fast
-        if mode == .call && !moving { return callFPS }
+        if mode == .cheer { return 30 }
         if inAir || running { return family == .bat && inAir ? 30 : 20 }      // a bat's quick wing beats need more frames
         if moving { return 15 }                           // its pixels are 4 pt wide, so walking looks the same at 15
         switch mode {
@@ -413,6 +411,7 @@ final class Pet {
         if mode == .watching && !inAir {
             // popcorn: munching and the scoop to the mouth get even frames (the mouth moves 6 times a second), the
             // still stretches in between barely any
+            if snacking && t < munchAt && particles.isEmpty { return t > nextBlink - 0.5 || t < blinkUntil + 0.1 ? 10 : 2 }      // still, but for a blink
             let cyc = popT.truncatingRemainder(dividingBy: 3.4)
             return cyc < 1.0 || cyc > 1.9 ? 12 : (particles.isEmpty ? 6 : 12)
         }
@@ -762,7 +761,7 @@ final class Pet {
         updateParticles(dt)
         let old = canvas.px
         // (a blink, a landing or getting up is finished first, so it never stops halfway through one)
-        if live || hopY > 0 || hopV != 0 || t < blinkUntil || t < transitionUntil || t - landedAt < 0.2 || !popAt.isEmpty || mode == .call { heldSince = nil }
+        if live || hopY > 0 || hopV != 0 || t < blinkUntil || t < transitionUntil || t - landedAt < 0.2 || !popAt.isEmpty { heldSince = nil }
         else if heldSince == nil { heldSince = t }
         stoppedAt = heldSince
         renderCanvas()
@@ -783,7 +782,6 @@ final class Pet {
 
     func environmentChanged() {
         guard mode != .held else { return }
-        if mode == .call { if !boxed { callMoved() }; return }                 // (the box looks after itself)
         if ceilingMode {
             guard edge != 2 || mode == .drift else { return }
             if family == .bat {
@@ -892,7 +890,7 @@ final class Pet {
             return
         }
         guard m != mode else { return }
-        if mode == .call && quitCall(for: m) { return }
+        if mode == .cheer { hopY = 0 }
         if act == .habit { act = isBird || family == .bat ? .stand : .sit; actT = 0; actDur = 2 }       // cut off: it doesn't pick up in the middle of it later
         shuffleTo = nil; leavingBox = false; chasing = false
         let floorPlay = mode == .social && edgeWalker
@@ -915,7 +913,7 @@ final class Pet {
         case .watching:
             seated = false; seatLeft = nil; seatX = nil; watchingSince = t
             if !inAir { spawnBang() }          // a "!" the moment it notices, before it runs over
-            nextReact = t + rnd(30, 60)
+            nextReact = t + rnd(30, 60); munchAt = 0
         case .ball:
             kicks = 0
         case .zoomies:
@@ -994,8 +992,7 @@ final class Pet {
     func think(_ dt: Double) {
         if t < scaredUntil && mode != .held { moving = false; return }     // too frightened to do anything else yet
         if world.partyClock.left < 15 && party(dt) { return }
-        if mode == .call { callThink(dt); return }
-        if (world.call.on || boxWanted != nil) && joinCall() { return }
+        if mode == .cheer { cheerThink(dt); return }
         if following { follow() }
         if inPlace && leaveTypingBox(dt) { return }
         // "completely still": one calm pose (it still blinks) until you switch it off, put it to sleep or pick it up;
@@ -1095,7 +1092,7 @@ final class Pet {
                 act = isBird ? .stand : .sit; actT = 0; actDur = rnd(2, 4)
             }
         case .watching: watchThink(dt)
-        case .party, .call: break                         // (looked after above)
+        case .party, .cheer: break                         // (looked after above)
         case .listening: listenThink(dt)
         case .yawning:
             if startledByMusic() { return }
@@ -1778,6 +1775,8 @@ final class Pet {
         }
     }
 
+    /// Sat with its snack while you're on a call, with nothing to watch.
+    var snacking: Bool { mode == .watching && world.videoPID == nil && world.call.on }
     /// Watches videos under its blanket.
     var cozyMovie: Bool { outfit.wrapped }
     /// Watches them calmly, a sip or a bite now and then, instead of munching all the time.
@@ -1792,11 +1791,11 @@ final class Pet {
     func watchThink(_ dt: Double) {
         if world.typingNow { begin(.typing); return }
         if !world.videoPlaying && t - world.lastVideoSeen > 1.5 {      // paused: done watching within a couple of seconds
-            say(["THAT WAS FUN!"], 2.2)
+            if t - world.lastVideoSeen < 10 { say(["THAT WAS FUN!"], 2.2) }          // (not after a call)
             setMode(.idle)
             return
         }
-        if let f = world.seatBy {
+        if let f = world.videoFrame, !snacking {
             let r = world.xRange(margin)
             // near the bottom corner of the video nearest to it (chosen once, so it doesn't change its mind), on the first
             // free spot from there: not on another pet that's watching, nor on one that's asleep. It keeps its seat, and
@@ -1823,11 +1822,16 @@ final class Pet {
         } else {
             seated = true
         }
+        if snacking && t < munchAt { return }
         let before = popT.truncatingRemainder(dividingBy: 3.4)
         popT += dt
         let cyc = popT.truncatingRemainder(dividingBy: 3.4)
         if before < 2.05 && cyc >= 2.05 && !sipsMovie && chance(0.35) {
             spawn(.kernel, localX(cx + (isBird ? 12 : [.sheep, .turtle, .bat].contains(species) ? 4 : 10)), Double(chh - 12), vx: Double(facing) * rnd(2, 6), vy: -rnd(8, 12), life: 1.6, g: 30, size: Snack.allCases.firstIndex(of: outfit.gear?.snack ?? .cocoa) ?? 0)
+        }
+        if snacking {                              // a call can be long: a few bites, then a rest, and no remarks
+            if before < 1.2 && cyc >= 1.2 && !sipsMovie { munchAt = t + rnd(4, 9) }
+            return
         }
         if t > nextReact {
             nextReact = t + rnd(40, 100)
@@ -2105,8 +2109,7 @@ final class Pet {
             if mode == .social, pal === h { endSocial() }        // and the scene ends with it
         }
         if family == .bat && mode == .social { hoverStep(dt); return }
-        if mode == .call { return }                              // (it looks after where it is itself)
-        if hopV != 0 || hopY > 0 {
+        if mode != .cheer && (hopV != 0 || hopY > 0) {
             // a crouch to gather itself (not when it's startled), then up, with time running slower towards the top so it
             // hangs there a moment: as high and as far as ever, only never rushed
             hopTop = max(hopTop, abs(hopV))
@@ -2602,8 +2605,6 @@ final class Pet {
         }
         if !dragging && hypot(m.x - d.x, m.y - d.y) > 9 {     // a slightly wobbly click is still a click
             dragging = true
-            world.boxCard.hide()
-            if world.call.on { callOut = true }                      // you took it out of the meeting
             hopY = 0; hopV = 0; leapV = 0; shake = 0; lastDir = 0
             forcedNap = false; afterLand = nil
             releaseFood()
@@ -2655,9 +2656,7 @@ final class Pet {
                 let job = DispatchWorkItem { [weak self] in
                     guard let self else { return }
                     if self.world.notice != nil { self.world.openNotice(); return }     // the bell is ringing: go there
-                    let onCall = self.mode == .call             // (its box answers with the wheel; no music card on top)
-                    self.clicked()
-                    if !onCall { self.world.petClicked() }
+                    self.clicked(); self.world.petClicked()
                 }
                 pendingClick = job
                 DispatchQueue.main.asyncAfter(deadline: .now() + min(NSEvent.doubleClickInterval, 0.3), execute: job)
@@ -2674,7 +2673,6 @@ final class Pet {
             vx = 0; vy = 0
         }
         apexY = y
-        if let box = world.meetingBox, box.holds(CGPoint(x: x, y: y + 8 * s)) || box.holds(CGPoint(x: x, y: y - 8 * s)) { callOut = false }      // and dropped on the box: back in
         if species == .rat, let sheep = sheepUnder() { hopOnto(sheep); return }      // dropped on the sheep: up it goes
         if isBird {
             inAir = true
@@ -2719,8 +2717,8 @@ final class Pet {
             say(["WHEE!"], 0.9); return
         case .eating:
             hearts(1); say(["NOM!"], 0.8); return
-        case .call:                                    // in the box: that closes. Otherwise hearts, and no noise: you're on a call
-            if seated, let box = world.meetingBox { box.clicked() } else { hearts(2) }
+        case .cheer:
+            hearts(2)
             return
         case .landing, .dizzy, .waking:
             spawnBang(); world.synth.play(species.vocal.sound); return
@@ -2784,7 +2782,6 @@ final class Pet {
         }
         // a little extra margin once inside, so the edge never flickers
         let inside = r.insetBy(dx: mouseInside ? -8 : -2, dy: mouseInside ? -8 : -2).contains(Pet.testMouse ?? NSEvent.mouseLocation)
-            && !(mode == .call && callAct.covering)      // sat in front of your call: every click is the call's
             && seeThrough < 0.5             // faded in front of what you're typing: clicks go to the text
             && !booping                     // its nose is right by your cursor: your clicks still go where you're pointing
         mouseInside = inside
@@ -2860,7 +2857,7 @@ final class Pet {
                 p.eyes = .happy; p.mouth = .open; p.headDY = 0
             }
         case .party: partyPose(&p, blink: blink)
-        case .call: callPose(&p, blink: blink)
+        case .cheer: cheerPose(&p)
         case .watching:
             if moving { break }
             if cozyMovie {
@@ -3674,7 +3671,6 @@ final class Pet {
             c = up
         }
         head = (mirrored ? 2 * cx - a.headX : a.headX, a.headTop - lift)
-        if mode == .call { measureCall(c, a) }
         hitCells = c.bounds()
         if species == .sheep && (room > 0 || !cloudsLeft.isEmpty) { drawHopClouds(&c, room: room) }
         if species == .sheep { drawGrass(&c, pose.graze, mirrored: mirrored) }
@@ -3688,7 +3684,6 @@ final class Pet {
         c.outline()
         c.finishLines()
         tuckIntoWool(&c)
-        if mode == .call { veilCall(&c) }
         if comet && burning > 0 {                            // the glow goes behind it, with no border
             let k = turtleKnot(cx: cx, g: g), v = max(1, hypot(vx, vy))
             drawComet(&c, x: mirrored ? 2 * cx - k.x : k.x, y: k.y + 6 - lift, grow: burning, back: (Double(-vx / v), Double(vy / v)), t: t)

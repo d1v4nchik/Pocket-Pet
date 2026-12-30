@@ -65,8 +65,7 @@ extension Pet {
         guard room.ahead > 0, edge == 0 else { return true }
         let right = (f > 0 ? room.ahead : room.behind) * s, left = (f > 0 ? room.behind : room.ahead) * s, a = area()
         guard x + right <= a.maxX, x - left >= a.minX else { return false }
-        var others = world.pets.filter { $0 !== self && !$0.boxed && abs($0.y - y) < 40 * s }.map { ($0.x, $0.bodyHalf) }
-        if let box = world.meetingBox, abs(y - box.floor) < 30 { others.append((box.x, box.half)) }
+        var others = world.pets.filter { $0 !== self && abs($0.y - y) < 40 * s }.map { ($0.x, $0.bodyHalf) }
         return !others.contains { $0.0 >= x ? $0.0 - $0.1 < x + right && right > 0 : $0.0 + $0.1 > x - left && left > 0 }
     }
 
@@ -79,7 +78,7 @@ extension Pet {
         let w = world
         return t > nextHabit && t > Pet.habitsRest && modeT > (flyMode ? 1.4 : 4) && !inAir && grounded && stillness < 2 && !following
             && (family == .bat ? edge == 2 : edge == 0 && !wallMode && !ceilingMode) && energy > 30 && fullness > 25
-            && !mouseInside && !w.menuOpen && !w.cardOpen && !w.typingNow && !w.sharing && w.idleSecs < 90
+            && !mouseInside && !w.menuOpen && !w.typingNow && !w.sharing && w.idleSecs < 90
             && !w.pets.contains { $0 !== self && ($0.visiting === self || $0.mode == .idle && $0.act == .habit) }
     }
 

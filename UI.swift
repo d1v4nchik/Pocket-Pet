@@ -618,15 +618,15 @@ struct RootView: View {
         switch pet.mode {
         case .sleeping, .yawning, .catnap: return "sleeping"
         case .typing: return "typing with you"
-        case .watching: return "watching with you"
+        case .watching: return pet.snacking ? "snacking through your call" : "watching with you"
         case .listening: return "listening to \(world.musicApp.isEmpty ? "music" : world.musicApp)"
         case .eating: return "munching"
         case .ball, .butterfly, .zoomies, .hunt: return "playing"
         case .held: return "being held"
         case .glide: return "floating down"
         case .party: return world.sky.kind == .sunrise ? "watching the sunrise" : "celebrating"
+        case .cheer: return "celebrating"
         case .fly: return "flying"
-        case .call: return pet.callAct.scene == .box ? (pet.callAct.sign == .leaving ? "minding your spot" : "in a meeting") : "on a call with you"
         default:
             if pet.fullness < 25 { return "hungry" }
             if pet.energy < 25 { return "sleepy" }

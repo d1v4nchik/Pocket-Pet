@@ -106,7 +106,7 @@ extension Pet {
     func crowding(tight: Bool = false) -> Pet? {
         guard !inAir, grounded else { return nil }
         return world.pets.first { o in
-            guard o !== self, o !== pal, !o.moving, !o.boxed, o.edge == edge, tight || !(isAsleep && o.isAsleep), shouldYield(to: o),
+            guard o !== self, o !== pal, !o.moving, o.edge == edge, tight || !(isAsleep && o.isAsleep), shouldYield(to: o),
                   let d = trackGap(to: o) else { return false }
             let near = bodyHalf + o.bodyHalf + 2 * world.scale
             return abs(d) < near * (tight ? 0.6 : 1)
@@ -169,12 +169,10 @@ extension Pet {
 
     /// Where the other pets are along the track from here, and how far to stay from each.
     func petsAlong() -> [(at: CGFloat, need: CGFloat)] {
-        var out: [(at: CGFloat, need: CGFloat)] = world.pets.compactMap { o in
-            guard o !== self, !o.boxed, let d = trackGap(to: o, heading: true) else { return nil }
+        world.pets.compactMap { o in
+            guard o !== self, let d = trackGap(to: o, heading: true) else { return nil }
             return (d, bodyHalf + o.bodyHalf + 6 * world.scale)
         }
-        if let box = world.meetingBox, !wallMode, edge == 0, abs(y - box.floor) < 30 { out.append((box.x - x, box.half + bodyHalf)) }
-        return out
     }
 
     /// The step nearest to `want` that keeps clear of everything in `taken` (nil: there's no room anywhere).
@@ -244,7 +242,7 @@ extension Pet {
         let settling: Bool
         switch mode {
         case .typing, .listening, .study, .yawning: settling = true
-        case .watching: settling = world.seatBy == nil            // with a video on screen they have seats
+        case .watching: settling = world.videoFrame == nil            // with a video on screen they have seats
         case .ball: settling = !chasing && world.ballChaser() !== self
         default: settling = false
         }

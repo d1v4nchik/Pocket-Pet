@@ -318,11 +318,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var nextUpdateCheckAt = Date().addingTimeInterval(20)     // by the real clock, so naps and sleep don't delay it
     private var hotKey: EventHotKeyRef?
     var notice: Notice?                 // what the bell is ringing for
-    var menuOpen: Bool { cardOpen || boxCard.visible }
-    /// ...any of them but the wheel, which is only about one pet.
-    var cardOpen: Bool { popover.isShown || agendaCard.visible || musicCard.visible || bellCard.visible || waterCard.visible || habitCard.visible }
-    /// The box they're all in while you're on a call (MeetingBox.swift).
-    var meetingBox: MeetingBox?
+    var menuOpen: Bool { popover.isShown || agendaCard.visible || musicCard.visible || bellCard.visible || waterCard.visible || habitCard.visible }
     var bellOn = true
     var bellTabs = true                 // also watch browser tabs (Safari, Chrome-based)
     private var lastRing = -100.0
@@ -375,7 +371,6 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     private var awakeSince: [pid_t: Date] = [:]        // when each of them began keeping the screen awake
     /// You're on a call (Calls.swift): which apps have the microphone open, and which are connected to other people.
     var call = CallWatch()
-    var lastCall: (pid: pid_t, at: Double, todo: [CallScene]) = (0, -1000, [])
     let mic = MicWatch()
     private var micApps: [String] = [], peers: [pid_t] = []
     /// A video only counts once it's still there a moment later, so a blip (a sound that happened to play while a page
@@ -389,7 +384,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     var fullscreen = false
     /// Fullscreen for anything but a video: pets head for the top edge. Fullscreen videos (YouTube...) keep them at the
     /// bottom, sitting in the black bar to watch; a short pause in the video doesn't send them back up.
-    var fullscreenApp: Bool { fullscreen && !(videoPlaying || t - lastVideoSeen < 20) }
+    var fullscreenApp: Bool { fullscreen && !(videoPID != nil || t - lastVideoSeen < 20) }
     /// In a fullscreen app the pet goes up to the top edge (climbing, or flying for birds), or stays at the bottom.
     var fullscreenClimb = true
     var fullscreenUp: Bool { fullscreenApp && fullscreenClimb }
@@ -430,8 +425,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         studying.toggle()
         lastPlay = t
         if studying {
-            movieNight = false
-            for p in pets where !p.inAir && p.mode != .held && p.mode != .call { p.forcedNap = false; p.begin(.study) }
+            for p in pets where !p.inAir && p.mode != .held { p.forcedNap = false; p.begin(.study) }
             pet.say(["STUDY TIME!"], 1.8)
         } else {
             for p in pets where p.mode == .study { p.setMode(.idle); if p.family == .bat && p.edge == 0 { p.swoop(home: true) } }     // the bat flies back up
@@ -440,7 +434,6 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     }
     var volumes: [String: Double] = [:]  // Synth.categories (and "all") -> 0...1
     let habitCard = FloatingCard()
-    let boxCard = FloatingCard()         // the wheel of the meeting box
     var habits: [Habit] = []
     private var habitActive: [UUID: Double] = [:], habitSnoozed: [UUID: Double] = [:], showingHabit: UUID?
     private var notifiedPlaying: Bool?       // what Spotify/Music last told us
@@ -482,12 +475,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     var typingNow: Bool { recentKeys.count >= 3 }
     var typingRecently: Bool { t - lastKeyT < 4 }
-    var videoPlaying: Bool { videoPID != nil || movieNight }
-    /// You picked Movie yourself, for one the app can't tell is playing: they watch until you pick something else (or, if
-    /// it's forgotten, for four hours).
-    var movieNight = false, movieUntil = 0.0
-    /// The video's window, which the pets sit by. Without one they watch from where they are.
-    var seatBy: CGRect? { videoPID == nil && movieNight ? nil : videoFrame }
+    /// A call is movie time too: they sit down with their snacks.
+    var videoPlaying: Bool { videoPID != nil || call.on }
     /// Any mix of a private calendar link, a Google sign-in and the Mac's own calendars, all shown together.
     var useMacCalendar = true
     var macCalendarOn: Bool { useMacCalendar && macCal.authorized && !macCal.accounts.isEmpty }
@@ -604,8 +593,8 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
         // Clicks reach the pet the moment the cursor is over it (and pass through as soon as it leaves),
         // whatever the frame rate: mouse moves are cheap events, not polling.
-        NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in self?.pets.forEach { $0.updateHover() }; self?.meetingBox?.hover() }
-        NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] e in self?.pets.forEach { $0.updateHover() }; self?.meetingBox?.hover(); return e }
+        NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in self?.pets.forEach { $0.updateHover() } }
+        NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] e in self?.pets.forEach { $0.updateHover() }; return e }
         // The calendar and music cards close like menus: on any click outside them (mouse clicks need no permission).
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in self?.clickedOutsideCards(onPet: false) }
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
@@ -672,7 +661,6 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         partyClock.look(t, on: seasonalLooks && Season.newYear.isOn)
         sky.update(dt, self)
         updateStats(dt)
-        updateBox(dt)
         if !hidden { for p in pets { p.step(dt) } }
         for it in items where !it.gone { it.update(dt, world: self) }
         items.removeAll { $0.gone }
@@ -705,8 +693,6 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             if !menuOpen && !sharing && !askCard.visible && !hidden && pet.mode != .held && idleSecs < 90 { remindWater() }
         }
         if waterCard.visible && (t > waterCard.until || hidden) { snoozeWater(quietly: true) }
-        if movieNight && t > movieUntil { movieNight = false }
-        if boxCard.visible && (t > boxCard.until || hidden) { boxCard.hide() }
         if habitCard.visible && (t > habitCard.until || hidden), let id = showingHabit { answerHabit(id, false) }
         if bellCard.visible && (t > bellCard.until || hidden) { dismissBell() }
         if toast.visible && t > toast.until { toast.hide() }
@@ -742,7 +728,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         // Only run as fast as the pet needs right now.
         guard !paused else { return }
         let busyItems = items.contains { !$0.resting }
-        let want = hidden ? 1 : max(pets.map(\.wantsFPS).max() ?? 8, busyItems ? 20 : 0, sky.fps, meetingBox?.fps ?? 0)
+        let want = hidden ? 1 : max(pets.map(\.wantsFPS).max() ?? 8, busyItems ? 20 : 0, sky.fps)
         if want > fps { schedule(want); lowSince = t }
         else if want < fps { if t - lowSince > 0.5 { schedule(want) } }
         else { lowSince = t }
@@ -1267,7 +1253,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     /// A single click on the pet while Spotify plays shows the mini player (after a beat, so a double-click can still open the agenda).
     func petClicked() {
-        guard musicPlaying && player.running && !boxCard.visible else { return }
+        guard musicPlaying && player.running else { return }
         if musicCard.visible { musicCard.hide() } else { showMusicCard() }
     }
 
@@ -1772,8 +1758,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     func study(_ p: Pet, _ on: Bool) {
         p.ownStudying = on; p.ownStillness = 0
         if on {
-            movieNight = false
-            if !p.inAir && p.mode != .held && p.mode != .call { p.forcedNap = false; p.begin(.study) }
+            if !p.inAir && p.mode != .held { p.forcedNap = false; p.begin(.study) }
             p.say(["STUDY TIME!"], 1.8)
         } else {
             if p.mode == .study { p.setMode(.idle); if p.family == .bat && p.edge == 0 { p.swoop(home: true) } }
@@ -2067,7 +2052,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
     func clickedOutsideCards(onPet: Bool) {
         guard !onPet else { return }
         let m = NSEvent.mouseLocation
-        for card in [agendaCard, musicCard, boxCard] where card.visible && !card.frame.contains(m) { card.hide() }
+        for card in [agendaCard, musicCard] where card.visible && !card.frame.contains(m) { card.hide() }
         if waterCard.visible && waterCard.until - t > 3 && !waterCard.frame.contains(m) { snoozeWater(quietly: true) }
         if habitCard.visible && !habitCard.frame.contains(m), let id = showingHabit { answerHabit(id, false) }
     }
@@ -2388,17 +2373,6 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         }
         img.isTemplate = !dot
         return img
-    }
-
-    /// The meeting box's wheel (MeetingBox.swift): what they should do, all of them or the one whose turn it is.
-    func showWheel() {
-        guard let box = meetingBox else { return }
-        agendaCard.hide(); musicCard.hide()
-        let one = together ? nil : wheelPets.first
-        boxCard.show(BoxPicker(world: self, now: wheelMode, pet: one, pick: { [weak self] m in
-            self?.boxCard.hide()
-            if let m { self?.pickMode(m) }
-        }), tip: CGPoint(x: box.x, y: box.rim + 22 * scale), below: false, until: t + 60)
     }
 
     // MARK: Pictures for the panel (in grayscale, to match the black-and-white panel, unless you turn on Colourful icons)
