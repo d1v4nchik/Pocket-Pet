@@ -1351,9 +1351,9 @@ private func drawSleepingFox(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     return Anchors(headX: ox + 5, headTop: oy + 2, headW: 9, eyes: [(ox + 2, oy + 4), (ox + 7, oy + 4)], profile: false, neck: (ox + 5, oy + 6))
 }
 
-/// Sitting facing you, after the reference picture: head tipped, one eye squeezed shut, a big white bib down to a
+/// Sitting facing you, after the reference picture: head tipped, both eyes open with a shine, a big white bib down to a
 /// point between the dark front legs, a haunch to one side and the tail curled up on the other with its white tip.
-/// O fur, W white, M legs and ear edges, K lines.
+/// O fur, W white, M legs and ear edges, K lines, E eyes and nose, H the shine.
 private let foxFrontSit = [
     ".........W...........",
     ".........WW..........",
@@ -1362,11 +1362,11 @@ private let foxFrontSit = [
     ".WWWM...OWWO.........",
     "..WWWMOOOOWO.........",
     "..WWWOOOOOOO.........",
-    "..WWOOOOOKKO.........",
-    "..WWOOOOOMKOO........",
-    "...OKKKOOMKWO........",
-    "...OOMKOOOWWW........",
-    "...OWWWKKWWWO........",
+    "..WWOOOOOHEO.........",
+    "..WWOOOOOEEOO........",
+    "...OHEOOOOOWO........",
+    "...OEEOOOOWWW........",
+    "...OWWWEEWWWO........",
     "....WWWWWWWWO........",
     "....OWWWWWWWO...WW...",
     "....OWWWWWWWO...WWW..",
@@ -1383,10 +1383,9 @@ private let foxFrontSit = [
 
 private func drawFrontSitFox(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     let ox = cx - 10, oy = c.h - 2 - (foxFrontSit.count - 1)
-    c.sprite(ox, oy, foxFrontSit, ["O": .body, "W": .belly, "M": .markShade, "K": .outline])
-    if [.closed, .half, .happy].contains(p.eyes) {                       // a blink: the open eye squeezes shut too
-        for (x, y) in [(9, 7), (10, 7), (9, 9), (10, 9)] { c.set(ox + x, oy + y, .body) }
-        c.hline(ox + 9, ox + 10, oy + 8, .outline)
+    c.sprite(ox, oy, foxFrontSit, ["O": .body, "W": .belly, "M": .markShade, "K": .outline, "E": .eye, "H": .eyeHi])
+    if [.closed, .half, .happy].contains(p.eyes) {                       // a blink: just the lower lids
+        c.hline(ox + 4, ox + 5, oy + 9, .body); c.hline(ox + 9, ox + 10, oy + 7, .body)
     }
     if p.blush { c.set(ox + 3, oy + 10, .blush); c.set(ox + 12, oy + 10, .blush) }
     // its glasses, made for this face: the head is tipped, so the right lens sits two rows higher than the left, each
