@@ -1666,6 +1666,7 @@ final class Pet {
             if onLedge {
                 vx = 0; vy = 0; y = ledgeY
                 let pad = floating.flatMap { $0.isPad ? $0 : nil }
+                if pad == .pillow { x += (cloudX - x) * min(1, fdt * 14) }        // right into the middle of it
                 if let pad, t <= perchUntil { y -= CGFloat(max(0, pad.padSag(t - cloudLandT))) * s }        // down with it and up again
                 if t > perchUntil {                                   // spring off, down the other way
                     onLedge = false
@@ -3082,6 +3083,14 @@ final class Pet {
             // on a ledge: knees bent as it lands, then standing to look down for the next one
             // (goats come down front hooves first, using their front legs as brakes: reaching down as it drops,
             // knees bending as it lands, a moment to steady itself, then it looks down for the next ledge)
+            if onLedge && floating == .pillow {
+                // it flops down into the cushion, legs and all, and gets up again as that pushes back
+                let k = t - cloudLandT, left = perchUntil - t
+                p.stance = k < 0.05 || left < 0.07 ? .crouch : .lie
+                p.eyes = k < 0.05 ? .open : .happy
+                p.bob = nestle > 0.8 ? 1 : 0; p.mouth = .closed
+                break
+            }
             if onLedge { p.stance = perchUntil - t > (floating?.isPad == true ? 0.1 : 0.2) ? .crouch : .stand; p.eyes = floating?.isPad == true ? .happy : .open }
             else {
                 p.stance = .leap
@@ -3694,6 +3703,13 @@ final class Pet {
         danceFrame(&c, a, cx: cx, pose)                                     // dancing to the music
         if species == .sheep { drawHatInPlay(&c, pose, a, cx: cx) }
         if mirrored { c.mirror(around: cx) }
+        if nestle > 0 {
+            // sunk into the cushion: its front comes up over Puff's tummy, a bit further at the sides
+            for xx in 0..<cw {
+                let d = Double(abs(xx - cx)) / 12, up = Int((nestle * (2.6 + 1.6 * d * d)).rounded())
+                for r in (g - up + 1)..<chh { c.set(xx, r, .clear) }
+            }
+        }
         clearHabit(&c)
         if underSnow { c = Canvas(cw, chh) }
         // hopping down onto clouds: the window reaches further down so the cloud under it fits, and the pet is
@@ -3734,6 +3750,12 @@ final class Pet {
         let k = t - cloudLandT
         if floating?.isPad == true { return 0 }                  // (the whole of Puff goes down with it)
         return k < 0.06 ? 1 : k < 0.18 ? 2 : k < 0.26 ? 1 : 0
+    }
+
+    /// How deep Puff is in its cushion: 0 on top of it, 1 right in.
+    var nestle: Double {
+        guard species == .sheep, onLedge, let pad = floating, pad == .pillow else { return 0 }
+        return max(0, pad.padSag(t - cloudLandT)) / pad.spring.deep
     }
 
     func drawHopClouds(_ c: inout Canvas, room: Int) {
