@@ -112,7 +112,7 @@ func renderSheet(_ path: String, only: String? = nil) {
     }
     if only == "necks" {               // every pet side on, in each neckwear
         for sp in Species.lineup {
-            for n in sp.neckwear where n != .none {
+            for n in Neckwear.allCases where n != .none {
                 add(n.rawValue.uppercased(), sp) { $0.outfit = Outfit(neck: n); $0.stance = .walk; $0.phase = 1 }
             }
         }

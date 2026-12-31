@@ -1263,7 +1263,7 @@ struct RootView: View {
             switch k {
             case .hat: grid(Hat.allCases, own.hat, title, { world.accessoryImage(Outfit(hat: $0)) }) { h in pick(world, pet, k) { $0.hat = h } }
             case .glasses: grid(Glasses.allCases, own.glasses, title, { world.accessoryImage(Outfit(glasses: $0)) }) { g in pick(world, pet, k) { $0.glasses = g } }
-            case .neck: grid(pet.species.neckwear, own.neck, title, { world.accessoryImage(Outfit(neck: $0)) }) { n in pick(world, pet, k) { $0.neck = n } }
+            case .neck: grid(Neckwear.allCases, own.neck, title, { world.accessoryImage(Outfit(neck: $0)) }) { n in pick(world, pet, k) { $0.neck = n } }
             case .phones: grid(Phones.allCases, gear.phones, title, { world.phonesImage($0) }) { h in pick(world, pet, k) { $0.wear { $0.phones = h } } }
             case .laptop: grid(Laptop.allCases, gear.laptop, title, { world.laptopImage($0) }) { l in pick(world, pet, k) { $0.wear { $0.laptop = l } } }
             case .nightcap: grid(Nightcap.allCases, gear.cap, title, { world.capImage($0) }) { n in pick(world, pet, k) { $0.wear { $0.cap = n } } }
@@ -1394,7 +1394,7 @@ struct RootView: View {
         switch k {
         case .hat: o.hat = Hat.allCases.randomElement()!
         case .glasses: o.glasses = Glasses.allCases.randomElement()!
-        case .neck: o.neck = sp.neckwear.randomElement()!
+        case .neck: o.neck = Neckwear.allCases.randomElement()!
         case .phones: o.wear { $0.phones = Phones.allCases.randomElement()! }
         case .laptop: o.wear { $0.laptop = Laptop.allCases.randomElement()! }
         case .nightcap: o.wear { $0.cap = Nightcap.allCases.randomElement()! }
@@ -1481,7 +1481,7 @@ struct RootView: View {
         ["none": "No glasses", "shades": "Shades", "hearts": "Heart glasses", "round": "Round glasses", "gold": "Gold glasses", "violet": "Purple hearts", "threeD": "3D glasses"][g.rawValue] ?? g.rawValue
     }
     func title(_ n: Neckwear) -> String {
-        ["none": "Nothing", "scarf": "Scarf", "bowtie": "Bow tie", "bell": "Bell collar", "bandana": "Bandana", "ribbon": "Big bow",
+        ["none": "Nothing", "scarf": "Scarf", "bowtie": "Bow tie", "bell": "Bell collar", "bandana": "Bandana",
          "locket": "Heart locket", "tie": "Tie", "medal": "Medal", "sailor": "Sailor collar", "blueScarf": "Blue scarf", "yellowScarf": "Yellow scarf",
          "orangeScarf": "Orange scarf", "candyScarf": "Candy scarf"][n.rawValue] ?? n.rawValue
     }

@@ -478,7 +478,7 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
 /// `top`: the top left of its head's picture; `down`: how many rows the head is lowered (7 all the way).
 func drawPuffGrazeNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ top: Int, down: Int) {
     let floor = c.h - 3
-    let (col, wide): (Col, Int) = n == .scarf ? (.scarf, 3) : n == .bandana ? (.bandana, 2) : n == .bowtie || n == .ribbon ? (.ruby, 1) : (n.pendant.strap, 1)
+    let (col, wide): (Col, Int) = n == .scarf ? (.scarf, 3) : n == .bandana ? (.bandana, 2) : n == .bowtie ? (.ruby, 1) : (n.pendant.strap, 1)
     for (i, x) in [0, 1, 1, 1, 3].enumerated() {              // (one cell off its head, where the line round it goes)
         for k in 0..<wide where top + 9 + i <= floor {
             c.set(hx + x - k, top + 9 + i, n == .scarf && k == wide - 1 ? .berryDark : col)
