@@ -47,9 +47,9 @@ final class UIModel: ObservableObject {
     @Published var ownGoogle = false   // the steps for a Google Cloud client of your own are open
     @Published var songQuery = ""
     @Published var slot: Slot? = nil {          // the closet's open slot; nil: all of them
-        didSet { slotPage = nil }
+        didSet { slotPage = 0 }
     }
-    @Published var slotPage: Int? = nil         // the page of its choices, where there's more than one; nil: the one with what's on
+    @Published var slotPage = 0                 // the page of its choices, where there's more than one: always the first when it opens
     @Published var touched: Slot? = nil        // the one you changed last, so the picture shows it in use
     @Published var spotifyID = ""
     @Published var habitText = ""
@@ -1287,7 +1287,7 @@ struct RootView: View {
     func grid<T: Equatable>(_ all: [T], _ now: T, _ name: @escaping (T) -> String, _ image: @escaping (T) -> NSImage?,
                             _ pick: @escaping (T) -> Void) -> some View {
         let size = all.count > 12 ? 8 : max(1, all.count), pages = (all.count + size - 1) / size
-        let page = min(pages - 1, max(0, m.slotPage ?? (all.firstIndex(of: now) ?? 0) / size))
+        let page = min(pages - 1, max(0, m.slotPage))
         func turn(_ way: Int) {
             let next = max(0, min(pages - 1, page + way))
             if next != page { smoothly { m.slotPage = next } }
