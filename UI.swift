@@ -1231,14 +1231,9 @@ struct RootView: View {
                         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous), on = m.touched == k
                         let name = "\(k.name): \(wornName(pet.outfit, k, pet.species))"
                         Button { smoothly { m.slot = k } } label: {
-                            VStack(spacing: 1) {
-                                Group {
-                                    if let on = worn(world, pet.outfit, k, pet.species) { picture(on, 50, 26) }
-                                    else { picture(example(world, k), 50, 26).grayscale(1).opacity(0.35) }
-                                }
-                                    .frame(maxHeight: .infinity)
-                                Text(k.name).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
-                                    .lineLimit(1).minimumScaleFactor(0.8)
+                            Group {
+                                if let on = worn(world, pet.outfit, k, pet.species) { picture(on, 50, 30) }
+                                else { picture(example(world, k), 50, 30).grayscale(1).opacity(0.35) }
                             }
                                 .padding(.vertical, 3).padding(.horizontal, 2)
                                 .frame(maxWidth: .infinity).frame(height: 44)
