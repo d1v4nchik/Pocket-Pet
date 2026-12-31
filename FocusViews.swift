@@ -831,5 +831,51 @@ extension RootView {
                 caption("They read while you focus and get up for your break")
             }
         }
+        if #available(macOS 14, *) { widgetSection(hub) }
+    }
+
+    /// The Mac widget: how it looks now, and its color.
+    private func widgetSection(_ hub: FocusHub) -> some View {
+        Section {
+            HStack(spacing: 14) { ForEach([FocusDesign.focus, .ring, .pet], id: \.self) { FocusWidgetTile(hub: hub, design: $0, scale: 0.8) } }
+                .frame(maxWidth: .infinity).padding(.vertical, 4)
+            HStack(spacing: 9) {
+                Text("Color")
+                Spacer()
+                ForEach(FocusPaint.allCases, id: \.self) { p in
+                    let on = hub.paint == p
+                    Button { hub.paint = p; m.refresh() } label: {
+                        Circle().fill(p.colors.map { FocusGlanceView.color($0.paper) } ?? Look.pair(0xffffff, 0x2a2a2e))
+                            .overlay { if p == .app { Image(systemName: "pawprint.fill").font(.system(size: 9)).foregroundStyle(.secondary) } }
+                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
+                            .frame(width: 20, height: 20).padding(3)
+                            .overlay(Circle().strokeBorder(accent, lineWidth: 2).opacity(on ? 1 : 0))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain).help(p.title).accessibilityLabel(p.title).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        } header: { Text("Mac widget") } footer: {
+            caption("To add it, right-click the desktop, choose Edit Widgets and search for Pocket Pet.")
+        }
+    }
+}
+
+/// A widget as it looks on the desktop, for Settings and for pictures.
+struct FocusWidgetTile: View {
+    @ObservedObject var hub: FocusHub
+    let design: FocusDesign
+    var glance: FocusGlance?
+    var at: Date?
+    var wide = false, plain = false
+    var scale: CGFloat = 1
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let now = at ?? Date(), g = glance ?? hub.glance(now), w: CGFloat = wide ? 344 : 164
+        FocusGlanceView(design: design, glance: g, now: now, wide: wide, plain: plain, picture: { hub.picture(named: $0) })
+            .padding(design.full ? 0 : FocusGlanceView.margin).frame(width: w, height: 164)
+            .background(plain ? Color.gray.opacity(0.3) : FocusGlanceView.color((scheme == .dark ? g.dark : g.light).paper))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .scaleEffect(scale).frame(width: w * scale, height: 164 * scale)
     }
 }

@@ -2,12 +2,54 @@
 // reads it (FocusWidget.swift), and both can draw it, so the app can make a picture of it too: `PocketPet --widget-shot`.
 // Built into the app and into the widget, so it uses nothing else from the app.
 
+import ImageIO
 import SwiftUI
+
+/// The widgets you can add, each a small and a medium one.
+enum FocusDesign: String, CaseIterable {
+    case focus, ring, pet, tasks
+    var title: String { ["Focus", "Ring", "With your pet", "Tasks"][Self.allCases.firstIndex(of: self)!] }
+    var about: String {
+        switch self {
+        case .focus: return "Your timer and today's tasks"
+        case .ring: return "A ring that empties as the time runs"
+        case .pet: return "Your timer, with your pet reading along"
+        case .tasks: return "What's left today"
+        }
+    }
+    /// Its art goes up to the edges, so it keeps its own margins.
+    var full: Bool { self == .pet }
+}
+
+/// What color they are, picked in Settings.
+enum FocusPaint: String, CaseIterable {
+    case app, white, black, pink, mint, lavender, butter, sky
+    var title: String { self == .app ? "Same as the app" : rawValue.capitalized }
+    /// The same in light and dark mode. Nil: the app's own.
+    var colors: FocusGlance.Colors? {
+        let c: (paper: UInt32, ink: UInt32, accent: UInt32)
+        switch self {
+        case .app: return nil
+        case .white: c = (0xf7f7f9, 0x1f1f22, 0x2f7bf6)
+        case .black: c = (0x1c1c1f, 0xf5f5f7, 0x8ab6ff)
+        case .pink: c = (0xfbd5e1, 0x54203a, 0xc22a62)
+        case .mint: c = (0xd5eee0, 0x173f33, 0x1f8a63)
+        case .lavender: c = (0xe2dbf8, 0x33265c, 0x6d4fc4)
+        case .butter: c = (0xfbecc0, 0x4a3510, 0xa86a00)
+        case .sky: c = (0xd3e7fa, 0x16334f, 0x2367b0)
+        }
+        return .init(paper: c.paper << 8 | 255, ink: c.ink << 8 | 255, accent: c.accent << 8 | 255, faint: c.ink << 8 | 41)
+    }
+}
 
 struct FocusGlance: Codable, Equatable {
     struct Item: Codable, Equatable { var text: String; var done: Bool; var color: Int? }
     /// As 0xRRGGBBAA. The app works them out: today's look, for light and dark.
-    struct Colors: Codable, Equatable { var paper, ink, accent, faint: UInt32 }
+    struct Colors: Codable, Equatable {
+        var paper, ink, accent, faint: UInt32
+        /// Whether the paper is a dark one: dark mode has light papers too, once you pick a color.
+        var night: Bool { 0.3 * Double(paper >> 24) + 0.59 * Double(paper >> 16 & 255) + 0.11 * Double(paper >> 8 & 255) < 128 }
+    }
 
     var kind = "pomodoro", phase = "focus"          // as in StudyClock
     var running = false, active = false
@@ -17,15 +59,25 @@ struct FocusGlance: Codable, Equatable {
     var length: Double? = 25 * 60                   // of this round or break; nil in a flow
     var task: String?                               // the one you're on
     var tasks: [Item] = []                          // the first four of today's list
+    var done = 0, count = 0                         // of all of today's
     var day = Date.distantPast                      // the day that list and `today` are about
     var today = 0, todayAtEnd = 0                   // seconds of focus so far, and once this round is over
     var goal = 120                                  // minutes
     var light = Colors(paper: 0xf6f6f8ff, ink: 0x000000d9, accent: 0x007affff, faint: 0x0000001f)
     var dark = Colors(paper: 0x2a2a2eff, ink: 0xffffffd9, accent: 0x0a84ffff, faint: 0xffffff1f)
+    var pet: String?                                // the picture of your pet reading, next to the file
+
+    /// The files of all the pictures in it.
+    var pictures: [String] { [pet].compactMap { $0 } }
 
     static let scheme = "pocketpet"
     static let folder = "Library/Application Support/PocketPet"         // in your home folder; build.sh lets the widget read it
     static let file = folder + "/focus-widget.json"
+    /// Your home folder, also for the widget: the sandbox gives it one of its own.
+    static let home = URL(fileURLWithPath: getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { String(cString: $0) } ?? NSHomeDirectory())
+    static func picture(_ name: String) -> CGImage? {
+        CGImageSourceCreateWithURL(home.appendingPathComponent(folder + "/" + name) as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+    }
 
     /// "6h 20m", "25m", "0m"
     static func text(_ seconds: Double) -> String {
@@ -56,12 +108,34 @@ enum FocusBadge {
     }
 }
 
+/// Pixel art with hard edges. It's blown up here, to the pixels of a Retina screen: drawn small and stretched, it can
+/// come out smeared.
+struct FocusPixels: View {
+    let image: CGImage, scale: CGFloat              // points for a pixel of the picture, in steps of a half
+    var body: some View { if let i = big { Image(decorative: i, scale: 2) } }
+    private var big: CGImage? {
+        let k = Int(scale * 2), w = image.width * k, h = image.height * k
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.interpolationQuality = .none
+        c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return c.makeImage()
+    }
+    /// As big as `want` points for a pixel if there's room, in steps of a half so every pixel comes out as wide as the next.
+    static func fit(_ i: CGImage, _ want: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGFloat {
+        max(1, (min(want, w / CGFloat(i.width), h / CGFloat(i.height)) * 2).rounded(.down) / 2)
+    }
+}
+
 /// The widget. The system counts the seconds by itself, so nothing runs for it.
 struct FocusGlanceView: View {
+    static let margin: CGFloat = 16
+    var design = FocusDesign.focus
     let glance: FocusGlance
     let now: Date
     let wide: Bool
     var plain = false                               // macOS shows widgets without their colors behind your windows
+    var picture: (String) -> CGImage? = FocusGlance.picture
     @Environment(\.colorScheme) private var scheme
 
     private var resting: Bool { glance.phase != "focus" }
@@ -77,11 +151,12 @@ struct FocusGlanceView: View {
     }
 
     var body: some View {
-        HStack(spacing: 14) {
-            timer.frame(maxWidth: .infinity)
-            if wide {
-                Rectangle().fill(faint).frame(width: 1)
-                list.frame(maxWidth: .infinity)
+        Group {
+            switch design {
+            case .focus: halves { timer } _: { VStack(alignment: .leading, spacing: 0) { list(7); Spacer(minLength: 0); total } }
+            case .ring: halves { ring } _: { VStack(alignment: .leading, spacing: 0) { list(7); Spacer(minLength: 0); total } }
+            case .pet: petAndTime
+            case .tasks: halves { tasks } _: { summary }
             }
         }
         .foregroundStyle(ink)
@@ -89,7 +164,73 @@ struct FocusGlanceView: View {
         .lineLimit(1)
     }
 
+    /// The left half, which is all of a small one, and the right half.
+    private func halves(@ViewBuilder _ left: () -> some View, @ViewBuilder _ right: () -> some View) -> some View {
+        HStack(spacing: 14) {
+            left().frame(maxWidth: .infinity, maxHeight: .infinity)
+            if wide {
+                Rectangle().fill(faint).frame(width: 1)
+                right().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
+        }
+    }
+
     // MARK: The timer
+
+    private func clock(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> some View {
+        time.font(.system(size: size, weight: weight, design: .rounded).monospacedDigit()).minimumScaleFactor(0.5)
+    }
+    private var under: some View { Text(caption).minimumScaleFactor(0.85).opacity(0.65).frame(height: 16) }
+
+    /// The time and what it's for, and further down how far along you are.
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                clock(36).frame(height: 40)
+                Spacer(minLength: design == .tasks ? 6 : 0)
+                if design == .tasks { badge }
+            }
+            under
+            Spacer(minLength: 0)
+            bar.frame(height: 4)
+            total.padding(.top, 9)
+        }
+    }
+
+    /// How much of the round is left, 0 to 1. A flow has no end, so its ring stays full.
+    private var left: Double {
+        guard let l = glance.length, l > 0, glance.active else { return 1 }
+        return min(1, max(0, glance.running ? (glance.ends ?? now).timeIntervalSince(now) / l : Double(glance.shown) / l))
+    }
+    private var ring: some View {
+        ZStack {
+            Circle().inset(by: 3.5).stroke(faint, lineWidth: 7)
+            if left > 0 {
+                Circle().inset(by: 3.5).trim(from: 0, to: left).stroke(accent, style: StrokeStyle(lineWidth: 7, lineCap: .round)).rotationEffect(.degrees(-90))
+            }
+            VStack(spacing: 5) { badge; clock(27).multilineTextAlignment(.center) }.padding(.horizontal, 16)
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+
+    private var petAndTime: some View {
+        GeometryReader { g in
+            let i = glance.pet.flatMap(picture)
+            ZStack(alignment: wide ? .bottomLeading : .bottomTrailing) {
+                Color.clear
+                if let i {
+                    // sat on the bottom edge
+                    FocusPixels(image: i, scale: FocusPixels.fit(i, wide ? 3 : 2.5, wide ? g.size.width / 2 - 34 : g.size.width - 20, g.size.height - (wide ? 16 : 74)))
+                        .padding(wide ? .leading : .trailing, wide ? 22 : 10).padding(.bottom, 1)
+                }
+                Group {
+                    if wide { halves { Color.clear } _: { summary } }
+                    else { VStack(alignment: .leading, spacing: 0) { clock(30).frame(height: 34); under; Spacer(minLength: 0) }.frame(maxWidth: .infinity, alignment: .leading) }
+                }
+                .padding(Self.margin)
+            }
+        }
+    }
 
     private var timer: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -99,8 +240,8 @@ struct FocusGlanceView: View {
                 badge
             }
             Spacer(minLength: 0)
-            time.font(.system(size: 36, weight: .semibold, design: .rounded).monospacedDigit()).minimumScaleFactor(0.6)
-            Text(caption).minimumScaleFactor(0.85).opacity(0.65).frame(height: 16)
+            clock(36)
+            under
             Spacer(minLength: 0)
             bar.frame(height: 4)
         }
@@ -159,9 +300,29 @@ struct FocusGlanceView: View {
 
     // MARK: The tasks
 
-    private var list: some View {
+    /// Every task of today with its little heading, and the timer along the foot.
+    private var tasks: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Today")
+                Spacer(minLength: 0)
+                if glance.count > 0 { Text("\(today ? glance.done : 0) of \(today ? glance.count : glance.count - glance.done)").monospacedDigit().opacity(0.65) }
+            }
+            .font(.system(size: 13, weight: .bold, design: .rounded)).padding(.bottom, 9)
+            list(6)
+            Spacer(minLength: 0)
+            bar.frame(height: 4)
+        }
+    }
+
+    private var total: some View {
+        Text("\(FocusGlance.text(Double(!today ? 0 : over ? glance.todayAtEnd : glance.today))) of \(FocusGlance.text(Double(glance.goal * 60))) today")
+            .monospacedDigit().opacity(0.65)
+    }
+
+    private func list(_ gap: CGFloat) -> some View {
         let items = today ? glance.tasks : glance.tasks.filter { !$0.done }
-        return VStack(alignment: .leading, spacing: 7) {
+        return VStack(alignment: .leading, spacing: gap) {
             if items.isEmpty { Text("No tasks yet").opacity(0.65) }
             ForEach(Array(items.prefix(4).enumerated()), id: \.offset) { _, t in
                 HStack(spacing: 7) {
@@ -169,16 +330,13 @@ struct FocusGlanceView: View {
                     Text(t.text).strikethrough(t.done).opacity(t.done ? 0.5 : 1)
                 }
             }
-            Spacer(minLength: 0)
-            Text("\(FocusGlance.text(Double(!today ? 0 : over ? glance.todayAtEnd : glance.today))) of \(FocusGlance.text(Double(glance.goal * 60))) today")
-                .monospacedDigit().opacity(0.65)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func tick(_ t: FocusGlance.Item) -> some View {
         let pair = t.color.map { FocusGlance.categories[$0 % FocusGlance.categories.count] }
-        let color = plain ? Color.primary : pair.map { Self.color((scheme == .dark ? $0.1 : $0.0) << 8 | 255) } ?? ink.opacity(0.45)
+        let color = plain ? Color.primary : pair.map { Self.color((colors.night ? $0.1 : $0.0) << 8 | 255) } ?? ink.opacity(0.45)
         return ZStack {
             if t.done && !plain {
                 Circle().fill(color)

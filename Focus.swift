@@ -11,6 +11,7 @@ final class FocusHub: ObservableObject {
     @Published var newIn: UUID?                         // the category a new task goes in while all of them show: the last one you picked
     @Published var folded: Bool { didSet { if live { world.defaults.set(folded, forKey: "focusFolded") } } }
     @Published var petsToo: Bool { didSet { if live { world.defaults.set(petsToo, forKey: "focusPets") }; reading = false; petsRead() } }
+    @Published var paint: FocusPaint { didSet { if live { world.defaults.set(paint.rawValue, forKey: "focusWidgetColor") }; tellWidget(Date()) } }
     @Published var pointed = false                      // the cursor is on the tasks window
     @Published private(set) var pointedTask: UUID?      // and on this task
     var rowAreas: [UUID: CGRect] = [:]                  // where each task's own row is in the window
@@ -34,6 +35,7 @@ final class FocusHub: ObservableObject {
         let d = world.defaults
         book = d.data(forKey: "focusBook").flatMap { try? JSONDecoder().decode(StudyBook.self, from: $0) } ?? StudyBook()
         folded = d.bool(forKey: "focusFolded")
+        paint = d.string(forKey: "focusWidgetColor").flatMap(FocusPaint.init) ?? .app
         petsToo = d.object(forKey: "focusPets") as? Bool ?? true
     }
 
@@ -124,7 +126,7 @@ final class FocusHub: ObservableObject {
 
     /// What the widget shows, in today's look.
     func glance(_ now: Date) -> FocusGlance {
-        let c = clock, ends = c.ends, today = book.seconds(on: now, nil, now)
+        let c = clock, ends = c.ends, today = book.seconds(on: now, nil, now), list = book.list(nil, now)
         func minutes(_ s: Double) -> Int { Int(s / 60) * 60 }       // whole ones, so the file only changes when the widget does
         var g = FocusGlance()
         g.kind = c.kind.rawValue; g.phase = c.phase.rawValue
@@ -132,28 +134,75 @@ final class FocusHub: ObservableObject {
         g.ends = ends; g.beat = c.beat
         g.shown = c.running ? 0 : c.shown(now); g.length = c.length
         g.task = book.tasks.first { $0.id == book.current }?.text
-        g.tasks = book.list(nil, now).prefix(4).map { t in
+        g.tasks = list.prefix(4).map { t in
             .init(text: t.text, done: t.done, color: book.categories.first { $0.id == t.category }?.color)
         }
+        g.count = list.count; g.done = list.filter(\.done).count
         g.day = StudyBook.calendar.startOfDay(for: now)
         g.today = minutes(today)
         g.todayAtEnd = minutes(today + (c.resting ? 0 : ends.map { max(0, $0.timeIntervalSince(now)) } ?? 0))
         g.goal = book.dayGoal
-        g.light = FocusTheme(dark: false).colors; g.dark = FocusTheme(dark: true).colors
+        g.light = paint.colors ?? FocusTheme(dark: false).colors; g.dark = paint.colors ?? FocusTheme(dark: true).colors
+        if let p = posing ?? world.pet.map({ ($0.species, $0.outfit.today) }) {
+            g.pet = picture("\(p.species) \(p.outfit)") { readingPicture(p.species, p.outfit, makePalette(p.species.colors)) }
+        }
+        shown = Looks(world)
         return g
     }
+
+    /// Another pet than yours, for a picture.
+    var posing: (species: Species, outfit: Outfit)?
+
+    /// What else the widget shows besides the book, to notice when it changes.
+    private struct Looks: Equatable {
+        let pet: Species?, outfit: Outfit?, menu: Season?
+        init(_ w: World) { pet = w.pet?.species; outfit = w.pet?.outfit.today; menu = Look.wanted ? Season.menuLook : nil }
+    }
+    private var shown: Looks?
+    /// Called when anything is saved, which is also every half a minute: another pet, outfit or season goes to the widget.
+    func looked() { if live && shown != Looks(world) { tellWidget(Date()) } }
+
+    /// The pictures drawn so far, by what's on them.
+    private var pictures: [String: (name: String, image: CGImage)] = [:]
+    func picture(named n: String) -> CGImage? { pictures.values.first { $0.name == n }?.image }
+    /// The name of a picture, drawn the first time it's asked for. It's made from the picture itself, so a new one never
+    /// goes by the name of one the widget already has.
+    private func picture(_ what: String, _ draw: () -> CGImage?) -> String? {
+        if let p = pictures[what] { return p.name }
+        guard let i = draw(), let bytes = i.dataProvider?.data as Data? else { return nil }
+        let sum = bytes.reduce(14695981039346656037 as UInt64) { ($0 ^ UInt64($1)) &* 1099511628211 } ^ UInt64(i.width)
+        let name = Self.prefix + String(sum, radix: 36) + ".png"
+        pictures[what] = (name, i)
+        return name
+    }
+    private static let prefix = "focus-widget-"
 
     /// Writes that down and has the widget look again, if anything it shows changed. Copies of the app under another
     /// name (tests) leave the real one's widget alone.
     private func tellWidget(_ now: Date) {
-        guard Bundle.main.bundleIdentifier == "local.honk.desktopgoose" else { return }
-        let coder = JSONEncoder(), home = FileManager.default.homeDirectoryForCurrentUser
+        guard live, Bundle.main.bundleIdentifier == "local.honk.desktopgoose" else { return }
+        writeWidget(now, FocusGlance.home) { WidgetCenter.shared.reloadAllTimelines() }
+    }
+    func writeWidget(_ now: Date, _ home: URL, _ changed: () -> Void) {
+        let coder = JSONEncoder(), files = FileManager.default
         coder.outputFormatting = .sortedKeys
-        let file = home.appendingPathComponent(FocusGlance.file)
-        guard let data = try? coder.encode(glance(now)), data != (try? Data(contentsOf: file)) else { return }
-        try? FileManager.default.createDirectory(at: home.appendingPathComponent(FocusGlance.folder), withIntermediateDirectories: true)
+        let folder = home.appendingPathComponent(FocusGlance.folder), file = home.appendingPathComponent(FocusGlance.file)
+        let g = glance(now), old = try? Data(contentsOf: file)
+        guard let data = try? coder.encode(g), data != old else { return }
+        try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+        // the pictures first: whatever the file names is there
+        for n in g.pictures where !files.fileExists(atPath: folder.appendingPathComponent(n).path) {
+            guard let i = picture(named: n), let png = NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:]) else { continue }
+            try? png.write(to: folder.appendingPathComponent(n), options: .atomic)
+        }
         guard (try? data.write(to: file, options: .atomic)) != nil else { return }
-        WidgetCenter.shared.reloadAllTimelines()
+        changed()
+        // and the ones before the last are gone; the last may still be on its way to the widget
+        let last = old.flatMap { try? JSONDecoder().decode(FocusGlance.self, from: $0) }?.pictures ?? [], keep = Set(g.pictures + last)
+        pictures = pictures.filter { keep.contains($0.value.name) }
+        for n in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] where n.hasPrefix(Self.prefix) && n.hasSuffix(".png") && !keep.contains(n) {
+            try? files.removeItem(at: folder.appendingPathComponent(n))
+        }
     }
 
     // MARK: Pets

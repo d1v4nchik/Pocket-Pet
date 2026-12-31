@@ -3970,3 +3970,19 @@ final class Pet {
         return c.trimmed(1).image(palette, scale: 6)
     }
 }
+
+/// A pet reading its book, as while you study: a still for the Mac widget, one pixel for each of the pet's own.
+func readingPicture(_ sp: Species, _ outfit: Outfit, _ palette: [CGColor]) -> CGImage? {
+    var c = Canvas(canvasW, canvasH), p = Pose()
+    p.outfit = outfit; p.prop = .book; p.tailUp = false
+    switch sp.family {
+    case .bird: p.stance = .sit; if sp == .goose { p.headDY = 3; p.headDX = 2 }
+    case .turtle: p.stance = .upright
+    case .bat: p.eyes = .half
+    default: p.stance = .lie; p.headDY = 1
+    }
+    drawPet(&c, sp, p, cx: canvasW / 2)
+    c.outline()
+    c.finishLines()
+    return c.trimmed(0).image(palette).cgImage(forProposedRect: nil, context: nil, hints: nil)
+}

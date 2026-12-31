@@ -2291,6 +2291,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         if multiPets, let data = try? JSONEncoder().encode(companions.map(\.record)) { d.set(data, forKey: "companions") }    // kept while it's off
         if let data = try? JSONEncoder().encode(resting) { d.set(data, forKey: "restingPets") }
         d.set(Date().timeIntervalSince1970, forKey: "savedAt")
+        focus.looked()
     }
 
     // MARK: Menu bar panel

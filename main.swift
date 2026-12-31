@@ -785,7 +785,7 @@ if let i = args.firstIndex(of: "--focus-shot"), i + 1 < args.count {
             RootView(m: w.ui).background(Color(nsColor: .windowBackgroundColor))
             VStack(spacing: 28) { FocusTasksView(hub: hubs[0]); FocusTasksView(hub: hubs[1]) }
             VStack(alignment: .leading, spacing: 28) { FocusPillView(hub: hubs[0]); FocusPillView(hub: hubs[3]); FocusTasksView(hub: hubs[2]) }
-            Form { RootView(m: w.ui).focusPane(w) }.formStyle(.grouped).frame(width: 520, height: 640)
+            Form { RootView(m: w.ui).focusPane(w) }.formStyle(.grouped).frame(width: 520, height: 960)
         }
         .padding(30).fixedSize().background(Color(red: 0.4, green: 0.47, blue: 0.56))
         let win = NSWindow(contentRect: NSRect(x: -5000, y: 100, width: 1300, height: 800), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -802,32 +802,44 @@ if let i = args.firstIndex(of: "--focus-shot"), i + 1 < args.count {
     exit(0)
 }
 if let i = args.firstIndex(of: "--widget-shot"), i + 1 < args.count {
-    // both sizes of the Mac widget, with made-up tasks (nothing is saved): running, on a break, paused, not started,
-    // a flow, a round that's over, and without its colors: `PocketPet --widget-shot out.png [dark] [--season winter|none]`
+    // the Mac widgets in both sizes, with made-up tasks (nothing is saved): one design in everything the timer can be doing,
+    // `colors` for every color, or `pets` for every pet: `PocketPet --widget-shot out.png [ring|pet|tasks|colors|pets] [dark] [--season winter|none]`
     _ = NSApplication.shared
     MainActor.assumeIsolated {
-        let w = World(), now = Date()
-        func glance(_ resting: Bool = false, _ edit: (FocusHub) -> Void = { _ in }) -> FocusGlance {
-            let h = FocusHub(world: w)
-            h.showExample(resting); edit(h)
-            return try! JSONDecoder().decode(FocusGlance.self, from: JSONEncoder().encode(h.glance(now)))      // as the widget gets it
+        let w = World(), now = Date(), dark = args.contains("dark")
+        w.hidden = true
+        w.load()
+        func hub(_ resting: Bool = false, _ edit: (FocusHub) -> Void = { _ in }) -> FocusHub { let h = FocusHub(world: w); h.paint = .app; h.showExample(resting); edit(h); return h }
+        func glance(_ h: FocusHub) -> FocusGlance { try! JSONDecoder().decode(FocusGlance.self, from: JSONEncoder().encode(h.glance(now))) }      // as the widget gets it
+        let design = FocusDesign.allCases.first { args.contains($0.rawValue) } ?? .focus, on = hub()
+        typealias Shot = (name: String, hub: FocusHub, design: FocusDesign, glance: FocusGlance, at: Date, plain: Bool)
+        var all: [Shot] = []
+        if args.contains("colors") {
+            for p in FocusPaint.allCases { for d in FocusDesign.allCases { let h = hub { $0.paint = p }; all.append(("\(p.title), \(d.title)", h, d, glance(h), now, false)) } }
+        } else if args.contains("pets") {
+            for sp in Species.allCases {
+                for o in [Outfit(), Outfit(hat: .witch, glasses: .round, neck: .scarf)] {
+                    let h = hub(), g = glance(h)
+                    h.posing = (sp, o)
+                    all.append((sp.title, h, design == .focus ? .pet : design, { var g = g; g.pet = h.glance(now).pet; return g }(), now, false))
+                }
+            }
+        } else {
+            let long = hub { $0.change { b, now in b.rename(b.tasks[0].id, "Biology worksheet about cells, pages 12 to 19"); for n in 1...5 { b.add("One more thing to do today, number \(n)", category: nil) } } }
+            let flow = hub { $0.change { b, now in b.choose(.flow, now); b.play(now.addingTimeInterval(-3723)) } }
+            let hour = hub { $0.change { b, now in b.stop(now); b.set(now) { $0.setFocus(90) }; b.play(now.addingTimeInterval(-60)) } }
+            let resting = hub(true), paused = hub { $0.playPause() }, off = hub { $0.stop() }, g = glance(on)
+            all = [("Running", on, design, g, now, false), ("Break", resting, design, glance(resting), now, false), ("Paused", paused, design, glance(paused), now, false),
+                   ("Not started", off, design, glance(off), now, false), ("Flow", flow, design, glance(flow), now, false), ("Over an hour", hour, design, glance(hour), now, false),
+                   ("Over", on, design, g, g.ends ?? now, false), ("Long names, many tasks", long, design, glance(long), now, false),
+                   ("Nothing yet", on, design, { var n = FocusGlance(); n.pet = g.pet; return n }(), now, false), ("Tomorrow", on, design, g, now.addingTimeInterval(86400), false),
+                   ("No colors", on, design, g, now, true), ("Paused, no colors", paused, design, glance(paused), now, true)]
         }
-        let on = glance()
-        let all: [(String, FocusGlance, Date, Bool)] = [
-            ("Running", on, now, false), ("Break", glance(true), now, false), ("Paused", glance { $0.playPause() }, now, false),
-            ("Not started", glance { $0.stop() }, now, false),
-            ("Flow", glance { $0.change { b, now in b.choose(.flow, now); b.play(now.addingTimeInterval(-3723)) } }, now, false),
-            ("Over", on, on.ends ?? now, false), ("No tasks", FocusGlance(), now, false), ("No colors", on, now, true)]
-        let dark = args.contains("dark")
-        func tile(_ g: FocusGlance, _ at: Date, _ plain: Bool, _ wide: Bool) -> some View {
-            FocusGlanceView(glance: g, now: at, wide: wide, plain: plain).padding(16).frame(width: wide ? 344 : 164, height: 164)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(plain ? Color.gray.opacity(0.3) : FocusGlanceView.color((dark ? g.dark : g.light).paper)))
-        }
-        let view = LazyVGrid(columns: [GridItem(.fixed(530)), GridItem(.fixed(530))], spacing: 18) {
+        let view = LazyVGrid(columns: Array(repeating: GridItem(.fixed(530)), count: all.count > 12 ? 4 : 2), spacing: 18) {
             ForEach(Array(all.enumerated()), id: \.offset) { _, s in
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(s.0).font(.system(size: 11)).foregroundStyle(.white)
-                    HStack(spacing: 16) { tile(s.1, s.2, s.3, false); tile(s.1, s.2, s.3, true) }
+                    Text(s.name).font(.system(size: 11)).foregroundStyle(.white)
+                    HStack(spacing: 16) { ForEach([false, true], id: \.self) { FocusWidgetTile(hub: s.hub, design: s.design, glance: s.glance, at: s.at, wide: $0, plain: s.plain) } }
                 }
             }
         }
