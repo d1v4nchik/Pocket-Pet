@@ -7,9 +7,12 @@ final class FocusHub: ObservableObject {
     unowned let world: World
     @Published private(set) var book: StudyBook
     @Published var category: UUID?                      // the one the tasks window shows; nil: all of them
+    @Published var newIn: UUID?                         // the category a new task goes in while all of them show: the last one you picked
     @Published var folded: Bool { didSet { if live { world.defaults.set(folded, forKey: "focusFolded") } } }
     @Published var petsToo: Bool { didSet { if live { world.defaults.set(petsToo, forKey: "focusPets") }; reading = false; petsRead() } }
     @Published var pointed = false                      // the cursor is on the tasks window
+    @Published private(set) var pointedTask: UUID?      // and on this task
+    var rowAreas: [UUID: CGRect] = [:]                  // where each task's own row is in the window
     @Published private(set) var left = 0                // goes up when you click into another app: typing in the tasks ends
     var listArea = CGRect.null                          // where the tasks are in their window: dragging there moves a task, not the window
     private var live = false                            // the app is running, not just drawing a picture of itself
@@ -19,7 +22,7 @@ final class FocusHub: ObservableObject {
     private let pill = FloatingCard()
     private var pillWide: Bool?                         // the width it's up in; nil: it's not up
     private var pillAt = CGPoint.zero, pillMoved = 0.0, pillMoving = false
-    private(set) lazy var tasks = FocusPanel(name: "focusTasks", hover: { [weak self] on in if self?.pointed != on { self?.pointed = on } },
+    private(set) lazy var tasks = FocusPanel(name: "focusTasks", hover: { [weak self] in self?.point(at: $0) },
                                         left: { [weak self] in self?.left += 1 },
                                         grip: { [weak self] at in self.map { $0.folded || !$0.listArea.contains(at) } ?? true }) { [unowned self] in AnyView(FocusTasksView(hub: self)) }
 
@@ -166,6 +169,13 @@ final class FocusHub: ObservableObject {
     /// How much higher speech and cards go so they don't cover the timer.
     var lift: CGFloat { pillWide == nil ? 0 : 48 }
 
+    /// The cursor is there in the tasks window (counted from the top left), or not on it at all.
+    func point(at p: CGPoint?) {
+        if pointed != (p != nil) { pointed = p != nil }
+        let task = p.flatMap { p in rowAreas.first { $0.value.contains(p) }?.key }
+        if pointedTask != task { pointedTask = task }
+    }
+
     /// The tasks window takes the keyboard, for a field you didn't click yourself.
     func typeInTasks() { tasks.takeKeys() }
 
@@ -187,7 +197,7 @@ final class FocusHub: ObservableObject {
 final class FocusPanel {
     static let margin: CGFloat = 20             // room for the shadow and the snow
     private let name: String
-    private let hover: (Bool) -> Void, left: () -> Void
+    private let hover: (CGPoint?) -> Void, left: () -> Void
     private let grip: (CGPoint) -> Bool         // whether dragging from there (counted from the top left) moves the window
     private let make: () -> AnyView
     private(set) var panel: NSPanel?
@@ -195,7 +205,7 @@ final class FocusPanel {
     private var home: CGPoint?                  // the top left corner, where you left it
     private var fitting = false                 // it's moved by us, not by you
 
-    init(name: String, hover: @escaping (Bool) -> Void, left: @escaping () -> Void, grip: @escaping (CGPoint) -> Bool, _ make: @escaping () -> AnyView) {
+    init(name: String, hover: @escaping (CGPoint?) -> Void, left: @escaping () -> Void, grip: @escaping (CGPoint) -> Bool, _ make: @escaping () -> AnyView) {
         self.name = name; self.hover = hover; self.left = left; self.grip = grip; self.make = make
     }
 
@@ -237,7 +247,7 @@ final class FocusPanel {
         watching.forEach { NotificationCenter.default.removeObserver($0) }
         watching = []
         panel = nil
-        hover(false)
+        hover(nil)
         p.orderOut(nil)
         DispatchQueue.main.async { p.contentView = nil }        // its own close button may still be in the middle of its click
     }
@@ -290,8 +300,20 @@ final class FocusPanel {
         }
     }
     private final class Host: NSHostingView<AnyView> {
-        var onHover: ((Bool) -> Void)?
+        var onHover: ((CGPoint?) -> Void)?
         private var area: NSTrackingArea?
+        private var menuOpen = false, menus: [NSObjectProtocol] = []
+        deinit { menus.forEach { NotificationCenter.default.removeObserver($0) } }
+        /// While a menu is open the cursor counts as staying where it was, or the button the menu belongs to would go away.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil, menus.isEmpty else { return }
+            let nc = NotificationCenter.default
+            menus = [nc.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { [weak self] _ in self?.menuOpen = true },
+                     nc.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { [weak self] _ in
+                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.menuOpen = false; self?.look() }
+                     }]
+        }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
@@ -299,7 +321,7 @@ final class FocusPanel {
             guard onHover != nil else { return }
             // the window changes size under the cursor, so it's told whether the cursor is on it already; otherwise
             // macOS never says when it leaves
-            var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways]
+            var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .mouseMoved, .activeAlways]
             if isPointed { options.insert(.assumeInside) }
             let a = NSTrackingArea(rect: paper, options: options, owner: self)
             addTrackingArea(a)
@@ -307,8 +329,10 @@ final class FocusPanel {
             look()
         }
         private var paper: NSRect { bounds.insetBy(dx: FocusPanel.margin, dy: FocusPanel.margin) }
-        private var isPointed: Bool { window.map { paper.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false }
-        private func look() { DispatchQueue.main.async { [weak self] in if let self, self.window != nil { self.onHover?(self.isPointed) } } }
+        private var cursor: CGPoint? { window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }.flatMap { paper.contains($0) ? $0 : nil } }
+        private var isPointed: Bool { cursor != nil }
+        private func look() { DispatchQueue.main.async { [weak self] in if let self, self.window != nil, !self.menuOpen { self.onHover?(self.cursor) } } }
+        override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); look() }
         override func mouseEntered(with event: NSEvent) { if event.trackingArea === area { look() } else { super.mouseEntered(with: event) } }
         override func mouseExited(with event: NSEvent) { if event.trackingArea === area { look() } else { super.mouseExited(with: event) } }
     }
