@@ -409,7 +409,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
                     .outline: 0x3a305c, .whisker: 0x3a305c]
         case .bat:
             return [.body: 0x4f4166, .bodyShade: 0x3d3252, .wing: 0x6a5785, .wingDark: 0x392e4e, .belly: 0x6f5f88,
-                    .witch: 0x2a2533,   // a dark witch hat, so it doesn't melt into the purple bat
+                    .witch: 0x2a2533, .witchDark: 0x1c1824, .witchLight: 0x4a4160,   // a dark witch hat, so it doesn't melt into the purple bat
                     .inner: 0xf08aac, .mark: 0x241f2e, .eye: 0x241f2e, .eyeHi: 0xffffff, .nose: 0x241f2e, .outline: 0x26104e, .whisker: 0x26104e]
         }
     }
@@ -4248,7 +4248,7 @@ private let hatArt: [Hat: ([String], [Character: Col])] = [
     .topHat: ([".KKKKH.", ".KKKKH.", ".KKKKH.", ".RRRRR.", "HKKKKKH"], ["K": .hatBlack, "H": .hatShine, "R": .hatBand]),
     .crown: (["Y.Y.Y", "YYRYY", "YYYYY"], ["Y": .gold, "R": .ruby]),
     .party: (["..S..", ".SSS.", "..P..", ".PBP.", ".BPB.", "PBPBP"], ["S": .star, "P": .partyPink, "B": .partyBlue]),
-    .witch: (["K.......", "KK......", ".KK.....", ".KKK....", ".KKKK...", ".PPPP...", "KKKKKKKK"], ["K": .witch, "P": .witchBand]),
+    .witch: (["K.......", "hK......", ".hK.....", ".hKk....", ".hKKk...", ".PYPP...", "hKKKKKKk"], ["K": .witch, "k": .witchDark, "h": .witchLight, "P": .witchBand, "Y": .popYellow]),
     .cowboy: (["...CCC...", "..CCCCC..", "..DDDDD..", "C.CCCCC.C", ".CCCCCCC."], ["C": .cowboy, "D": .cowboyDark]),
     .bow: (["PP.PP", "PPDPP", "PP.PP"], ["P": .bowPink, "D": .bowDark]),
     .flower: ([".W.", "WYW", ".W."], ["W": .petal, "Y": .popYellow]),
@@ -4272,7 +4272,7 @@ private let hatArtWide: [Hat: ([String], [Character: Col])] = [
 /// Narrower side views of the wide hats, for the goose's small profile head (tips flop backwards).
 private let hatArtProfile: [Hat: ([String], [Character: Col])] = [
     .santa: (["WW....", "WRR...", ".RRRR.", ".RRRRR", "WWWWWW"], ["R": .hatBand, "W": .white]),
-    .witch: (["K.....", "KK....", ".KK...", ".KKK..", ".PPPP.", "KKKKKK"], ["K": .witch, "P": .witchBand]),
+    .witch: (["K.....", "hK....", ".hK...", ".hKk..", ".PYPP.", "hKKKKk"], ["K": .witch, "k": .witchDark, "h": .witchLight, "P": .witchBand, "Y": .popYellow]),
     .cowboy: (["..CCC..", ".CCCCC.", ".DDDDD.", "CCCCCCC"], ["C": .cowboy, "D": .cowboyDark]),
     .topHat: ([".KKH.", ".KKH.", ".KKH.", ".RRR.", "HKKKH"], ["K": .hatBlack, "H": .hatShine, "R": .hatBand]),
     .beret: (["...R..", ".RRRR.", "RRlRRR", "ddddd."], ["R": .berry, "l": .berryLight, "d": .berryDark]),
@@ -4291,7 +4291,7 @@ private let ratHats: [Hat: ([String], [Character: Col], Int)] = [
     .topHat: ([".KKKKH.", ".KKKKH.", ".KKKKH.", ".RRRRR.", "HKKKKKH"], ["K": .hatBlack, "H": .hatShine, "R": .hatBand], 3),
     .crown: (["Y..Y..Y", "YY.Y.YY", "YYYYYYY", "YRYYYRY"], ["Y": .gold, "R": .ruby], 3),
     .party: (["...S...", "..SSS..", "...P...", "..PBP..", "..BPB..", ".PBPBP.", ".BPBPB."], ["S": .star, "P": .partyPink, "B": .partyBlue], 3),
-    .witch: (["KK.......", ".KK......", ".KKK.....", "..KKKK...", "..PPPPP..", "KKKKKKKKK"], ["K": .witch, "P": .witchBand], 4),
+    .witch: (["hK.......", ".hK......", ".hKk.....", "..hKKk...", "..PYPPP..", "hKKKKKKKk"], ["K": .witch, "k": .witchDark, "h": .witchLight, "P": .witchBand, "Y": .popYellow], 4),
     .cowboy: (["..CC.CC..", "..CCCCC..", "..DDDDD..", "CCCCCCCCC"], ["C": .cowboy, "D": .cowboyDark], 4),
     .bow: (["PP.PP", "PPDPP", "PP.PP"], ["P": .bowPink, "D": .bowDark], 2),
     .flower: ([".P.", "PYP", ".P."], ["P": .bowPink, "Y": .popYellow], 1),
