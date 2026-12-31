@@ -1075,6 +1075,26 @@ let floatArt: [String: FloatArt] = [
                 "........HHHHHHH........",
             ]),
         ]),
+    "p_pillow": FloatArt(
+        solid: [0xffe3ec, 0xffc6d9, 0xf7a4c2, 0xffffff, 0xe184a8, 0xffe9f0, 0xf3c3d3],
+        soft: [],
+        parts: [
+            FloatPart(x: -12, y: -5, rows: [
+                "..........AABBB..........",
+                "......BBBBABCABCCCC......",
+                "....AAAAABBBBAAABBBBC....",
+                "...AABBAABBCDAAABBCCBC...",
+                "..DBAAAAABAAEEBCBBBBCE...",
+                "..AAAAAAAABBCBBBBBBBCCED.",
+                "DFAAAAAAABBBCBBBBBBCCCEG.",
+                ".GBAAAAABBBBCBBBBCCCCEEG.",
+                ".GGBBBBBBBBBCBBBCCCCEEFFD",
+                ".DFCCBBBBBBBBCCCCCEEEEG..",
+                "...GFCCCCCCCCCCEEEEEGFD..",
+                "...DDGEEEEEEEEEEEEEF.....",
+                ".......DDDEEEEED.........",
+            ]),
+        ]),
 ]
 
 

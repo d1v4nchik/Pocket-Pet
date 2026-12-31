@@ -190,7 +190,7 @@ struct DandelionSeeds {
 
 /// The things Puff hops down on, in a picture of their own: finer steps than its window has, and room for what flies off.
 struct PuffPads {
-    static let w = 128, h = 92
+    static let w = 128, h = 112
     /// Where Puff's hooves are when it stands on it (in cells, down is down), and when it came, was landed on and left.
     struct Pad { var x, y, born: Double; var landed, left: Double? }
     var pads: [Pad] = []
@@ -221,11 +221,11 @@ struct PuffPads {
         }
     }
 
-    mutating func tidy(_ t: Double) { pads.removeAll { t - ($0.left ?? t) > Self.goes } }
+    mutating func tidy(_ t: Double) { let long = Self.goes + (kind == .pillow ? 0.65 : 0); pads.removeAll { t - ($0.left ?? t) > long } }      // (its feathers are still coming down)
 
     /// `x`, `y`: where Puff is.
     mutating func draw(_ r: inout FloatRaster, x: Double, y: Double, t: Double) {
-        origin = (Int(x) - Self.w / 2, Int(y) - Self.h / 2 - 4)
+        origin = (Int(x) - Self.w / 2, Int(y) - 68)
         for pad in pads { draw(&r, pad, pad.x - Double(origin.x), pad.y - Double(origin.y), t) }
     }
 
@@ -234,6 +234,7 @@ struct PuffPads {
         // it pops up a little too big and settles, and goes the same way: a bit bigger, then gone
         let u = (t - pad.born) / 0.26, come = u >= 1 ? 1 : 1 + 2.7 * pow(u - 1, 3) + 1.7 * pow(u - 1, 2)
         let v = clamp((left - Self.goes + 0.22) / 0.22, 0, 1), size = max(0, come) * (1 - 2.7 * v * v * v + 1.7 * v * v)
+        if kind == .pillow { feathers(&r, x, y, left) }
         guard size > 0.04 else { return }
         switch kind {
         case .mushroom:
@@ -254,6 +255,10 @@ struct PuffPads {
         case .bun:
             piece(&r, 0, x, y, size, sag, wide: 0.9) { 1 - 0.3 * $0 * $0 }
             steam(&r, x, y, q)
+        case .pillow:
+            // Puff sinks right in and its edges come up round it; let go, it shoots up tall and jiggles till it's calm
+            puffs(&r, x, y, q)
+            piece(&r, 0, x, y, size, sag, wide: 0.5) { 1 - 1.15 * $0 * $0 }
         case .present: present(&r, x, y, size, max(0, sag), left)
         default: break
         }
@@ -295,6 +300,33 @@ struct PuffPads {
             guard z > 0, z < long else { continue }
             let px = x + side * (10 + Double(i / 2) * 1.6 + 11 * (1 - exp(-3 * z))) + 1.1 * sin(z * 7 + Double(i))
             puff(&r, px, y + 5 - Double(i / 2) * 2.4 - 15 * z, 2.7 * min(1, z / 0.12) * (1 - 0.75 * pow(z / long, 2)), 0xffffffff, 0.8 * (1 - pow(z / long, 2)))
+        }
+    }
+
+    /// The air it's sat out of: a low row of soft puffs, out to both sides.
+    private func puffs(_ r: inout FloatRaster, _ x: Double, _ y: Double, _ q: Double) {
+        for i in 0..<8 {
+            let side = i % 2 == 0 ? 1.0 : -1, k = Double(i / 2), z = q - 0.03 * k, long = 0.42 + 0.06 * k
+            guard z > 0, z < long else { continue }
+            let u = z / long, px = x + side * (10 + 2 * k + (9 + 3 * k) * (1 - pow(1 - u, 3)))
+            puff(&r, px, y + 6 - 1.4 * k - 2.5 * u, (3 - 0.35 * k) * min(1, z / 0.06) * (1 - u * u), i % 4 < 2 ? 0xffffffff : 0xffffe3ec, 0.95 - 0.3 * u)
+        }
+    }
+
+    /// Down feathers, `q` seconds after it threw Puff up: they shoot up after it, hang there and rock slowly down.
+    private func feathers(_ r: inout FloatRaster, _ x: Double, _ y: Double, _ q: Double) {
+        guard q > 0 else { return }
+        let shapes = [["....XX", "..XWWX", ".XWWS.", "XWS...", "S....."], ["......", "...XXX", "XXWWWW", "SSSSS.", "......"], ["XX....", "XWWX..", ".SWWX.", "...SWX", ".....S"]]
+        for i in 0..<14 {
+            let side = i % 2 == 0 ? 1.0 : -1, long = 0.8 + 0.42 * dice(i, 1), z = q - 0.012 * Double(i / 2)
+            guard z > 0, z < long else { continue }
+            let rock = sin(z * 7 + Double(i) * 1.1), k = z > long - 0.14 ? 1 : i % 3 == 0 ? 3 : 2, pink = i % 3 == 1
+            let px = x + side * (3 + 5 * dice(i, 2) + (5 + 20 * dice(i, 3)) * (1 - exp(-4 * z))) + 2.2 * rock * min(1, z * 3)
+            let py = y - 2 - (14 + 18 * dice(i, 4)) * (1 - exp(-6 * z)) + 15 * z * z + 5 * z
+            for (b, row) in shapes[rock > 0.4 ? 0 : rock < -0.4 ? 2 : 1].enumerated() { for (a, ch) in row.enumerated() where ch != "." {
+                let c: UInt32 = ch == "S" ? (pink ? 0xfff7a4c2 : 0xffc9bfe6) : ch == "W" ? (pink ? 0xffffd3e2 : 0xffffffff) : pink ? 0xffffe3ec : 0xfff1ecff
+                r.fill(Int(px * 4) + a * k, Int(py * 4) + b * k, k, k, c)
+            } }
         }
     }
 
