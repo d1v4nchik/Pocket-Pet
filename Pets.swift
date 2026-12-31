@@ -4957,16 +4957,18 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
         if p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // asleep: round ones come off, shades stay on
     case .turtle: a = drawTurtle(&c, p, cx: cx)
     case .giraffe:
+        let music = p.phones
         a = drawGiraffe(&c, p, cx: cx); p.phones = false        // it wears its own, over its ear
         if p.outfit.glasses == .round { p.outfit.glasses = .none }   // drawn round its eye already
+        if !p.nightcap && ![.none, .bow].contains(p.outfit.hat) { giraffeHat(&c, p.outfit.hat, a, phones: music); p.outfit.hat = .none }
         if p.stance == .curl {
             // curled up asleep: drawn facing its tail, nightcap and all, then turned round
             p.outfit.neck = .none; p.outfit.glasses = .none
             if p.doze || p.bed != nil { drawExtras(&c, p, a); return a }          // only dozing, or flat out under its blanket: it faces the usual way
             let bare = c.px
             drawExtras(&c, p, a)
-            if p.nightcap || ![.none, .bow, .flower].contains(p.outfit.hat) {
-                // its hat lies against its back here, so it needs a line of its own round it
+            if p.nightcap {
+                // it lies against its back here, so it needs a line of its own round it
                 let worn = c
                 func hat(_ x: Int, _ y: Int) -> Bool { x >= 0 && x < c.w && y >= 0 && y < c.h && worn.px[y * c.w + x] != bare[y * c.w + x] }
                 for y in 0..<a.headTop { for x in 0..<c.w where !hat(x, y) && worn.get(x, y) != 0 {

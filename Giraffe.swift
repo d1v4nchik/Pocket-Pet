@@ -231,6 +231,26 @@ private func giraffeNeckwear(_ c: inout Canvas, _ n: Neckwear, _ x: Int, _ y: In
     return (-9, -9)
 }
 
+/// Its hat. The usual ones fit; its flower goes by its ear with a line round it, so it shows on its coat, and the cowboy
+/// and straw hats have a brim out past its narrow head. With its neck or its back behind it, a hat gets a line there too.
+func giraffeHat(_ c: inout Canvas, _ hat: Hat, _ a: Anchors, phones: Bool) {
+    if hat == .flower {
+        pinOn(&c, a.headX - 6, a.headTop - (phones ? 5 : 2), [".W.W.", "WWWWW", ".WYW.", "WWWWW", ".W.W."], ["W": .petal, "Y": .popYellow])
+        return
+    }
+    let bare = c.px
+    switch hat {
+    case .cowboy: c.sprite(a.headX - 5, a.headTop - 4, ["...CC.CC...", "...CCCCC...", "C..DDDDD..C", "CCCCCCCCCCC"], ["C": .cowboy, "D": .cowboyDark])
+    case .straw: c.sprite(a.headX - 5, a.headTop - 4, ["....SsS....", "...SSSsS...", "...RRRRR...", "SsSSsSSsSSs"], ["S": .bread, "s": .crust, "R": .heart])
+    default: var q = Pose(); q.outfit.hat = hat; drawExtras(&c, q, a)
+    }
+    let worn = c
+    func on(_ x: Int, _ y: Int) -> Bool { x >= 0 && x < c.w && y >= 0 && y < c.h && worn.px[y * c.w + x] != bare[y * c.w + x] }
+    for y in 0..<max(0, a.headTop) { for x in 0..<c.w where !on(x, y) && worn.get(x, y) != 0 {
+        if on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1) { c.set(x, y, .outline) }
+    } }
+}
+
 /// The neck, straight or leaning: `x0` where the head is, `x1` where the body is, eased so both ends leave upright.
 private func straightNeck(_ c: inout Canvas, x0: Int, x1: Int, top: Int, bottom: Int) {
     guard bottom >= top else { return }
