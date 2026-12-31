@@ -31,6 +31,7 @@ final class UIModel: ObservableObject {
     @Published var tab = 0
     @Published var editing = false
     @Published var draft = ""
+    @Published var draftFor: String?                   // whose name the half-typed draft is: it only ever counts for that pet
     @Published var names: [String: String] = [:]      // pets being renamed in the Pets tab, by id
     @Published var renaming: String?                   // which one has its name field open
     @Published var choosing = false                    // the Pets tab shows every pet (its + was pressed), not just the ones out
@@ -940,7 +941,8 @@ struct RootView: View {
 
     /// The menu turns to another of your pets.
     func lookAfter(_ world: World, _ p: Pet, insteadOf last: Pet) {
-        if m.editing { world.rename(last, m.draft); m.editing = false }   // a name half-typed for the last pet still counts
+        if m.editing && m.draftFor == last.id { world.rename(last, m.draft) }
+        m.editing = false   // a name half-typed for the last pet still counts
         m.focus = p === world.pet ? nil : p.id
     }
 
@@ -1075,7 +1077,7 @@ struct RootView: View {
     /// Any pet can go home while another one stays out. If it's the main pet, the next one takes over first.
     func sendHome(_ world: World, _ p: Pet) {
         guard world.pets.count > 1 else { return }
-        if m.editing && p === world.focusedPet { world.rename(p, m.draft); m.editing = false }      // half-typed names still count
+        if m.editing && m.draftFor == p.id { world.rename(p, m.draft); m.editing = false }      // half-typed names still count
         if m.renaming == p.id { finishRenaming(world, p) }
         if p === world.pet, let next = world.companions.first { world.makeMain(next) }
         if m.focus == p.id || m.focus == world.pet.id { m.focus = nil }
@@ -1964,9 +1966,10 @@ struct RootView: View {
         Section {
             HStack(spacing: 12) {
                 Pixel(img: world.faceImage(world.pet.species, world.pet.outfit, roomForHat: true)).frame(width: 44, height: 44)
-                TextField("Name", text: Binding(get: { m.editing ? m.draft : world.pet.name }, set: { m.draft = $0; m.editing = true }))
+                TextField("Name", text: Binding(get: { m.editing && m.draftFor == world.pet.id ? m.draft : world.pet.name },
+                                        set: { guard $0 != world.pet.name || m.editing else { return }; m.draft = $0; m.editing = true; m.draftFor = world.pet.id }))
                     .textFieldStyle(.roundedBorder).labelsHidden()
-                    .onSubmit { world.rename(m.draft); m.editing = false; m.refresh() }       // saved on Return, so it doesn't announce every letter
+                    .onSubmit { if m.draftFor == world.pet.id { world.rename(m.draft) }; m.editing = false; m.refresh() }       // saved on Return, so it doesn't announce every letter
             }
             .help("Type a new name and press Return")
             Picker("Size", selection: Binding(get: { world.sizeSetting }, set: { world.setSize($0); m.refresh() })) {

@@ -1985,10 +1985,11 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         guard pet.species != sp else { return }
         if let c = companions.first(where: { $0.species == sp }) {      // a companion already: it swaps places with yours
             c.species = pet.species
-            if c.name == sp.defaultName { c.name = c.species.defaultName }
+            if Species.allCases.contains(where: { $0.defaultName == c.name }) { c.name = c.species.defaultName }
             c.transformed()
         }
-        if pet.name == pet.species.defaultName { pet.name = sp.defaultName }
+        // any animal's own name counts as "not named yet", so a cat never keeps the sheep's Puff
+        if Species.allCases.contains(where: { $0.defaultName == pet.name }) { pet.name = sp.defaultName }
         pet.species = sp
         pet.transformed()
         save()
