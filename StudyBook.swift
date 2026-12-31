@@ -8,6 +8,13 @@ struct StudyTask: Codable, Identifiable, Equatable {
         var id = UUID()
         var text: String
         var done = false
+        fileprivate(set) var was: Kept?     // what it had as a task of its own, for when it's one again
+    }
+    struct Kept: Codable, Equatable {
+        var category: UUID?
+        var due: Date?
+        var seconds: Double
+        var doneOn: Date?
     }
     var id = UUID()
     var text: String
@@ -144,18 +151,65 @@ struct StudyBook: Codable, Equatable {
         if let i = tasks.firstIndex(where: { $0.id == id }) { change(&tasks[i]) }
     }
 
-    mutating func addStep(_ id: UUID, _ text: String) { if let t = Self.tidy(text) { edit(id) { $0.steps.append(.init(text: t)) } } }
+    /// Where a task or a subtask is or goes: before another task (nil: last), or in one that isn't done, that far down.
+    enum Place: Equatable { case task(before: UUID?), step(of: UUID, at: Int) }
+
+    /// Adds a task or a subtask right there; a subtask has no category of its own.
+    @discardableResult
+    mutating func add(_ text: String, category: UUID? = nil, at place: Place) -> UUID? {
+        switch place {
+        case .task(let other):
+            guard let id = add(text, category: category) else { return nil }
+            reorder(id, before: other)
+            return id
+        case .step(let parent, let at):
+            guard let t = Self.tidy(text), tasks.contains(where: { $0.id == parent && !$0.done }) else { return nil }
+            let s = StudyTask.Step(text: t)
+            edit(parent) { $0.steps.insert(s, at: min(max(at, 0), $0.steps.count)) }
+            return s.id
+        }
+    }
+    /// Moves a task or a subtask, and makes it the other one if that's what goes there. Nothing gets lost: a subtask keeps
+    /// what it had as a task, and a task's own subtasks go in right after it. Places are counted without what moves.
+    mutating func put(_ id: UUID, _ place: Place, _ now: Date) {
+        settle(now)             // what's done so far stays with the old category
+        switch place {
+        case .task(let other):
+            guard other != id else { return }
+            if let i = tasks.firstIndex(where: { $0.steps.contains { $0.id == id } }), let n = tasks[i].steps.firstIndex(where: { $0.id == id }) {
+                let s = tasks[i].steps.remove(at: n), had = s.was, c = had == nil ? tasks[i].category : had?.category
+                tasks.append(StudyTask(id: s.id, text: s.text, category: categories.contains { $0.id == c } ? c : nil, due: had?.due,
+                                       seconds: had?.seconds ?? 0, doneOn: had?.doneOn))
+                if s.done != (had?.doneOn != nil) { toggle(id, now) }       // ticked on or off in the meantime
+            }
+            reorder(id, before: other)
+        case .step(let parent, let at):
+            guard parent != id, tasks.contains(where: { $0.id == parent && !$0.done }) else { return }
+            var moved: [StudyTask.Step] = []
+            if let i = tasks.firstIndex(where: { $0.id == id }) {
+                let t = tasks.remove(at: i)
+                moved = [.init(id: t.id, text: t.text, done: t.done, was: .init(category: t.category, due: t.due, seconds: t.seconds, doneOn: t.doneOn))] + t.steps
+                if current == id { current = parent }
+            } else if let i = tasks.firstIndex(where: { $0.steps.contains { $0.id == id } }), let n = tasks[i].steps.firstIndex(where: { $0.id == id }) {
+                moved = [tasks[i].steps.remove(at: n)]
+            }
+            edit(parent) { $0.steps.insert(contentsOf: moved, at: min(max(at, 0), $0.steps.count)) }
+        }
+    }
+    mutating func addStep(_ id: UUID, _ text: String) { add(text, at: .step(of: id, at: .max)) }
     mutating func toggleStep(_ id: UUID, _ step: UUID) {
         edit(id) { t in if let i = t.steps.firstIndex(where: { $0.id == step }) { t.steps[i].done.toggle() } }
     }
-    /// An empty text takes the step away.
+    /// An empty text takes the step away, unless it was a task: there's more to that than its name.
     mutating func renameStep(_ id: UUID, _ step: UUID, _ text: String) {
         let new = Self.tidy(text)
         edit(id) { t in
             guard let i = t.steps.firstIndex(where: { $0.id == step }) else { return }
-            if let new { t.steps[i].text = new } else { t.steps.remove(at: i) }
+            if let new { t.steps[i].text = new } else if t.steps[i].was == nil { t.steps.remove(at: i) }
         }
     }
+
+    mutating func removeStep(_ id: UUID, _ step: UUID) { edit(id) { $0.steps.removeAll { $0.id == step } } }
 
     /// What the tasks window lists: everything open, and what you did today.
     func list(_ category: UUID? = nil, _ now: Date) -> [StudyTask] {
@@ -280,5 +334,72 @@ struct StudyBook: Codable, Equatable {
     private static func tidy(_ s: String) -> String? {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? nil : t
+    }
+}
+
+/// A task or a subtask on its way to another place in the list. The others make room where the cursor is; on the middle of a
+/// task it goes into that one instead, and to the right or the left it goes in or out where the room is.
+struct StudyDrag: Equatable {
+    struct Row: Equatable { let id: UUID, parent: UUID?, open: Bool, top: Double, height: Double }
+    let ids: Set<UUID>              // what moves: a task's own subtasks go along
+    let top: Double, height: Double
+    let id: UUID, wasStep: Bool
+    private let first: Int, grabbed: Double
+    private let others: [Row]       // as they'd be without it
+    private(set) var hole: Int      // it has room before this one of them
+    private(set) var on: UUID?      // or goes into this task
+    private(set) var inside: Bool   // it's a subtask if you let go now
+
+    /// Every row from the top down, the one that's picked up and the cursor on it.
+    init?(_ id: UUID, _ rows: [Row], from y: Double) {
+        guard let i = rows.firstIndex(where: { $0.id == id }) else { return nil }
+        let mine = rows.filter { $0.id == id || $0.parent == id }
+        self.id = id; ids = Set(mine.map(\.id)); first = i; hole = i; grabbed = y
+        top = rows[i].top; height = mine.map(\.height).reduce(0, +)
+        wasStep = rows[i].parent != nil; inside = wasStep
+        let high = height
+        others = rows.enumerated().filter { n, r in r.id != id && r.parent != id }
+            .map { n, r in Row(id: r.id, parent: r.parent, open: r.open, top: n > i ? r.top - high : r.top, height: r.height) }
+    }
+
+    mutating func move(_ dx: Double, _ dy: Double) {
+        let y = grabbed + dy, end = others.last.map { $0.top + $0.height } ?? top
+        var over: UUID?
+        for (n, r) in others.enumerated() {
+            let at = y - r.top - (n >= hole ? height : 0)
+            guard at >= 0 && at < r.height else { continue }
+            // once it's on a task it takes a little more to get off it, and the other way round
+            let edge = r.height / 4 + (on == r.id ? -2.5 : 2.5)
+            if r.parent == nil && r.open && at >= edge && at <= r.height - edge { over = r.id }
+            else { hole = at < r.height / 2 ? n : n + 1 }
+            break
+        }
+        if y < (others.first?.top ?? top) { hole = 0 }
+        if y >= end + height { hole = others.count }
+        on = over
+        let above = hole > 0 ? others[hole - 1] : nil, below = hole < others.count ? others[hole] : nil
+        let house = above.flatMap { a in a.parent == nil ? (a.open ? a.id : nil) : a.parent }
+        if on != nil || below?.parent != nil { inside = true }          // between two subtasks there's nothing else to be
+        else if house == nil || (wasStep && y > end + height + 12) { inside = false }
+        else {
+            let slack = inside ? -3.0 : 3
+            inside = wasStep ? dx > -20 + slack : dx >= 20 + slack
+        }
+    }
+
+    /// How far a row that stays moves over.
+    func aside(_ id: UUID) -> Double {
+        guard let i = others.firstIndex(where: { $0.id == id }) else { return 0 }
+        return i < first && i >= hole ? height : i >= first && i < hole ? -height : 0
+    }
+    var holeTop: Double { hole < others.count ? others[hole].top : others.last.map { $0.top + $0.height } ?? top }
+    var changed: Bool { on != nil || hole != first || inside != wasStep }
+    var place: StudyBook.Place {
+        if let on { return .step(of: on, at: others.filter { $0.parent == on }.count) }
+        if inside, hole > 0 {
+            let p = others[hole - 1].parent ?? others[hole - 1].id
+            return .step(of: p, at: others[..<hole].filter { $0.parent == p }.count)
+        }
+        return .task(before: others[hole...].first { $0.parent == nil }?.id)
     }
 }

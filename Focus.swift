@@ -1,8 +1,12 @@
 // The Focus tab's timer and tasks while the app runs: keeps the book (StudyBook), wakes up once when a round or a break
 // ends, and holds the two things on screen: the small timer on your pet, only while it's on, and the tasks window.
 
+import Combine
 import SwiftUI
 import WidgetKit
+
+/// A key pressed in one of the tasks window's fields that means something in a list: Tab or Command ], and back again.
+enum FocusKey { case deeper, out }
 
 final class FocusHub: ObservableObject {
     unowned let world: World
@@ -20,6 +24,7 @@ final class FocusHub: ObservableObject {
     var rowAreas: [UUID: CGRect] = [:]                  // where each task's own row is in the window
     @Published private(set) var left = 0                // goes up when you click into another app: typing in the tasks ends
     var listArea = CGRect.null                          // where the tasks are in their window: dragging there moves a task, not the window
+    let keys = PassthroughSubject<FocusKey, Never>()
     private var live = false                            // the app is running, not just drawing a picture of itself
     private var alarm: Timer?
     private static let patience = 15 * 60.0             // how long the timer stays when the next round isn't started
@@ -29,7 +34,8 @@ final class FocusHub: ObservableObject {
     private var pillAt = CGPoint.zero, pillMoved = 0.0, pillMoving = false
     private(set) lazy var tasks = FocusPanel(name: "focusTasks", hover: { [weak self] in self?.point(at: $0) },
                                         left: { [weak self] in self?.left += 1 },
-                                        grip: { [weak self] at in self.map { $0.folded || !$0.listArea.contains(at) } ?? true }) { [unowned self] in AnyView(FocusTasksView(hub: self)) }
+                                        grip: { [weak self] at in self.map { $0.folded || !$0.listArea.contains(at) } ?? true },
+                                        key: { [weak self] in self?.keys.send($0) }) { [unowned self] in AnyView(FocusTasksView(hub: self)) }
 
     var clock: StudyClock { book.clock }
 
@@ -326,14 +332,15 @@ final class FocusPanel {
     private let name: String
     private let hover: (CGPoint?) -> Void, left: () -> Void
     private let grip: (CGPoint) -> Bool         // whether dragging from there (counted from the top left) moves the window
+    private let key: (FocusKey) -> Void
     private let make: () -> AnyView
     private(set) var panel: NSPanel?
     private var watching: [NSObjectProtocol] = []
     private var home: CGPoint?                  // the top left corner, where you left it
     private var fitting = false                 // it's moved by us, not by you
 
-    init(name: String, hover: @escaping (CGPoint?) -> Void, left: @escaping () -> Void, grip: @escaping (CGPoint) -> Bool, _ make: @escaping () -> AnyView) {
-        self.name = name; self.hover = hover; self.left = left; self.grip = grip; self.make = make
+    init(name: String, hover: @escaping (CGPoint?) -> Void, left: @escaping () -> Void, grip: @escaping (CGPoint) -> Bool, key: @escaping (FocusKey) -> Void, _ make: @escaping () -> AnyView) {
+        self.name = name; self.hover = hover; self.left = left; self.grip = grip; self.key = key; self.make = make
     }
 
     func show() {
@@ -346,6 +353,7 @@ final class FocusPanel {
         p.level = .floating
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         p.grip = grip
+        p.key = key
         p.isReleasedWhenClosed = false
         p.hidesOnDeactivate = false
         panel = p
@@ -380,6 +388,8 @@ final class FocusPanel {
     }
 
     func takeKeys() { panel?.makeKey() }
+    /// A field that takes the keyboard selects all of its text; in the middle of typing the cursor goes on at the end.
+    func caretToEnd() { (panel?.firstResponder as? NSTextView)?.moveToEndOfDocument(nil) }
 
     private func keepPlace() {
         guard !fitting, let f = panel?.frame else { return }
@@ -410,11 +420,29 @@ final class FocusPanel {
 
     private final class Window: NSPanel {
         var grip: ((CGPoint) -> Bool)?
+        var key: ((FocusKey) -> Void)?
         override var canBecomeKey: Bool { true }
+        /// The field being typed in; not while it's still putting a letter together from several keys.
+        private var field: NSTextView? { (firstResponder as? NSTextView).flatMap { $0.hasMarkedText() ? nil : $0 } }
+
+        /// Command and a key. The keys' places count where the letters on them are others.
+        override func performKeyEquivalent(with e: NSEvent) -> Bool {
+            guard e.type == .keyDown, field != nil, e.modifierFlags.intersection([.command, .option, .control, .shift]) == .command else { return super.performKeyEquivalent(with: e) }
+            switch e.keyCode {
+            case 30: key?(.deeper)      // ]
+            case 33: key?(.out)         // [
+            default: return super.performKeyEquivalent(with: e)
+            }
+            return true
+        }
 
         /// Pressed where the window can be dragged, a click waits to see if the mouse moves: then the window goes along,
         /// even from its title or a button. If it doesn't, it's a click like any other.
         override func sendEvent(_ e: NSEvent) {
+            if e.type == .keyDown, e.keyCode == 48, field != nil, e.modifierFlags.isDisjoint(with: [.command, .option, .control]) {
+                key?(e.modifierFlags.contains(.shift) ? .out : .deeper)
+                return
+            }
             let at = e.locationInWindow
             guard e.type == .leftMouseDown, !e.modifierFlags.contains(.control), grip?(CGPoint(x: at.x, y: frame.height - at.y)) == true else { return super.sendEvent(e) }
             while let next = NSApp.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: .distantFuture, inMode: .eventTracking, dequeue: true) {

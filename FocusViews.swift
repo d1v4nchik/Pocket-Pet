@@ -174,20 +174,25 @@ struct FocusTasksView: View {
     @State private var newFor: UUID?                // the task that gets the new category
     @State private var editing: UUID?               // a task or a step
     @State private var draft = ""
-    @State private var stepFor: UUID?
-    @State private var dragged: UUID?               // the task on its way to another place in the list
+    @State private var line: Line?                  // the empty line under one, for the next
+    @State private var moved = false                // the field that opens is the one you were in, somewhere else
+    @State private var turn = 0                     // goes up with every field that opens in the list
+    @State private var fresh = false                // something was just added at the bottom
+    @State private var under: UUID?                 // the task that gets what's typed at the bottom as subtasks
+    @State private var drag: StudyDrag?             // a task or a subtask on its way to another place in the list
     @State private var dragBy: CGFloat = 0
-    @State private var slot: Int?                   // where it would land, counted without it
-    @State private var landing: UUID?               // let go, gliding the last bit into its place
+    @State private var landing: Set<UUID> = []      // let go, gliding the last bit into its place
     @State private var covered: Covered?            // the end of a long text that its category shows over
     @State private var places = Places()
     @Environment(\.accessibilityReduceMotion) private var still
     @FocusState private var typing: Field?
     private struct Covered: Equatable { let task: UUID, width: CGFloat }
-    private enum Field: Hashable { case task, category, step, edit(UUID) }
-    /// Where each task is in the list, and where they all were when a drag started: they slide apart during it, so the
-    /// places measured then aren't the ones to count with. Not something to redraw for.
-    private final class Places { var at: [UUID: CGRect] = [:], start: [(id: UUID, at: CGRect)] = [] }
+    /// Fields in the list go by their turn: one that's gone because the next one opened isn't one you clicked away from.
+    private enum Field: Hashable { case task, category, line(Int), edit(Int) }
+    /// Under a task or a subtask, for one more like it; or right under a task (`after` is the same) for its first subtask.
+    private struct Line: Equatable { let parent: UUID?, after: UUID }
+    /// Where each task and subtask is in the list, and the one that was picked up. Not something to redraw for.
+    private final class Places { var at: [UUID: CGRect] = [:], picked: (id: UUID, y: CGFloat)?, lead: CGFloat = 0 }
     private struct PlaceKey: PreferenceKey {
         static let defaultValue: [UUID: CGRect] = [:]
         static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) { value.merge(nextValue()) { $1 } }
@@ -205,8 +210,9 @@ struct FocusTasksView: View {
         .onChange(of: hub.left) { _ in done() }
         .onChange(of: typing) { [typing] now in
             // clicking elsewhere keeps what you typed
-            if case .edit = typing, now != typing { keep() }
+            if now != typing && (typing == .edit(turn) || typing == .line(turn)) { keep() }
         }
+        .onReceive(hub.keys) { key($0) }
     }
 
     private func fold(_ on: Bool) { done(); hub.folded = on }
@@ -214,10 +220,15 @@ struct FocusTasksView: View {
     private func done() {
         keep(); typing = nil
         if renaming != nil { saveCategory() } else if (newCategory ?? "").isEmpty { closeCategory() }
-        if draft.isEmpty { stepFor = nil }
+        if new.isEmpty { under = nil }
     }
     /// The cursor into a field that has just appeared; the window needs the keyboard for that first.
-    private func type(in f: Field) { hub.typeInTasks(); DispatchQueue.main.async { typing = f } }
+    private func type(in f: Field) {
+        hub.typeInTasks()
+        let more = !draft.isEmpty && f == .line(turn) || moved
+        moved = false
+        DispatchQueue.main.async { typing = f; if more { DispatchQueue.main.async { hub.tasks.caretToEnd() } } }
+    }
 
     /// Folded: the task you're on and the time, or how far today's list is.
     private func strip(_ theme: FocusTheme) -> some View {
@@ -252,16 +263,17 @@ struct FocusTasksView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if newCategory != nil { categoryField(theme) }
                 if list.count > 9 {
-                    ScrollView { rows(list, theme) }.frame(height: 330).scrollIndicators(.never)
-                } else { rows(list, theme) }
-                HStack(spacing: 9) {
-                    Image(systemName: "plus").font(.system(size: 12, weight: .medium)).frame(width: 17).opacity(0.45)
-                    TextField("New task", text: $new).textFieldStyle(.plain).focused($typing, equals: .task)
-                        .onSubmit { let t = new; new = ""; hub.change { b, _ in b.add(t, category: hub.category ?? hub.newIn) }; typing = .task }
-                    if hub.category == nil && !book.categories.isEmpty { newTaskDot(theme) }
-                }
-                .frame(minHeight: 30).padding(.horizontal, 14)
+                    ScrollViewReader { s in
+                        ScrollView { VStack(spacing: 0) { rows(list, theme); Color.clear.frame(height: 0).id("end") } }.frame(height: 330).scrollIndicators(.never)
+                            .onChange(of: turn) { t in DispatchQueue.main.async { s.scrollTo(t) } }
+                            // what you add at the bottom comes into view
+                            .onAppear { if fresh { show(s) } }
+                            .onChange(of: fresh) { if $0 { show(s) } }
+                    }
+                } else { rows(list, theme).zIndex(held.isEmpty ? 0 : 1) }
+                newField(list, theme)
             }
+            .zIndex(held.isEmpty ? 0 : 1)           // over what's below the list too
             .background(GeometryReader { g in
                 Color.clear.onAppear { hub.listArea = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { hub.listArea = $0 }
             })
@@ -272,6 +284,65 @@ struct FocusTasksView: View {
         .contentShape(Rectangle())
         .onTapGesture { done() }
         .modifier(FocusPaper(theme: theme, solid: solid, width: width))
+    }
+
+    /// Once the new ones have their places.
+    private func show(_ s: ScrollViewProxy) {
+        DispatchQueue.main.async { s.scrollTo("end", anchor: .bottom); fresh = false }
+    }
+    /// The task that gets a subtask from the bottom: the last one that isn't done.
+    private func host(_ list: [StudyTask]) -> StudyTask? { list.last { !$0.done } }
+    private func newField(_ list: [StudyTask], _ theme: FocusTheme) -> some View {
+        let parent = list.first { $0.id == under && !$0.done }, on = typing == .task
+        let hint = parent.map { "Subtask of " + ($0.text.count > 22 ? $0.text.prefix(21).trimmingCharacters(in: .whitespaces) + "…" : $0.text) }
+            ?? (on && host(list) != nil ? "New task, or Tab for a subtask" : "New task")
+        return HStack(spacing: 9) {
+            Image(systemName: "plus").font(.system(size: parent == nil ? 12 : 10, weight: .medium)).frame(width: parent == nil ? 17 : 15).opacity(0.45)
+            TextField(hint, text: $new).textFieldStyle(.plain).focused($typing, equals: .task)
+                .onSubmit {
+                    let t = new, to = parent?.id
+                    new = ""
+                    if t.trimmingCharacters(in: .whitespaces).isEmpty { under = nil }
+                    else { hub.change { b, _ in b.add(t, category: typed, at: to.map { .step(of: $0, at: .max) } ?? .task(before: nil)) }; if to == nil { fresh = true } }
+                    typing = .task
+                }
+            if hub.category == nil && !book.categories.isEmpty { newTaskDot(theme).opacity(parent == nil ? 1 : 0).allowsHitTesting(parent == nil) }
+        }
+        .frame(minHeight: 30).padding(.leading, parent == nil ? 14 : 38).padding(.trailing, 14)
+    }
+    /// The category a task you type goes in.
+    private var typed: UUID? { hub.category ?? hub.newIn }
+
+    /// Tab and back, in whichever field you're in. What you typed stays.
+    private func key(_ k: FocusKey) {
+        let list = book.list(hub.category, Date())
+        switch typing {
+        case .task: under = k == .deeper ? under ?? host(list)?.id : nil
+        case .line:
+            guard let l = line else { return }
+            if k == .out, let p = l.parent { open(.init(parent: nil, after: p)) }
+            if k == .deeper, l.parent == nil, let t = list.first(where: { $0.id == l.after }), !t.done { open(.init(parent: t.id, after: t.steps.last?.id ?? t.id)) }
+        case .edit:
+            guard let id = editing else { return }
+            if k == .deeper, let i = list.firstIndex(where: { $0.id == id }), i > 0, !list[i - 1].done { again(); put(id, .step(of: list[i - 1].id, at: .max)) }
+            if k == .out, let p = book.tasks.first(where: { $0.steps.contains { $0.id == id } }) { again(); put(id, below(p.id)) }
+        default: break
+        }
+    }
+    private func again() { moved = true; turn += 1 }
+    private func open(_ l: Line) { line = l; turn += 1 }
+    /// Right after that task and what's in it.
+    private func below(_ id: UUID) -> StudyBook.Place {
+        let i = book.tasks.firstIndex { $0.id == id }
+        return .task(before: i.flatMap { $0 + 1 < book.tasks.count ? book.tasks[$0 + 1].id : nil })
+    }
+    private func put(_ id: UUID, _ place: StudyBook.Place) {
+        let was = book.tasks.contains { $0.id == id }
+        hub.change { b, now in
+            b.put(id, place, now)
+            // it stays in the list you're looking at
+            if case .task = place, !was, let c = hub.category { b.move(id, to: c, now) }
+        }
     }
 
     private func header(_ theme: FocusTheme) -> some View {
@@ -417,67 +488,100 @@ struct FocusTasksView: View {
     private func rows(_ list: [StudyTask], _ theme: FocusTheme) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(list) { t in
+                let whole = held.contains(t.id)     // it moves with all that's in it
                 VStack(alignment: .leading, spacing: 0) {
-                    row(t, theme)
+                    place(t.id, whole, theme) { row(t, theme) }
                     if !t.done {
-                        ForEach(t.steps) { s in step(t, s, theme) }
-                        if stepFor == t.id { stepField(t) }
+                        if line == Line(parent: t.id, after: t.id) { lineField }
+                        ForEach(t.steps) { s in
+                            place(s.id, whole, theme) { step(t, s, theme) }
+                            if line == Line(parent: t.id, after: s.id) { lineField }
+                        }
                     }
+                    if line == Line(parent: nil, after: t.id) { lineField }
                 }
-                .background(GeometryReader { g in Color.clear.preference(key: PlaceKey.self, value: [t.id: g.frame(in: .named("tasks"))]) })
                 .contentShape(Rectangle())
-                // solid while it's dragged, or its text runs into the task under it
-                .background { if dragged == t.id || landing == t.id { RoundedRectangle(cornerRadius: 8).fill(theme.paper).shadow(color: .black.opacity(0.25), radius: 4, y: 1).padding(.horizontal, 6) } }
-                .offset(y: dragged == t.id || landing == t.id ? dragBy : aside(t.id)).zIndex(dragged == t.id || landing == t.id ? 1 : 0)
+                .modifier(Lift(on: whole, theme: theme, by: shift))
+                .zIndex(whole || t.steps.contains { held.contains($0.id) } ? 1 : 0)
                 .gesture(editing == nil ? DragGesture(minimumDistance: 4, coordinateSpace: .named("tasks"))
-                    .onChanged { g in drag(t.id, list, by: g.translation.height) }
-                    .onEnded { _ in letGo(t.id) } : nil)
+                    .onChanged { g in drag(list, g) }
+                    .onEnded { _ in letGo() } : nil)
             }
         }
         .coordinateSpace(name: "tasks")
         .onPreferenceChange(PlaceKey.self) { [places] in places.at = $0 }
     }
 
-    private func drag(_ id: UUID, _ list: [StudyTask], by y: CGFloat) {
-        if dragged != id {
-            landing = nil
-            places.start = list.compactMap { t in places.at[t.id].map { (t.id, $0) } }
-            dragged = id; slot = nil
+    /// What's in your hand, or on its last bit from there.
+    private var held: Set<UUID> { drag?.ids ?? landing }
+    /// How far that is from its place: with the cursor, in or out by the width of a subtask's indent; under the task it goes into.
+    private var shift: CGSize {
+        guard let d = drag else { return CGSize(width: 0, height: dragBy) }
+        let x: CGFloat = d.inside == d.wasStep ? 0 : d.inside ? 24 : -24
+        if let on = d.on, let r = places.at[on] { return CGSize(width: x, height: r.minY + d.aside(on) + 24 - d.top) }
+        return CGSize(width: x, height: dragBy)
+    }
+    /// Solid, or its text runs into what's under it.
+    private struct Lift: ViewModifier {
+        let on: Bool, theme: FocusTheme, by: CGSize
+        func body(content: Content) -> some View {
+            content
+                .padding(.leading, on ? by.width : 0)
+                .background { if on { RoundedRectangle(cornerRadius: 8).fill(theme.paper).shadow(color: .black.opacity(0.25), radius: 4, y: 1).padding(.horizontal, 6).padding(.leading, max(0, by.width)) } }
+                .offset(y: on ? by.height : 0)
         }
-        dragBy = y
-        guard let from = places.start.firstIndex(where: { $0.id == id }) else { return }
-        // it goes past a task when its edge gets to the middle of that one
-        let me = places.start[from].at.offsetBy(dx: 0, dy: y), others = places.start.filter { $0.id != id }
-        let to = others.enumerated().filter { i, o in i < from ? o.at.midY < me.minY : o.at.midY < me.maxY }.count
-        if to != slot ?? from { withAnimation(still ? nil : .easeOut(duration: 0.15)) { slot = to } }
+    }
+    /// A row in its place in the list, or making room; lit when what you hold goes into it.
+    private func place<V: View>(_ id: UUID, _ whole: Bool, _ theme: FocusTheme, @ViewBuilder _ row: () -> V) -> some View {
+        let mine = !whole && held.contains(id)
+        return row()
+            .background(GeometryReader { g in Color.clear.preference(key: PlaceKey.self, value: [id: g.frame(in: .named("tasks"))]) })
+            .background { if drag?.on == id { RoundedRectangle(cornerRadius: 8).fill(theme.accent.opacity(0.22)).padding(.horizontal, 6) } }
+            .modifier(Lift(on: mine, theme: theme, by: shift))
+            .offset(y: drag?.aside(id) ?? 0).zIndex(mine ? 1 : 0)
     }
 
-    /// The others make room: those between where it was and where it would land move over by its height.
-    private func aside(_ id: UUID) -> CGFloat {
-        guard let dragged, let slot, let from = places.start.firstIndex(where: { $0.id == dragged }),
-              let i = places.start.firstIndex(where: { $0.id == id }) else { return 0 }
-        let high = places.start[from].at.height
-        return i > from && i <= slot ? -high : i < from && i >= slot ? high : 0
+    private func drag(_ list: [StudyTask], _ g: DragGesture.Value) {
+        if drag == nil {
+            let at = places.picked ?? places.at.first { $0.value.minY <= g.startLocation.y && g.startLocation.y < $0.value.maxY }
+                .map { ($0.key, g.startLocation.y - $0.value.minY) }
+            guard let (id, y) = at else { return }
+            places.picked = (id, y)
+            // a line that closes moves the others up first
+            if line != nil { return done() }
+            let rows = list.flatMap { t in
+                [(t.id, nil, !t.done)] + (t.done ? [] : t.steps.map { ($0.id, t.id, false) })
+            }.compactMap { (id: UUID, parent: UUID?, open: Bool) in
+                places.at[id].map { StudyDrag.Row(id: id, parent: parent, open: open, top: $0.minY, height: $0.height) }
+            }
+            guard let r = places.at[id] else { return }
+            landing = []
+            drag = StudyDrag(id, rows, from: g.startLocation.y)
+            places.lead = g.startLocation.y - r.minY - y         // it moved up under the cursor when a line closed
+        }
+        guard var d = drag else { return }
+        dragBy = g.translation.height + places.lead
+        d.move(g.translation.width, g.translation.height)
+        if d != drag { withAnimation(still ? nil : .easeOut(duration: 0.15)) { drag = d } }
     }
 
-    /// The new order puts every task where it has already slid to, so only the dragged one still moves.
-    private func letGo(_ id: UUID) {
-        let start = places.start, others = start.filter { $0.id != id }
-        var rest = dragBy
+    /// The new order puts everything where it has already slid to, so only what you held still moves. What went into a task
+    /// goes to its end, and the others close up.
+    private func letGo() {
+        places.picked = nil
+        guard let d = drag else { return }
+        if d.on != nil { return withAnimation(still ? nil : .easeOut(duration: 0.15)) { put(d.id, d.place); drag = nil; dragBy = 0 } }
         var now = Transaction()
         now.disablesAnimations = true
         withTransaction(now) {
-            if let from = start.firstIndex(where: { $0.id == id }), let to = slot, to != from {
-                rest -= to > from ? start[to].at.maxY - start[from].at.maxY : start[to].at.minY - start[from].at.minY
-                hub.change { b, _ in b.reorder(id, before: to < others.count ? others[to].id : nil) }
-            }
-            dragged = nil; slot = nil; landing = id; dragBy = rest
+            if d.changed { put(d.id, d.place); dragBy += d.top - d.holeTop }
+            drag = nil; landing = d.ids
         }
         DispatchQueue.main.async {
-            guard landing == id else { return }
+            guard landing == d.ids else { return }
             withAnimation(still ? nil : .easeOut(duration: 0.15)) { dragBy = 0 }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if landing == id { landing = nil } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if landing == d.ids { landing = [] } }
     }
 
     private func row(_ t: StudyTask, _ theme: FocusTheme) -> some View {
@@ -503,11 +607,12 @@ struct FocusTasksView: View {
                     .onTapGesture { if !t.done { edit(t.id, t.text) } }
             }
             Spacer(minLength: 4).frame(height: 22).overlay {
-                if hub.pointedTask == t.id && hub.category == nil && !t.done && dragged == nil && editing != t.id {
+                if hub.pointedTask == t.id && hub.category == nil && !t.done && drag == nil && editing != t.id {
                     GeometryReader { g in categoryChip(t, theme, g.size.width) }
                 }
             }
-            if !t.done {        // always there, so the text keeps its lines when the cursor comes over
+            // always there, so the text keeps its lines when the cursor comes over; held and moved in, the text needs its room
+            if !t.done && !(held.contains(t.id) && shift.width > 0) {
                 let on = now && hub.clock.running && !hub.clock.resting
                 FocusIcon(symbol: on ? "pause.fill" : "play.fill", help: on ? "Pause" : "Focus on this", size: 9) { hub.work(on: t) }
                     .opacity(hub.pointed ? 1 : 0).allowsHitTesting(hub.pointed)
@@ -527,7 +632,7 @@ struct FocusTasksView: View {
         .contentShape(Rectangle())
         .contextMenu {
             if !t.done {
-                Button("Add a subtask") { keep(); draft = ""; stepFor = t.id }
+                Button("Add a subtask") { keep(); open(.init(parent: t.id, after: t.steps.last?.id ?? t.id)) }
                 Menu("Due") {
                     ForEach(days, id: \.self) { d in Button(due(d)) { hub.change { b, _ in b.setDue(t.id, d) } } }
                     if t.due != nil { Divider(); Button("No date") { hub.change { b, _ in b.setDue(t.id, nil) } } }
@@ -559,28 +664,50 @@ struct FocusTasksView: View {
         }
         .frame(minHeight: 26).padding(.leading, 38).padding(.trailing, 14)
         .contentShape(Rectangle())
-        .contextMenu { Button("Delete", role: .destructive) { hub.change { b, _ in b.renameStep(t.id, s.id, "") } } }
-    }
-
-    private func stepField(_ t: StudyTask) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: "plus").font(.system(size: 10, weight: .medium)).frame(width: 15).opacity(0.45)
-            TextField("Subtask", text: $draft).textFieldStyle(.plain).focused($typing, equals: .step)
-                .onSubmit {
-                    let text = draft
-                    draft = ""
-                    if text.isEmpty { stepFor = nil; typing = nil } else { hub.change { b, _ in b.addStep(t.id, text) }; typing = .step }
-                }
-                .onExitCommand { stepFor = nil; draft = ""; typing = nil }
-                .onAppear { type(in: .step) }
+        .contextMenu {
+            Button("Make it a task") { put(s.id, below(t.id)) }
+            Divider()
+            Button("Delete", role: .destructive) { hub.change { b, _ in b.removeStep(t.id, s.id) } }
         }
-        .font(.system(size: 12.5, weight: .medium, design: .rounded))
-        .frame(height: 26).padding(.leading, 38).padding(.trailing, 14)
     }
 
-    private func edit(_ id: UUID, _ text: String) { keep(); stepFor = nil; draft = text; editing = id }
-    /// Saves the name being typed, whichever task or subtask it's for.
+    /// The empty line. Return adds what's in it and goes on to the next; on an empty one it goes from a subtask out to a task,
+    /// and from there it closes.
+    private var lineField: some View {
+        let sub = line?.parent != nil
+        return HStack(spacing: 9) {
+            Image(systemName: "plus").font(.system(size: sub ? 10 : 12, weight: .medium)).frame(width: sub ? 15 : 17).opacity(0.45)
+            TextField(sub ? "Subtask" : "New task", text: $draft).textFieldStyle(.plain).focused($typing, equals: .line(turn))
+                .onSubmit {
+                    guard let l = line else { return }
+                    if let id = add(l) { draft = ""; open(.init(parent: l.parent, after: id)) }
+                    else if let p = l.parent { draft = ""; open(.init(parent: nil, after: p)) }
+                    else { line = nil; draft = ""; typing = nil }
+                }
+                .onExitCommand { line = nil; draft = ""; typing = nil }
+                .onAppear { type(in: .line(turn)) }
+        }
+        .font(.system(size: sub ? 12.5 : 13, weight: .medium, design: .rounded))
+        .frame(height: sub ? 26 : 29).padding(.leading, sub ? 38 : 14).padding(.trailing, 14)
+        .id(turn)
+    }
+    /// Where that line is.
+    private func spot(_ l: Line) -> StudyBook.Place {
+        guard let p = l.parent else { return below(l.after) }
+        let i = book.tasks.first { $0.id == p }?.steps.firstIndex { $0.id == l.after }
+        return .step(of: p, at: i.map { $0 + 1 } ?? 0)
+    }
+    private func add(_ l: Line) -> UUID? {
+        let text = draft, to = spot(l)
+        var id: UUID?
+        if !text.trimmingCharacters(in: .whitespaces).isEmpty { hub.change { b, _ in id = b.add(text, category: typed, at: to) } }
+        return id
+    }
+
+    private func edit(_ id: UUID, _ text: String) { keep(); draft = text; editing = id; turn += 1 }
+    /// Saves what's being typed in the list: a name, whichever task or subtask it's for, or the line for a new one.
     private func keep() {
+        if let l = line { line = nil; _ = add(l); draft = "" }
         guard let id = editing else { return }
         editing = nil
         let text = draft
@@ -588,11 +715,16 @@ struct FocusTasksView: View {
         if book.tasks.contains(where: { $0.id == id }) { hub.change { b, _ in b.rename(id, text) } }
         else if let t = book.tasks.first(where: { $0.steps.contains { $0.id == id } }) { hub.change { b, _ in b.renameStep(t.id, id, text) } }
     }
-    /// The text itself as a field; Return or a click elsewhere keeps what you typed, Escape doesn't.
+    /// The text itself as a field. Return keeps what you typed and opens a line for the next one, a click elsewhere just
+    /// keeps it, Escape doesn't.
     private func editor(_ id: UUID) -> some View {
-        TextField("", text: $draft).textFieldStyle(.plain).focused($typing, equals: .edit(id))
-            .onAppear { type(in: .edit(id)) }
-            .onSubmit { done() }
+        TextField("", text: $draft).textFieldStyle(.plain).focused($typing, equals: .edit(turn))
+            .onAppear { type(in: .edit(turn)) }
+            .onSubmit {
+                let more = !draft.trimmingCharacters(in: .whitespaces).isEmpty
+                done()
+                if more { open(.init(parent: book.tasks.first { $0.steps.contains { $0.id == id } }?.id, after: id)) }
+            }
             .onExitCommand { editing = nil; draft = ""; typing = nil }
     }
 
