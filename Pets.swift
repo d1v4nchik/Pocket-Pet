@@ -90,7 +90,7 @@ struct Pose {
     var foot = 0             // the parrot: a foot lifted off the ground (1), or right up to scratch its head (2)
     var wings = 0            // the bat, hanging on by its feet: one wing stretched out (1 or 2) or both (3)
     var fan = 0.0            // ... and how far up they're held, 0...1
-    var gape: Int? = nil     // the giraffe: how far its jaw is down: shut (0), lips parted (1), open (2), half a yawn (3), a yawn (4)
+    var gape: Int? = nil     // the giraffe: how far its jaw is down: shut (0), lips parted (1), open (2), half a yawn (3), a yawn (4); the Siamese: its mouth just parting (1), or a yawn (3)
     var doze = false         // the giraffe: only nodding off, its head still up
     var rise = 0             // the tortoise: up high on straight legs (rows)
     var chew: Int? = nil     // the sheep and the giraffe chewing the cud: the jaw goes round, left (-1), middle, right (1)
@@ -347,7 +347,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
                     .outline: 0x80330c, .whisker: 0x80330c]
         case .siamese:
             return [.body: 0xf6eee2, .bodyShade: 0xe0d4c4, .mark: 0x6f5c58, .markShade: 0x7d5546, .mark2: 0x9c7d6e, .belly: 0xfffaf2, .eye: 0x3a2620,
-                    .nose: 0x4a3029, .inner: 0xf6b9cb, .blush: 0xf6b9cb, .ring: 0x2b2738, .outline: 0x5a3324, .whisker: 0x5a3324]
+                    .nose: 0x4a3029, .inner: 0xf6b9cb, .blush: 0xf6b9cb, .mouth: 0x7c2f3a, .tongue: 0xe8909c, .ring: 0x2b2738, .outline: 0x5a3324, .whisker: 0x5a3324]
         case .tuxedo:       // a grey tabby with a cream blaze, chest and toes
             return [.body: 0x7e7168, .bodyShade: 0x6c6058, .mark: 0x5d5047, .belly: 0xd8d1b5, .eye: 0x392c24,
                     .nose: 0xe0889a, .inner: 0xd8d1b5, .mouth: 0xc9677a, .tongue: 0xe0889a, .outline: 0x3d2413, .whisker: 0x3d2413]
@@ -788,13 +788,17 @@ private func siameseHead(_ c: inout Canvas, _ hx: Int, _ ht: Int, _ p: Pose, ear
             c.set(hx - 2 + i, ht - 3 + r, col)
         }
     }
-    let y = ht + 3
+    // opening its mouth, its nose goes up to make room (its glasses too); munching, only its jaw moves
+    let open = p.mouth == .open, munch = siameseMunching(p), round = p.outfit.glasses == .round
+    let yawn = open && p.gape == 3, specs = siameseSpecsUp(p)
+    if open && !munch { c.set(hx + 4, ht + 3, .mark2); c.set(hx + 4, ht + 2, .nose) }
+    let y = ht + 3 - (specs || yawn && p.outfit.glasses == .none ? 1 : 0)
     /// The patch steps back beside a wider eye, so it sits on cream fur.
     func clear(_ rows: ClosedRange<Int>) { for yy in rows { for x in [hx + 2, hx + 6] { c.set(x, yy, .body) } } }
     func both(_ cells: [(Int, Int)]) { for (dx, dy) in cells { c.set(hx + dx, y + dy, .eye); c.set(hx + 8 - dx, y + dy, .eye) } }
     switch p.eyes {
     case .open: both([(1, 0), (1, 1)])
-    case .half: both([(1, 1)])
+    case .half: clear(y...(y + 1)); both([(1, 0), (2, 0), (1, 1)])      // its lid on the row it shuts to, the eye still peeking out under it
     case .up: both([(1, -1), (1, 0)])
     case .wide: both([(1, -1), (1, 0), (1, 1)])
     case .closed, .happy: clear(y...(y + 1)); both([(1, 0), (2, 0)])
@@ -802,12 +806,23 @@ private func siameseHead(_ c: inout Canvas, _ hx: Int, _ ht: Int, _ p: Pose, ear
     case .sad: clear(y...(y + 1)); both([(2, 0), (1, 1)])
     case .dizzy: clear((y - 1)...(y + 1)); both([(0, -1), (2, -1), (1, 0), (0, 1), (2, 1)])
     }
+    let shape: [String]                                    // from the row under its nose
     switch p.mouth {
-    case .closed: break
-    case .open: c.hline(hx + 3, hx + 5, ht + 5, .mouth); c.set(hx + 4, ht + 6, .mouth)
-    case .tongue: c.set(hx + 3, ht + 5, .mouth); c.set(hx + 5, ht + 5, .mouth); c.set(hx + 4, ht + 6, .tongue)
+    case .closed: return
+    case .tongue: shape = ["", ".MOM.", "..O.."]
+    case .open where munch && round: shape = ["", "", ".MMM."]
+    case .open where specs && p.gape != 1: shape = ["", ".MMM.", yawn ? "MOOOM" : ".OOO."]      // under the bridge
+    case .open where yawn: shape = ["MMMMM", "MOOOM", ".OOO."]
+    case .open where p.gape == 1: shape = ["", ".MMM."]
+    case .open where p.eyes == .angry: shape = [".FMF.", ".MOM."]           // hissing: its little fangs
+    case .open: shape = [".MMM.", ".OOO."]
     }
+    c.sprite(hx + 2, ht + 4, shape, ["M": .mouth, "O": .tongue, "F": .belly])
 }
+
+/// The Siamese's round glasses ride up a row with its nose when it opens its mouth, so its mouth shows under them.
+private func siameseSpecsUp(_ p: Pose) -> Bool { p.outfit.glasses == .round && p.mouth == .open && !siameseMunching(p) }
+private func siameseMunching(_ p: Pose) -> Bool { p.stance == .eat || p.prop == .popcorn || p.arm == .toMouth }
 
 /// How a cat eats off the floor: crouched on folded back legs with a round back and its tail on the ground, its head down
 /// over its front paws. `hx` is its head's; the floor is row `g`.
@@ -820,17 +835,17 @@ private func siameseEating(_ c: inout Canvas, hx: Int, g: Int) {
         "..MMMMMMM",
     ]
     let body = [
-        "....WWWWWWW..........",
-        "..WWWWWWWWWWW........",
-        ".WWWWWWWWWWWWWW......",
-        ".WWWWWWWWWWWWWWWW....",
-        "WWWWWWWWWWWWWWWWWWW..",
-        "WWWSSSSWWWWWWWWWWWWWW",
-        "WWSWWWWSWWWWWWWWWWWWW",
-        "WWWWWWWWSWWWWWWWWWWWW",
-        "WWWWWWWWSWWWWWWSWWWWW",
-        "WWWWWWWWS....WWSWWWW.",
-        ".WWMMMMM.....MMMMMMM.",
+        "....WWWWWWW.............",
+        "..WWWWWWWWWWW...........",
+        ".WWWWWWWWWWWWWW.........",
+        ".WWWWWWWWWWWWWWWW.......",
+        "WWWWWWWWWWWWWWWWWWW.....",
+        "WWWSSSSWWWWWWWWWWWWWWWW.",
+        "WWSWWWWSWWWWWWWWWWWWWWW.",
+        "WWWWWWWWSWWWWWWWWWWWWWW.",
+        "WWWWWWWWSWWWWWWWWWWWWWWW",
+        "WWWWWWWWSWWWWWWWWWSSWWWW",
+        ".WWMMMMM.....MMMMM..MMMM",
     ]
     func each(_ rows: [String], _ x: Int, _ y: Int, _ f: (Int, Int, Character) -> Void) {
         for (r, row) in rows.enumerated() { for (i, ch) in row.enumerated() where ch != "." { f(x + i, y + r, ch) } }
@@ -1105,12 +1120,12 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
     switch p.stance {
     case .eat where q.coat == .points:
         hx = cx + q.half - 3 + p.headDX
-        ht = g - 7 + p.headDY
+        ht = g - 9 + 2 * p.headDY                               // down for a bite, its paws tucked under its chin
         siameseEating(&c, hx: hx - p.headDX, g: g)
         if p.outfit.neck != .none {
-            ht -= 3                                             // its chin a little off the floor, so there's room for it
+            ht -= 1                                             // its chin a little off the floor, so there's room for it
             drawEatingNeck(&c, p.outfit.neck, hx, ht, wide: false, flop: false)
-        }
+        } else if p.headDY < 1 { c.hline(hx, hx + 7, ht + 7, .bodyShade) }      // its chin's shadow on its front legs
 
     case .stand, .walk, .crouch, .squash, .eat:
         let crouch = p.stance == .crouch
@@ -4744,7 +4759,7 @@ private func bowDown(_ c: inout Canvas, _ a: Anchors, from x0: Int, to x1: Int, 
 /// The Siamese's glasses: a tall oval round each of its eyes, with its nose peeking out under the bridge. The frame is
 /// drawn in a colour of its own (`ring`), not a prop's, so the line round its head stays brown beside it.
 private func siameseGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
-    let hx = a.eyes[0].0 - 1, y0 = a.eyes[0].1 - 1
+    let hx = a.eyes[0].0 - 1, y0 = a.eyes[0].1 - 1 - (siameseSpecsUp(p) ? 1 : 0)
     for (r, row) in [".FFF..", "FgggF.", "FgggF.", "FgggF.", ".FFF.."].enumerated() {
         for (i, ch) in row.enumerated() where ch != "." {
             for x in [hx - 1 + i, hx + 9 - i] {
@@ -4753,7 +4768,7 @@ private func siameseGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         }
     }
     switch p.eyes {
-    case .closed, .happy:
+    case .closed, .happy, .half:                       // (half shut too: an eye peeking out under its lid looks like teeth in there)
         // shut: fur behind the whole lens, and its lid a soft brown line across the middle, clear of the frame
         for x in [hx, hx + 6] { c.rect(x, y0 + 1, 3, 3, .body); c.hline(x, x + 2, y0 + 2, .markShade) }
     case .up:

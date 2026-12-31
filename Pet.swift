@@ -3155,6 +3155,11 @@ final class Pet {
         if world.partyClock.hats && !p.nightcap && !isAsleep { p.outfit.hat = .party }        // over whatever it wears; its own hat comes back after
         // the shark's jaws open and shut with its mouth while it chatters, gets cross, wriggles, munches popcorn or pants
         if species == .shark && [.vocal, .angry, .held, .watching, .tired, .party].contains(mode) { p.chomp = true }
+        // the Siamese's yawn: its mouth parts, opens wide and closes again
+        if species == .siamese && p.mouth == .open && p.eyes == .closed {
+            let at = mode == .yawning ? (0.25, 1.5) : mode == .waking ? (1.95, 2.35) : (0, .infinity)
+            p.gape = modeT < at.0 || modeT > at.1 ? 1 : 3
+        }
         // the sheep pokes its tongue out now and then, a little "bleh" for a couple of seconds, not all the time like a dog
         if species == .sheep && p.mouth == .tongue && t.truncatingRemainder(dividingBy: 9) > 2 { p.mouth = .closed }
         // the giraffe's long tongue: only now and then too
