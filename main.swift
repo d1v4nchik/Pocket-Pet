@@ -517,6 +517,75 @@ if args.contains("--social-test") {
     }
     exit(0)
 }
+if args.contains("--name-test") {
+    // names stay with their own pet: renaming, a half-typed name with the menu turning to another pet, a new animal,
+    // sending pets home and back, and loading settings that already hold odd names (your settings are put back after)
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        let d = UserDefaults.standard
+        let saved = ["multiPets", "companions", "pet", "restingPets", "goCrazy"].map { ($0, d.object(forKey: $0)) }
+        defer { for (k, v) in saved { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } } }
+        var fails = 0
+        func check(_ what: String, _ ok: Bool) { print((ok ? "ok   " : "FAIL ") + what); if !ok { fails += 1 } }
+        func names(_ w: World) -> [String: String] {
+            var r: [String: String] = [:]
+            for p in w.pets { r[p.species.rawValue] = p.name }
+            for p in w.resting where r[p.species.rawValue] == nil { r[p.species.rawValue] = p.name }
+            return r
+        }
+        // settings as an update from 4.1.0 might find them: a cat that already carries the sheep's name
+        let enc = JSONEncoder()
+        let leaked = PetRecord(id: "T1", species: .tuxedo, name: "Puff", outfit: Outfit(), fullness: 80, happiness: 85, energy: 90, x: 300)
+        let rest = [PetRecord(id: "T2", species: .sheep, name: "Puff", outfit: Outfit(), fullness: 80, happiness: 85, energy: 90, x: 0),
+                    PetRecord(id: "T3", species: .shark, name: "Puff", outfit: Outfit(), fullness: 80, happiness: 85, energy: 90, x: 0),
+                    PetRecord(id: "T4", species: .fox, name: "", outfit: Outfit(), fullness: 80, happiness: 85, energy: 90, x: 0)]
+        d.set(try! enc.encode(leaked), forKey: "pet"); d.set(try! enc.encode(rest), forKey: "restingPets")
+        d.set(try! enc.encode([PetRecord]()), forKey: "companions"); d.set(false, forKey: "multiPets")
+        let w = World(); w.hidden = true; w.load()
+        let before = names(w)
+        print("loaded: \(before)")
+        check("loading changes no names", before["tuxedo"] == "Puff" && before["sheep"] == "Puff" && before["shark"] == "Puff")
+        w.save(); let w1 = World(); w1.hidden = true; w1.load()
+        check("saving and loading again changes no names", names(w1)["tuxedo"] == "Puff" && names(w1)["shark"] == "Puff")
+        // several pets, each with its own name
+        w.setMultiPets(true)
+        w.toggleCompanion(.sheep); w.toggleCompanion(.shark)
+        let sheep = w.pets.first { $0.species == .sheep }!, shark = w.pets.first { $0.species == .shark }!
+        w.rename(w.pet, "deftone"); w.rename(sheep, "Puff"); w.rename(shark, "Bubbles")
+        check("renaming: cat deftone, sheep Puff, shark Bubbles", w.pet.name == "deftone" && sheep.name == "Puff" && shark.name == "Bubbles")
+        let v = RootView(m: w.ui), m = w.ui
+        // Settings > Your pet writes the main pet's name back without any typing (what the name field does when it loses focus)
+        m.draft = w.pet.name; m.editing = true; m.draftFor = w.pet.id
+        v.lookAfter(w, shark, insteadOf: w.pet)
+        v.lookAfter(w, sheep, insteadOf: shark)
+        check("an untouched draft, menu turning to other pets: no name moves", w.pet.name == "deftone" && sheep.name == "Puff" && shark.name == "Bubbles")
+        m.focus = sheep.id
+        m.draft = "Dee"; m.editing = true; m.draftFor = w.pet.id        // half-typed for the main pet, menu now on the sheep
+        v.sendHome(w, sheep)
+        check("half-typed name for the main pet, sheep sent home: sheep keeps Puff", w.resting.first { $0.species == .sheep }?.name == "Puff")
+        v.lookAfter(w, shark, insteadOf: w.pet)
+        check("the half-typed name goes on its own pet only", w.pet.name == "Dee" && shark.name == "Bubbles")
+        w.rename(w.pet, "deftone")
+        w.toggleCompanion(.sheep)
+        check("sheep back with its own name", w.pets.first { $0.species == .sheep }?.name == "Puff")
+        // a new animal for the main pet, swapping with a companion
+        w.changeSpecies(to: .shark)
+        let cat = w.pets.first { $0.species == .tuxedo }
+        check("new animal: deftone keeps its name as a shark, Bubbles keeps its name as a cat (\(w.pet.name), \(cat?.name ?? "-"))", w.pet.name == "deftone" && cat?.name == "Bubbles")
+        w.changeSpecies(to: .tuxedo)
+        check("and back again", w.pet.name == "deftone" && w.pets.first { $0.species == .shark }?.name == "Bubbles")
+        w.sendOthersHome()
+        w.toggleCompanion(.sheep); w.toggleCompanion(.shark); w.toggleCompanion(.fox)
+        let n = names(w)
+        print("after home and back: \(n)")
+        check("home and back: deftone, Puff, Bubbles", n["tuxedo"] == "deftone" && n["sheep"] == "Puff" && n["shark"] == "Bubbles")
+        check("an empty name falls back to the animal's own (fox: \(n["fox"] ?? "-"))", n["fox"] == "Ember")
+        w.save(); let w2 = World(); w2.hidden = true; w2.load()
+        check("names survive a restart", names(w2)["tuxedo"] == "deftone" && names(w2)["sheep"] == "Puff" && names(w2)["shark"] == "Bubbles")
+        print("name-test fails=\(fails)")
+        exit(fails == 0 ? 0 : 1)
+    }
+}
 if args.contains("--multi-test") {
     // several pets at once: add two, let them live for a while, save, load, remove (your settings are put back after)
     _ = NSApplication.shared

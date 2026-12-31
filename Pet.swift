@@ -327,7 +327,7 @@ final class Pet {
         self.world = world
         id = r.id
         species = r.species
-        name = r.name
+        name = r.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? r.species.defaultName : r.name   // only a missing name falls back
         outfit = r.outfit
         palette = makePalette(r.species.colors)
         fullness = r.fullness; happiness = r.happiness; energy = r.energy

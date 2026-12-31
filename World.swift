@@ -2006,11 +2006,9 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         guard pet.species != sp else { return }
         if let c = companions.first(where: { $0.species == sp }) {      // a companion already: it swaps places with yours
             c.species = pet.species
-            if Species.allCases.contains(where: { $0.defaultName == c.name }) { c.name = c.species.defaultName }
             c.transformed()
         }
-        // any animal's own name counts as "not named yet", so a cat never keeps the sheep's Puff
-        if Species.allCases.contains(where: { $0.defaultName == pet.name }) { pet.name = sp.defaultName }
+        // names are never changed for you: each pet keeps the name it has, whatever animal it becomes
         pet.species = sp
         pet.transformed()
         save()
