@@ -544,7 +544,6 @@ struct AdvancedSettingsView: View {
 struct RootView: View {
     @ObservedObject var m: UIModel
     @FocusState var naming: Bool          // the pet name being edited in the Pets tab
-    @Namespace var underline              // the line under the open tab
     /// What the menu wears for the season (see Look.swift); nil is the normal menu.
     var look: Look? { Look.today }
     var accent: Color { look?.accent ?? Color.accentColor }
@@ -943,8 +942,7 @@ struct RootView: View {
                     VStack(spacing: 3) {
                         Text(title).font(.system(size: 12, weight: m.tab == i ? .semibold : .regular))
                             .foregroundStyle(m.tab == i ? .primary : .secondary)
-                        if m.tab == i { Capsule().fill(accent).frame(height: 2).matchedGeometryEffect(id: "line", in: underline) }
-                        else { Color.clear.frame(height: 2) }
+                        Capsule().fill(m.tab == i ? accent : .clear).frame(height: 2)
                     }
                     .fixedSize()
                 }
@@ -952,7 +950,7 @@ struct RootView: View {
             }
             Spacer()
         }
-        .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeInOut(duration: 0.28), value: m.tab)   // the line slides over
+        // no animation here: the menu changes size from tab to tab, and the buttons would slide along with it
     }
 
     // MARK: Tabs
