@@ -1293,7 +1293,7 @@ struct RootView: View {
             if next != page { smoothly { m.slotPage = next } }
         }
         return tiles(Array(all.dropFirst(page * size).prefix(size)), size, now, name, image, pick)
-            .background(Group { if pages > 1 { SwipeCatcher(move: { _ in }, end: turn) } })
+            .background(Group { if pages > 1 { SwipeCatcher(begin: {}, move: { _ in }, end: { way, _ in turn(way) }) } })
             .overlay(alignment: .topTrailing) {
                 if pages > 1 {
                     HStack(spacing: 2) {
