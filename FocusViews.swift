@@ -77,7 +77,13 @@ private struct FocusPaper: ViewModifier {
             .overlay(alignment: .top) { if let p = picture, p.rise == 0 { art(p.image).frame(maxHeight: .infinity, alignment: .top).clipShape(shape) } }
             .overlay(shape.strokeBorder(theme.ink.opacity(0.1), lineWidth: 0.75))
             .overlay(alignment: .top) { if let p = picture, p.rise > 0 { art(p.image).offset(y: -2 * CGFloat(p.rise)) } }
-            .shadow(color: .black.opacity(plainGlass ? 0 : 0.2), radius: 9, y: 4)
+            .background { if !plainGlass { shadow(shape) } }
+    }
+    /// Only around the paper: it's see-through, so a shadow of everything on it would show as a smudge behind each word.
+    private func shadow(_ shape: RoundedRectangle) -> some View {
+        shape.fill(.black).shadow(color: .black.opacity(0.2), radius: 9, y: 4)
+            .mask { Rectangle().padding(-FocusPanel.margin).overlay(shape.blendMode(.destinationOut)).compositingGroup() }
+            .allowsHitTesting(false)
     }
     private var picture: (image: NSImage, rise: Int)? {
         guard let art = theme.art, let look = Look.today else { return nil }
@@ -161,9 +167,11 @@ struct FocusTasksView: View {
     @State private var dragBy: CGFloat = 0
     @State private var slot: Int?                   // where it would land, counted without it
     @State private var landing: UUID?               // let go, gliding the last bit into its place
+    @State private var covered: Covered?            // the end of a long text that its category shows over
     @State private var places = Places()
     @Environment(\.accessibilityReduceMotion) private var still
     @FocusState private var typing: Field?
+    private struct Covered: Equatable { let task: UUID, width: CGFloat }
     private enum Field: Hashable { case task, category, step, edit(UUID) }
     /// Where each task is in the list, and where they all were when a drag started: they slide apart during it, so the
     /// places measured then aren't the ones to count with. Not something to redraw for.
@@ -368,11 +376,11 @@ struct FocusTasksView: View {
     }
 
     /// With the cursor on a task: its category, to change it. It sits in the empty space after the text, so nothing moves;
-    /// a long text is covered a little, but not on the task you're on, which has the time there.
+    /// a long text fades out before it, but not on the task you're on, which has the time there.
     private func categoryChip(_ t: StudyTask, _ theme: FocusTheme, _ room: CGFloat) -> some View {
         let c = category(t.category), name = short(c?.name ?? "Category")
         let needs = (name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .semibold)]).width.rounded(.up) + 12
-        let fits = needs <= room
+        let fits = needs <= room, over = max(0, needs - room - 9)       // 9: the gap after the text
         return Group {
             if fits || !(book.current == t.id && hub.clock.active) {
                 Menu {
@@ -385,8 +393,10 @@ struct FocusTasksView: View {
                         .foregroundStyle(theme.ink.opacity(c == nil ? 0.4 : 0.65)).fixedSize().padding(.horizontal, 4).frame(height: 22).contentShape(Rectangle())
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .background(theme.paper.opacity(fits ? 0 : 1).padding(.vertical, -5))       // as high as two lines
                 .help("Change its category")
+                .onAppear { covered = Covered(task: t.id, width: over) }
+                .onChange(of: over) { covered = Covered(task: t.id, width: $0) }
+                .onDisappear { if covered?.task == t.id { covered = nil } }
             }
         }
         .frame(width: room, height: 22, alignment: .trailing)
@@ -466,6 +476,17 @@ struct FocusTasksView: View {
             else {
                 Text(t.text).fontWeight(now ? .heavy : .medium).lineLimit(2)
                     .strikethrough(t.done).opacity(t.done ? 0.5 : 1)
+                    .mask {                     // fades out before the category, when that needs some of its room
+                        let w = covered?.task == t.id ? covered?.width ?? 0 : 0
+                        HStack(spacing: 0) {
+                            Rectangle()
+                            if w > 0 {
+                                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 22)
+                                Color.clear.frame(width: w)
+                            }
+                        }
+                        .padding(.vertical, -4).padding(.leading, -4)
+                    }
                     .layoutPriority(1)          // all the room there is, before the empty space gets any
                     .onTapGesture { if !t.done { edit(t.id, t.text) } }
             }
