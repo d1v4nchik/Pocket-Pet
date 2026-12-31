@@ -2280,22 +2280,22 @@ private let macawMap: [Character: Col] = ["O": .body, "D": .bodyShade, "R": .mar
     "W": .beak, "c": .nose, "T": .inner, "B": .wing, "N": .wingDark, "L": .speculum, "Y": .accent, "y": .mark2,
     "V": .ring, "S": .feet, "K": .outline]
 
-/// The parrot's neckwear while it sleeps, drawn before its head, which rests on it: right round its neck from nape to
-/// throat, with a line of its own to stand out from all those colours. `hx`, `hy`: the top left of its head's picture.
-private func drawParrotDozingNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ hy: Int) {
+/// What the parrot wears round its neck, awake and asleep: round its throat in a curve, clear of its wing, with whatever
+/// hangs from it on its chest right under its beak. `hx`, `hy`: the top left of its head's picture, which is drawn over
+/// this afterwards. Each has a line of its own to stand out from all those feathers.
+private func drawParrotNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ hy: Int) {
     switch n {
     case .none: break
     case .scarf:
-        pinOn(&c, hx + 3, hy + 9, ["R.........", "RRSRRRSRRR", "RRSRRRSRRR", ".DDDDDDDD.", ".RRR......", ".SSS......", ".RRR......"],
-              ["R": .scarf, "S": .scarfStripe, "D": .berryDark])
+        pinOn(&c, hx + 2, hy + 9, ["RR.......R", "RRRRRRRRRR", ".DRRRRRRRD"], ["R": .scarf, "D": .berryDark])
+        pinOn(&c, hx + 8, hy + 11, ["RRR", "SSS", "RRR", "SSS"], ["R": .scarf, "S": .scarfStripe], strap: .scarf)
     case .bowtie:
-        pinOn(&c, hx + 3, hy + 9, ["X.........", "XXXXXXXXXX"], bowMap)
-        pinOn(&c, hx + 6, hy + 12, sideBow, bowMap)
+        pinOn(&c, hx + 5, hy + 10, ["XX...XX", "XXXDXXX", "XX...XX"], bowMap)
     case .bell:
-        pinOn(&c, hx + 3, hy + 9, ["C.........", "CCCCCCCCCC"], ["C": .collar])
-        pinOn(&c, hx + 8, hy + 11, sideBell, bellMap, strap: .collar)
+        pinOn(&c, hx + 2, hy + 9, ["CC.......C", ".CCCCCCCCC"], ["C": .collar])
+        pinOn(&c, hx + 8, hy + 11, Array(sideBell.dropLast()), bellMap, strap: .collar)
     case .bandana:
-        pinOn(&c, hx + 3, hy + 9, ["B.........", "BBBBBBBBBB", ".BBBBBBBB.", "..BBWBBB..", "...BBBB...", "....BB...."], ["B": .bandana, "W": .white])
+        pinOn(&c, hx + 2, hy + 9, ["BB.......B", ".BBBBBBBBB", "...BBBWBBB", "....BBBBB.", "......BB.."], ["B": .bandana, "W": .white])
     }
 }
 
@@ -2323,6 +2323,7 @@ private func drawParrot(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     }
     let wingUp = p.arm == .raised
     c.sprite(ox, oy + 10, wingUp ? macawBodyBare : macawBody, macawMap)
+    let bare = c
 
     if p.prop == .laptop { drawLaptop(&c, lx: cx + 9, g: g) }
     if p.prop == .popcorn { drawPopcorn(&c, bx: cx + 9, g: g) }
@@ -2330,18 +2331,21 @@ private func drawParrot(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     if p.prop == .book { drawBook(&c, x: cx + 3, y: c.h - 7, turn: p.turn) }
     if p.prop == .glass { drawGlass(&c, x: cx + 9, y: oy + 11) }
 
+    let held = c
+
     // the head: nods and pecks move it a few cells, its bottom rows drawn along the way so the neck stays joined
     var dx = max(-2, min(3, p.headDX)), dy = max(-3, min(3, p.headDY))
     if st == .eat { dx = 2; dy = 3 }
-    let dozing = p.asleep && p.outfit.neck != .none
-    if dozing { dx = max(-1, dx); dy = min(0, dy) }                // its head sinks less far, so there's room for what it wears
     let n = max(abs(dx), abs(dy)), neck = Array(macawHead.suffix(3))
     for k in 0..<n {
         let sx = Int((Double(dx * k) / Double(n)).rounded()), sy = Int((Double(dy * k) / Double(n)).rounded())
         c.sprite(ox + sx, oy + 7 + sy, neck, macawMap)
     }
     // under a hat its little crest tuft is tucked away, so the hat sits down on its crown instead of perching on the tuft
-    if dozing { drawParrotDozingNeck(&c, p.outfit.neck, ox + dx, oy + dy) }
+    if p.outfit.neck != .none {
+        drawParrotNeck(&c, p.outfit.neck, ox + dx, oy + dy)
+        for i in c.px.indices where held.px[i] != bare.px[i] { c.px[i] = held.px[i] }      // what it's holding or reading stays in front
+    }
     let tucked = p.outfit.hat != .none && p.outfit.hat != .bow && p.outfit.hat != .flower && !p.nightcap
     c.sprite(ox + dx, oy + dy, tucked ? [String(repeating: ".", count: macawHead[0].count)] + Array(macawHead.dropFirst()) : macawHead, macawMap)
     let hx = ox + dx, hy = oy + dy
@@ -4663,7 +4667,7 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
     }
     if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
     if sp == .rat && a.profile { p.outfit.neck = .none }           // drawn to fit already
-    if sp == .parrot && p.asleep { p.outfit.neck = .none }         // drawn already, under its head
+    if sp == .parrot { p.outfit.neck = .none }                     // drawn already, under its head
     if sp == .goose && (p.rest == .chin || p.asleep && p.headDY >= 9) {
         drawDozingNeck(&c, p.outfit.neck, a, chin: p.rest == .chin); p.outfit.neck = .none
     }
