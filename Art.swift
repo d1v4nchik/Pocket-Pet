@@ -55,7 +55,8 @@ enum Col: UInt8, CaseIterable {
          floatJ, floatK, floatL, floatM, floatN, floatO, floatP, floatQ, floatR,
          floatS, floatT, floatU, floatV, floatW, floatX, floatY, floatZ,
          floatSoftA, floatSoftB, floatSoftC, floatSoftD, floatSoftE, floatSoftF, floatSoftG, floatSoftH, floatSoftI,
-         floatSoftJ, floatSoftK, floatSoftL, floatSoftM, floatSoftN
+         floatSoftJ, floatSoftK, floatSoftL, floatSoftM, floatSoftN,
+         seam                                    // where a sleeping pet's head lies on its body: its line, softened with its coat
 }
 
 private let baseHex: [Col: UInt32] = [
@@ -119,6 +120,10 @@ func makePalette(_ overrides: [Col: UInt32] = [:]) -> [CGColor] {
         case .steam, .steamSoft:
             let white = cgColor(baseHex[col] ?? 0xffffff)
             return white.copy(alpha: col == .steam ? 0.85 : 0.4) ?? white
+        case .seam:
+            let line = overrides[.outline] ?? baseHex[.outline] ?? 0, coat = overrides[.body] ?? baseHex[.body] ?? 0xffffff
+            func mix(_ s: UInt32) -> UInt32 { (((line >> s & 255) * 3 + (coat >> s & 255) * 2) / 5) << s }
+            return cgColor(mix(16) | mix(8) | mix(0))
         default:
             return cgColor(overrides[col] ?? baseHex[col] ?? 0xff00ff)
         }
@@ -353,8 +358,8 @@ struct Canvas {
     }
 
     /// Clothes and things: every colour that isn't the pet's own, and plain white (a pet's white fur is `body` or `belly`).
-    private static let propCells: [Bool] = (0...255).map { i in
-        i == Int(Col.white.rawValue) || (i > Int(Col.propLine.rawValue) && ![Col.whisker, .smear, .smearFaint].contains { Int($0.rawValue) == i })
+    static let propCells: [Bool] = (0...255).map { i in
+        i == Int(Col.white.rawValue) || (i > Int(Col.propLine.rawValue) && ![Col.whisker, .smear, .smearFaint, .seam].contains { Int($0.rawValue) == i })
     }
 
     /// The very last step for a drawing of a pet: lines that touch clothes or a prop go back to the usual dark one, so only

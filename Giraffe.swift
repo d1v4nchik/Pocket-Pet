@@ -152,7 +152,41 @@ private let giraffeAsleep = [
     "..MMMYYYMMMYYOOOOSYPYYWW.",
 ]
 
+/// Fast asleep under its blanket: lying down with its neck stretched out along the floor.
+private func drawFlatGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
+    let g = c.h - 2
+    c.spans(cx - 32, g - 9, [(20, 30), (18, 32), (17, 33), (16, 34), (16, 34), (15, 35), (15, 35), (15, 35), (15, 35), (16, 35)], .body)
+    for k in 0...14 {                                                  // its neck
+        let e = Double(k) / 14, s = e * e * (3 - 2 * e)
+        let y = g - 7 + Int((3 * s).rounded()), x = cx + 1 + k
+        for yy in y...min(g, y + (k > 6 ? 3 : 4)) { c.set(x, yy, .body) }
+    }
+    for (x, y, w, h) in [(-5, 8, 3, 3), (-11, 9, 3, 2), (-16, 5, 3, 3), (-9, 4, 3, 3), (-4, 3, 3, 2), (2, 4, 3, 2), (8, 3, 3, 2)] {
+        c.paint(.body, .mark) { xx, yy in xx >= cx + x && xx < cx + x + w && yy >= g - y && yy < g - y + h }
+    }
+    c.hline(cx - 2, cx + 9, g, giraffeMap["S"] ?? .body); c.hline(cx + 10, cx + 11, g, .mark)            // a front leg folded under it
+    var head = [
+        "....M.M....",
+        "....M.M....",
+        "....YSSY...",
+        "...YYYYYY..",
+        "..YSYKYYKY.",
+        "..SYYPKKYSW",
+        ".SYYSPPSSWW",
+        ".YYYSSSWW..",
+    ].map(Array.init)
+    if p.nightcap || ![.none, .bow, .flower].contains(p.outfit.hat) { for r in 0...1 { head[r] = Array(repeating: ".", count: 11) } }
+    if p.eyes != .closed { head[4][5] = "K"; head[4][8] = "Y"; head[5][6] = "Y"; head[5][7] = "Y"; head[5][5] = "K"; head[5][5] = "K" }
+    let x0 = cx + 14, y0 = g - 7
+    for (r, row) in head.enumerated() { for (i, ch) in row.enumerated() where ch != "." && r < 4 {
+        for (ax, ay) in [(-1, 0), (0, -1)] where c.get(x0 + i + ax, y0 + r + ay) != 0 { c.set(x0 + i + ax, y0 + r + ay, .outline) }
+    } }
+    c.sprite(x0, y0, head.map { String($0) }, giraffeMap)
+    return Anchors(headX: x0 + 5, headTop: y0 + 2, headW: 8, eyes: [(x0 + 6, y0 + 4)], profile: true, neck: (-9, -9), hatDX: 1)
+}
+
 private func drawSleepingGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
+    if p.bed != nil && !p.doze { return drawFlatGiraffe(&c, p, cx: cx) }
     var art = (p.doze ? giraffeDozing : giraffeAsleep).map(Array.init)
     let w = art[0].count, top = p.doze ? 0 : 5                          // the row its horns start on
     // a hat or its nightcap goes on instead of its horns

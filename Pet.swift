@@ -365,6 +365,20 @@ final class Pet {
     /// A fullscreen app: four-legged pets get spooked, leap to the top edge and hang out there upside down.
     /// Bats always live up there, hanging.
     var ceilingMode: Bool { !isBird && (world.fullscreenUp || family == .bat) }
+    /// Its blanket's on in the Closet, so it sleeps under that too: how far it has come down onto it (0...1, below 0 slipping off), nil when it's not under one.
+    /// Only lying the right way up (the bat hangs, wrapped in it).
+    var blanketUp: Double? {
+        guard outfit.wrapped, family == .bat || (edge == 0 && onFloor), riding == nil, !inAir else { return nil }
+        switch mode {
+        case .sleeping, .catnap:
+            return modeT < blanketFrom ? nil : min(1, (modeT - blanketFrom) / 1.3)
+        case .waking: return modeT < 0.35 ? -modeT / 0.35 : nil               // off again as it wakes
+        default: return nil
+        }
+    }
+    /// The giraffe nods off first, then lies down under it.
+    private var blanketFrom: Double { species == .giraffe ? 15.2 : 0.4 }
+    var pullingBlanket: Bool { outfit.wrapped && modeT > blanketFrom - 0.3 && modeT < blanketFrom + 1.4 }
     var isAsleep: Bool { mode == .sleeping || mode == .yawning || mode == .catnap }
     /// On its way down (falling, drifting to an edge, flying down, or held) with a nap from the menu waiting for when it lands.
     var napPending: Bool { forcedNap && (afterLand == .yawning || afterLand == .sleeping) && (falling || inAir || mode == .held || balloons) }
@@ -404,6 +418,7 @@ final class Pet {
         switch mode {
         case .party: return world.partyClock.cheering ? 15 : 6
         case .snow: return [.look, .watch, .tuck, .sniff].contains(snowing.move) ? 8 : 15
+        case .sleeping where pullingBlanket, .catnap where pullingBlanket: return 20       // a second and a half of it
         case .sleeping, .catnap: return 4                // drifting Zzz read fine at 4
         case .study: return studyState == 1 ? 12 : (studyState == 2 ? 4 : (t < pageUntil + 0.2 ? 16 : 6))
         default: break
@@ -3657,15 +3672,17 @@ final class Pet {
         if species == .giraffe {
             // it nods off with its head up, then curls up in a ball once it's fast asleep
             if mode == .yawning { dozing = true } else if mode == .sleeping || mode == .catnap { dozing = modeT < 15 }
-            else if mode == .waking { dozing = modeT > 0.2 }
+            else if mode == .waking { dozing = modeT > 0.35 }
             pose.doze = dozing
             if dozing && pose.stance == .curl && modeT.truncatingRemainder(dividingBy: 5) > 3 { pose.headDY = 1 }        // its head sinks, then comes up again
             pose.stretch += Int((neck + aloft).rounded()) - Int(aloft.rounded());      // (its head holds still while its body goes down)
             pose.headDX += facing * Int(neckLean.rounded())
             moveJaw(&pose)
         }
+        if let k = blanketUp { pose.bed = outfit.cover; pose.tucked = k }
         var c = Canvas(cw, chh)
         let a = drawPet(&c, species, pose, cx: cx)
+        if let bed = pose.bed, !pose.doze { drawBed(&c, species, bed, cx: cx, up: pose.tucked, bob: pose.bob) }
         drawBlower(&c, species, a, length: pose.blower)
         let loose = drawHabit(&c, species, pose, a, cx: cx)
         noteHabit(pose, loose, a)

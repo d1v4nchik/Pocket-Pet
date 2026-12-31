@@ -94,6 +94,8 @@ struct Pose {
     var doze = false         // the giraffe: only nodding off, its head still up
     var rise = 0             // the tortoise: up high on straight legs (rows)
     var chew: Int? = nil     // the sheep and the giraffe chewing the cud: the jaw goes round, left (-1), middle, right (1)
+    var bed: Blanket? = nil  // asleep under this one (Asleep.swift)
+    var tucked = 1.0         // ... and how far it has floated down onto it: 0 in the air, 1 settled; below 0 it's slipping off
     var graze: Graze? = nil  // Puff: its head down in the grass (Grass.swift)
     var habitNo = 0          // which of its habits (above 0: MoreHabits.swift)
     var habit = -1.0         // seconds into its own little habit (Habits.swift); -1: not now
@@ -526,6 +528,9 @@ private func gooseWing(_ c: inout Canvas, _ arm: Arm, cx: Int, r0: Int) {
 /// The goose's body, row by row from its tail down (columns from its tail): deep and round at the chest, the back running
 /// level to a small tail. It's the same in everything it does; only its legs and its neck move.
 private let gooseStanding = [(0, 1), (0, 3), (1, 19), (2, 20), (3, 21), (4, 21), (5, 21), (6, 21), (7, 20), (9, 19), (11, 17)]
+/// Asleep: round behind, down to the floor, the wing folded inside, with a small tail tipped up. Its blanket covers that.
+private let gooseAsleep = [(-4, -4), (-4, -2), (-3, 18), (-2, 20), (-1, 20), (-1, 20), (-1, 20), (0, 20), (1, 20), (3, 19)]
+private let gooseInBed = [(1, 0), (1, 0), (2, 18), (0, 20), (-1, 20), (-1, 20), (-1, 20), (0, 20), (1, 20), (3, 19)]
 private let gooseSitting = [(0, 1), (0, 3), (1, 19), (2, 20), (3, 21), (3, 21), (4, 21), (4, 21), (5, 21), (6, 20)]
 private let gooseHead = [(2, 4), (1, 5), (0, 6), (0, 6), (1, 5)]
 
@@ -559,7 +564,8 @@ private func drawGoose(_ c: inout Canvas, _ pose: Pose, cx: Int) -> Anchors {
         case .sky: skyward = true; p.mouth = .open
         }
     }
-    let body = sitting ? gooseSitting : gooseStanding
+    let tucked = sitting && p.rest == nil && p.prop == .none && p.eyes == .closed && p.headDX <= 0 && p.headDY >= 10       // asleep
+    let body = tucked ? (p.bed != nil && p.tucked > 0.75 ? gooseInBed : gooseAsleep) : sitting ? gooseSitting : gooseStanding
     let legLen = sitting ? 0 : st == .squash ? 1 : 3
     let bb = airborne ? g - 5 : g - legLen
     let ox = cx - 14, top = min(bb + (sitting ? 0 : p.bob), g) - body.count + 1
@@ -587,7 +593,7 @@ private func drawGoose(_ c: inout Canvas, _ pose: Pose, cx: Int) -> Anchors {
         }
     }
 
-    for (i, r) in body.enumerated() {
+    for (i, r) in body.enumerated() where r.0 <= r.1 {
         c.hline(ox + r.0, ox + r.1, top + i, i >= body.count - 2 ? .bodyShade : .body)
         if i > 3 && i < body.count - 2 { c.set(ox + r.0, top + i, .bodyShade) }
     }
@@ -638,7 +644,7 @@ private func drawGoose(_ c: inout Canvas, _ pose: Pose, cx: Int) -> Anchors {
 
     // the wing: a long leaf from its shoulder, coming to a point by its tail
     if p.arm == .rest {
-        let wing = [(8, 14), (4, 16), (1, 17), (3, 17), (6, 16), (9, 14)]
+        let wing = tucked ? [(8, 14), (6, 16), (4, 17), (4, 17), (6, 16), (9, 14)] : [(8, 14), (4, 16), (1, 17), (3, 17), (6, 16), (9, 14)]
         for (i, r) in wing.enumerated() {
             for x in r.0...r.1 {
                 let edge = i > 0 && (i == wing.count - 1 || x < wing[i + 1].0 || x > wing[i + 1].1 || x == r.1 && i > 1)
@@ -823,6 +829,103 @@ private func siameseHead(_ c: inout Canvas, _ hx: Int, _ ht: Int, _ p: Pose, ear
 /// The Siamese's round glasses ride up a row with its nose when it opens its mouth, so its mouth shows under them.
 private func siameseSpecsUp(_ p: Pose) -> Bool { p.outfit.glasses == .round && p.mouth == .open && !siameseMunching(p) }
 private func siameseMunching(_ p: Pose) -> Bool { p.stance == .eat || p.prop == .popcorn || p.arm == .toMouth }
+
+/// Fast asleep, melted flat: its wide head sunk down on the floor between its front paws, its back a round hill behind it,
+/// one hind paw and the tip of its tail out.
+private func drawSleepingCat(_ c: inout Canvas, _ q: QuadSpec, _ p: Pose, cx: Int, g: Int) -> Anchors {
+    // B fur, D tail rings, F paws and tail tip, l the line of its haunch, m where one part lies on another
+    var hill = [
+        "............BBBBBB...................",
+        "..........BBBBBBBBBB.................",
+        ".........BBBBBBBBBBBB................",
+        "........BBBBBBBBBBBBBB...............",
+        ".......BBBBBBBBBBBBBBBB..............",
+        ".......BBBBBBBBBBBBBBBB..............",
+        ".......BBBBllllBBBBBBBB..............",
+        ".......BBBlBBBBlBBBBBBB..............",
+    ]
+    let floor = [
+        "..FF..BBBlBBBBBBlBBBBBB..............",
+        "..FBBmBBBBBBBBmmmBBBBmmm.............",
+        "...BBBDBBBBBBmFFFmBBmFFFm........mBFF",
+        "....BDBBBBBBmFFFFmBmFFFFmmmmmmmmmBFFF",
+    ]
+    if p.bob > 0 { hill.remove(at: 2) }                                     // breathing: its back sinks a row
+    let x0 = cx - 24, y0 = g - 11 + (p.bob > 0 ? 1 : 0), points = q.coat == .points
+    let striped = q.coat == .tabby || q.coat == .tabbyWhite
+    for (r, row) in (hill + floor).enumerated() {
+        for (i, ch) in row.enumerated() where ch != "." {
+            let tail = i < 7 && r >= hill.count && (i < 6 || r == hill.count + 2)
+            let col: Col
+            switch ch {
+            case "F": col = points ? .mark : .belly
+            case "D": col = striped || points ? .mark : .body
+            case "l": col = striped ? .mark : .bodyShade
+            case "m": col = .seam
+            default: col = points && tail ? .mark : .body
+            }
+            c.set(x0 + i, y0 + r, col)
+        }
+    }
+    let at = { (x: Int, y: Int) in (x0 + x, y0 + y) }
+    if striped {
+        for (x, y, n) in [(10, 1, 1), (9, 2, 2), (13, 0, 2), (12, 2, 2), (16, 0, 2), (16, 2, 2), (20, 2, 1), (20, 3, 2)] {
+            for k in 0..<n { let (a, b) = at(x, y + k); if c.get(a, b) != 0 { c.set(a, b, .mark) } }
+        }
+    } else if q.coat == .calico {
+        func patch(_ mx: Int, _ my: Int, _ rx: Double, _ ry: Double, _ col: Col) {
+            c.paint(.body, col) { x, y in
+                let ex = Double(x - x0 - mx) / rx, ey = Double(y - y0 - my) / ry
+                return ex * ex + ey * ey < 1
+            }
+        }
+        patch(10, 2, 4, 3, .mark)
+        patch(19, 2, 3.2, 2.5, .mark2)
+        for (x, y) in [(3, hill.count), (2, hill.count), (2, hill.count + 1)] { let (a, b) = at(x, y); c.set(a, b, .mark2) }
+    }
+
+    let hx = cx - 1 + p.headDX, top = g - 9 + p.headDY, ears = !p.outfit.hat.wide
+    if points {
+        siameseHead(&c, hx + 1, top + 2, p, ears: ears)
+    } else {
+        let head = [
+            ".B.......B.",
+            ".BB.....BB.",
+            ".BPBDBDBPB.",
+            "BBBBDBDBBBB",
+            "BBBBBDBBBBB",
+            "BBBBBBBBBBB",
+            "DBBBFNFBBBD",
+            "BBBFFFFFBBB",
+            ".BBBFFFBBB.",
+        ]
+        var on = Set<Int>()
+        for (r, row) in head.enumerated() where ears || r > 1 { for (i, ch) in row.enumerated() where ch != "." { on.insert((top + r) * c.w + hx + i) } }
+        for k in on { for d in [-1, 1, -c.w, c.w] where !on.contains(k + d) && c.px.indices.contains(k + d) && c.px[k + d] != 0 { c.px[k + d] = Col.seam.rawValue } }
+        for (r, row) in head.enumerated() where ears || r > 1 {
+            for (i, ch) in row.enumerated() where ch != "." {
+                var fur = Col.body
+                if q.coat == .calico { if i <= 3 && r <= 3 || i == 0 && r == 4 { fur = .mark2 } else if i >= 7 && r <= 3 { fur = .mark } }
+                let col: Col
+                switch ch {
+                case "P": col = ears ? .inner : fur
+                case "D": col = striped ? .mark : fur
+                case "F": col = .belly
+                case "N": col = .nose
+                default: col = fur
+                }
+                c.set(hx + i, top + r, col)
+            }
+        }
+        if q.coat == .tabbyWhite { c.set(hx + 5, top + 4, .belly); c.set(hx + 5, top + 5, .belly) }          // the blaze down its nose
+        if p.eyes == .closed { c.hline(hx + 1, hx + 3, top + 5, .eye); c.hline(hx + 7, hx + 9, top + 5, .eye) }
+        else { c.hline(hx + 2, hx + 3, top + 5, .eye); c.hline(hx + 7, hx + 8, top + 5, .eye) }              // just waking up
+        if p.eyes == .open || p.eyes == .wide { c.hline(hx + 2, hx + 3, top + 4, .eye); c.hline(hx + 7, hx + 8, top + 4, .eye) }
+        c.set(hx + 1, top + 7, .blush); c.set(hx + 9, top + 7, .blush)
+        if p.mouth != .closed { c.hline(hx + 4, hx + 6, top + 8, .mouth) }
+    }
+    return Anchors(headX: hx + 5, headTop: top + 2, headW: 11, eyes: [(hx + 2, top + 4), (hx + 7, top + 4)], profile: false, neck: (hx + 5, g + 2))
+}
 
 /// How a cat eats off the floor: crouched on folded back legs with a round back and its tail on the ground, its head down
 /// over its front paws. `hx` is its head's; the floor is row `g`.
@@ -1313,6 +1416,9 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
 
     case .curl where q.coat == .redPanda:
         return drawSleepingRedPanda(&c, p, cx: cx)
+
+    case .curl where sp.family == .cat:
+        return drawSleepingCat(&c, q, p, cx: cx, g: g)
 
     case .curl:
         c.spans(cx, g - 6, [(-6, 4), (-8, 6), (-9, 7), (-9, 7), (-9, 7), (-9, 7), (-8, 6)], .body)
@@ -2217,28 +2323,35 @@ private func redPandaAnchors(_ hx: Int, _ ht: Int) -> Anchors {
     Anchors(headX: hx + 4, headTop: ht - 1, headW: 11, eyes: [(hx + 1, ht + 2), (hx + 6, ht + 2)], profile: false, neck: (hx + 4, ht + 8), wideHead: true)
 }
 
-/// Asleep the way red pandas sleep in the cold: curled up, head down, the ringed tail wrapped round the front and its
-/// dark tip laid over the nose. O fur, W white, I ear insides, K lines, B tear marks, R buff rings, T the tail's dark tip,
-/// D black paws.
+/// Asleep the way red pandas sleep in the cold: curled up, its big head down on the ringed tail that comes round the front,
+/// the dark tip under its chin. O fur, W white, I ear insides, E lids, N nose, m a line on its fur, R rings, T the tail's tip.
 private let redPandaAsleep = [
-    ".WW....WW..OOOOOO....",
-    "WIIW..WIIW.OOOOOOOO..",
-    "OOOOOOOOOOKOOOOOOOOO.",
-    "OWWOOOOWWOKOOOOOOOOOR",
-    "OKKOOOOKKOKOOOOOOOORR",
-    "WBWWNNWWBWKOOOOOOOORO",
-    "TTRROOORROOORROOORROO",
-    ".TRROOORROOORROOORRO.",
+    "WW.........WW..............",
+    "WIIW.....WIIW..............",
+    "WIIWW...WWIIW...OOOOOO.....",
+    ".WWOOOOOOOWW#.OOOOOOOOOO...",
+    ".OOWWOOOWWOOmOOOOOOOOOOOO..",
+    ".OOOOOOOOOOOmOOOOOOOOOOOOO.",
+    ".OEEEOOOEEEOmOOOOOOOOOOOOO.",
+    ".WOOOOWOOOOWmOOOOOOOOOOOOOO",
+    ".WWOWWNWWOWWmOOOOOOOOOOOOOO",
+    "..WWWWWWWWWmmmmmmmmOOOOOOOO",
+    ".TTTRRROOORRROOORRRmOOOOOOO",
+    ".TTTRRROOORRROOORRROmOOOOO.",
+    "..TTRRROOORRROOORRROmOOOO..",
 ]
 
 private func drawSleepingRedPanda(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
-    let ox = cx - 10, oy = c.h - 2 - (redPandaAsleep.count - 1)
-    c.sprite(ox, oy, redPandaAsleep, ["O": .body, "W": .belly, "I": .inner, "K": .outline, "B": .accent, "R": .mark2, "T": .accent, "N": .nose])
-    if ![.closed, .half, .happy].contains(p.eyes) {          // waking up: eyes open
-        for ex in [ox + 1, ox + 7] { c.hline(ex, ex + 1, oy + 4, .eye); if p.eyes == .wide { c.hline(ex, ex + 1, oy + 3, .eye) } }
+    let ox = cx - 13 + p.headDX, oy = c.h - 2 - (redPandaAsleep.count - 1)
+    var art = redPandaAsleep
+    if p.bob > 0 { for r in 2...4 { art[r] = String(art[r].prefix(13)) + String((r == 2 ? String(repeating: ".", count: 14) : String(redPandaAsleep[r - 1].dropFirst(13)))) } }      // breathing
+    let lids: Col = [.closed, .half, .happy].contains(p.eyes) ? .eye : .body
+    c.sprite(ox, oy, art, ["O": .body, "W": .belly, "I": .inner, "E": lids, "m": .seam, "#": .outline, "R": .mark2, "T": .accent, "N": .nose])
+    if lids == .body {          // waking up: eyes open
+        for ex in [ox + 3, ox + 8] { c.rect(ex, oy + 5, 2, 2, .eye); c.set(ex, oy + 5, .eyeHi) }
     }
-    if p.blush { c.set(ox, oy + 5, .blush); c.set(ox + 9, oy + 5, .blush) }
-    return Anchors(headX: ox + 5, headTop: oy + 2, headW: 10, eyes: [(ox + 1, oy + 4), (ox + 7, oy + 4)], profile: false, neck: (ox + 5, oy + 5))
+    if p.blush { c.set(ox + 1, oy + 7, .blush); c.set(ox + 11, oy + 7, .blush) }
+    return Anchors(headX: ox + 6, headTop: oy + 3, headW: 11, eyes: [(ox + 3, oy + 5), (ox + 8, oy + 5)], profile: false, neck: (ox + 6, oy + 11), wideHead: true)
 }
 
 // MARK: - Parrot
@@ -4689,7 +4802,7 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
         if p.stance == .curl {
             // curled up asleep: drawn facing its tail, nightcap and all, then turned round
             p.outfit.neck = .none; p.outfit.glasses = .none
-            if p.doze { drawExtras(&c, p, a); return a }          // only dozing, it faces the usual way
+            if p.doze || p.bed != nil { drawExtras(&c, p, a); return a }          // only dozing, or flat out under its blanket: it faces the usual way
             let bare = c.px
             drawExtras(&c, p, a)
             if p.nightcap || ![.none, .bow, .flower].contains(p.outfit.hat) {
@@ -4714,7 +4827,7 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
     if sp == .turtle && !a.profile { p.phones = false }          // sitting up, it wears its own big headphones
     if sp == .fox && (p.frontSit || p.peek != nil) && p.stance == .sit { p.outfit.glasses = .none }   // drawn to fit its tipped head already
     let quad = ![.goose, .parrot, .shark, .bat, .rat, .turtle, .giraffe].contains(sp) && !sp.isBird
-    if sp == .fox && p.stance == .curl { p.outfit.neck = .none }        // curled up with its chin on its paws: no neck to see
+    if (sp == .fox || sp.family == .cat && sp != .redPanda) && p.stance == .curl { p.outfit.neck = .none }        // curled up with its chin on its paws: no neck to see
     if quad && p.stance == .curl && p.outfit.glasses == .round { p.outfit.glasses = .none }   // curled up asleep: taken off
     if quad && sp != .sheep && (p.stance == .eat || p.stance == .curl) { p.outfit.neck = .none }      // drawn already, behind its head
     if quad && sp != .sheep && [.stand, .walk, .crouch, .squash, .lie, .stretch, .leap, .fly].contains(p.stance) && p.prop == .none && p.outfit.neck != .none {
