@@ -453,14 +453,14 @@ var lastBook: (x: Int, y: Int, w: Int, h: Int)?
 /// Puff's neckwear was put on already, under whatever it holds in front of it (drawSheep), so drawPet leaves it off.
 var puffNeckDrawn = false
 
-func drawBook(_ c: inout Canvas, x: Int, y: Int, turn: Double = -1) {
+func drawBook(_ c: inout Canvas, x: Int, y: Int, turn: Double = -1, rise: Double = 6) {
     lastBook = (x, y - 6, 17, 12)            // the turning page reaches up above it
     c.sprite(x, y, ["PP.............PP", ".PPP.........PPP.", ".PPPPPPPKPPPPPPP.", "PPLLLPPPKPPPLLLPP", "NNNNNNNNNNNNNNNNN", ".NNNNNNNNNNNNNNN."],
              ["P": .page, "K": .lapLight, "L": .lapLight, "N": .bookCover])
     if turn >= 0 {
         let a = Double.pi * min(1, turn), sx = x + 8, sy = y + 2
-        let ex = sx + Int((7 * cos(a)).rounded()), ey = sy - Int((6 * sin(a)).rounded())
-        let mx = sx + Int((4 * cos(a)).rounded()), my = sy - Int((5 * sin(a)).rounded()) - 1     // the page bows as it goes over
+        let ex = sx + Int((7 * cos(a)).rounded()), ey = sy - Int((rise * sin(a)).rounded())
+        let mx = sx + Int((4 * cos(a)).rounded()), my = sy - Int(((rise - 1) * sin(a)).rounded()) - 1     // the page bows as it goes over
         c.thick(sx, sy, mx, my, 1, .page); c.thick(mx, my, ex, ey, 1, .page)
     }
 }
@@ -1419,11 +1419,29 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
             if q.coat == .redPanda { c.rect(cx + 3, g - 1, 3, 2, .mark) }      // black front paws
             c.hline(cx + 3, cx + 5, g, sk == .body ? .belly : sk)
             hx = cx - 1 + p.headDX; ht = g - 11 + p.headDY
+            if p.prop == .book {                                    // its chin clear of the pages
+                ht -= !p.onBook && q.coat == .redPanda ? 3 : 2
+                if !p.onBook {
+                    // chest up on its elbows: its back slopes up to its neck behind the head, its chest down to the book
+                    hx += 2
+                    for (i, s) in [(-1, 6), (-3, 7), (-5, 7), (-6, 7)].enumerated() { c.hline(cx + s.0, cx + s.1, g - 10 + i, .body) }
+                    c.rect(cx + 2, g - 6, 6, 3, .body)
+                    if q.coat == .tabby || q.coat == .tabbyWhite {          // its stripes go up with it
+                        c.paint(.body, .mark) { x, y in x < cx + 2 && x > x0 && (x - x0) % 3 == 0 && y >= g - 9 && y < g - 6 }
+                    } else if q.coat == .calico {
+                        c.paint(.body, .mark) { x, y in x <= x0 + 5 && y >= g - 8 && y < g - 6 }
+                    }
+                    let edge = q.coat == .redPanda ? hx - 2 : hx - 1        // the line round its cheek, over its neck
+                    for y in (ht + 3)...(ht + 5) { c.set(edge, y, .outline) }
+                    c.set(edge + 1, ht + 6, .outline)
+                }
+            }
         } else {
             c.rect(cx + 3, g - 1, 7, 2, .body)
             c.hline(cx + 8, cx + 9, g, sk)
             c.set(cx + 6, g - 1, .bodyShade)
             hx = cx + p.headDX; ht = g - 12 + p.headDY
+            if q.coat == .fox && p.prop == .book { ht -= 1 }        // its whole muzzle over the pages
         }
 
     case .curl where q.coat == .fox:
@@ -1509,11 +1527,11 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
     // the book on the floor in front: under the head when it's dozing on it, in front of its chin while it reads
     if p.prop == .book && p.onBook { drawBook(&c, x: cx - 2, y: g - 5, turn: p.turn) }
     if q.coat == .redPanda { redPandaHead(&c, hx, ht, p) } else { quadHead(&c, sp, hx, ht, p) }
-    if p.prop == .book && !p.onBook { drawBook(&c, x: cx - 2, y: g - 5, turn: p.turn) }
+    if p.prop == .book && !p.onBook { drawBook(&c, x: cx - 2, y: g - 5, turn: p.turn, rise: 3) }
     if p.prop == .book && p.turn >= 0 && p.turn < 0.7 && p.stance == .lie {
         // turning the page: a front paw reaches out, catches the page and sweeps it over the spine
         let a = Double.pi * min(1, p.turn), sx = cx + 6, sy = g - 3
-        let tx = sx + Int((7 * cos(a)).rounded()), ty = sy - Int((6 * sin(a)).rounded())
+        let tx = sx + Int((7 * cos(a)).rounded()), ty = sy - Int((3 * sin(a)).rounded())       // low, so it stays out of its face
         c.thick(cx + 3, g - 4, tx, ty, 2, legCol(q, far: false))
         c.set(tx, ty, sk == .body ? .belly : q.coat == .redPanda ? .markShade : sk)
     }
