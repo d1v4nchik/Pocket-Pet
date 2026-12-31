@@ -52,7 +52,7 @@ final class ItemView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext, let it = item, !it.blinkHidden else { return }
         ctx.setShouldAntialias(false)
-        itemCanvas(it.kind, bites: it.bites, frame: it.frame, variant: it.variant).draw(ctx, 0, 0, it.scale, it.palette)
+        itemCanvas(it.kind, bites: it.bites, frame: it.frame, variant: it.variant, room: it.room).draw(ctx, 0, 0, it.scale, it.palette)
     }
     override func mouseDown(with event: NSEvent) { item?.mouseDown() }
     override func mouseDragged(with event: NSEvent) { item?.mouseDragged() }
@@ -86,15 +86,20 @@ final class Item {
     var isFood: Bool { kind != .ball && kind != .yarn && kind != .butterfly }
     var isBall: Bool { kind == .ball || kind == .yarn }
     var value: Double { kind == .bread || kind == .sausage ? 30 : (kind == .cookie ? 18 : 24) }
-    var frame: Int { isBall ? Int(spin.rounded(.down)) : Int(flap * 10) % 4 }
+    var burns: Bool { kind == .cupcake }           // a sparkler on top
+    var room: Int { burns ? sparklerRoom : 0 }     // extra cells round it for the sparks
+    var size: CGSize { CGSize(width: CGFloat(14 + 2 * room) * scale, height: CGFloat(14 + room) * scale) }
+    var frame: Int { burns ? Int(flap * 10) % sparklerSteps : isBall ? Int(spin.rounded(.down)) : Int(flap * 10) % 4 }
     var resting: Bool { kind != .butterfly && !held && downAt == nil && abs(vx) < 1 && abs(vy) < 1 && (onGround || vx == 0) }
 
     init(kind: ItemKind, x: CGFloat, y: CGFloat, scale: CGFloat, t: Double, hidden: Bool) {
         self.kind = kind; self.x = x; self.y = y; self.scale = scale; born = t
         life = kind == .butterfly ? 40 : (kind == .ball || kind == .yarn ? 60 : 45)
         palette = kind == .butterfly ? makePalette(randomButterflyPalette()) : basePalette
-        panel = Panel(size: CGSize(width: 14 * scale, height: 14 * scale))
-        view = ItemView(frame: NSRect(x: 0, y: 0, width: 14 * scale, height: 14 * scale))
+        let room = kind == .cupcake ? sparklerRoom : 0
+        let size = CGSize(width: CGFloat(14 + 2 * room) * scale, height: CGFloat(14 + room) * scale)
+        panel = Panel(size: size)
+        view = ItemView(frame: NSRect(origin: .zero, size: size))
         view.item = self
         panel.contentView = view
         panel.ignoresMouseEvents = kind == .butterfly
@@ -104,14 +109,19 @@ final class Item {
 
     func resize(_ s: CGFloat) {
         scale = s
-        panel.setContentSize(NSSize(width: 14 * s, height: 14 * s))
-        view.frame = NSRect(x: 0, y: 0, width: 14 * s, height: 14 * s)
+        panel.setContentSize(size)
+        view.frame = NSRect(origin: .zero, size: size)
         drawnKey = ""
     }
 
     func place() {
-        let o = NSPoint(x: (x - 7 * scale).rounded(), y: (y - scale).rounded())
+        let o = NSPoint(x: (x - CGFloat(7 + room) * scale).rounded(), y: (y - scale).rounded())
         if panel.frame.origin != o { panel.setFrameOrigin(o) }
+    }
+
+    /// Where the mouse can take hold of it (not the sparks round it).
+    private var grabArea: CGRect {
+        CGRect(x: panel.frame.minX + CGFloat(room + 1) * scale, y: panel.frame.minY + scale, width: 12 * scale, height: 12 * scale)
     }
 
     func close() {
@@ -179,9 +189,10 @@ final class Item {
             }
             if isBall { spin += Double(world.gravity ? vx : hypot(vx, vy) * (vx < 0 ? -1 : 1)) * dt / Double(4 * s) }
         }
+        if burns { flap += dt }
         place()
         let m = NSEvent.mouseLocation
-        let ignore = kind == .butterfly || !(held || downAt != nil || panel.frame.insetBy(dx: s, dy: s).contains(m))
+        let ignore = kind == .butterfly || !(held || downAt != nil || grabArea.contains(m))
         if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
         let key = "\(frame)-\(bites)-\(blinkHidden)"
         if key != drawnKey {
@@ -732,7 +743,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         // Only run as fast as the pet needs right now.
         guard !paused else { return }
         let busyItems = items.contains { !$0.resting }
-        let want = hidden ? 1 : max(pets.map(\.wantsFPS).max() ?? 8, busyItems ? 20 : 0, sky.fps, snow.fps)
+        let want = hidden ? 1 : max(pets.map(\.wantsFPS).max() ?? 8, busyItems ? 20 : items.contains { $0.burns } ? 10 : 0, sky.fps, snow.fps)
         if want > fps { schedule(want); lowSince = t }
         else if want < fps { if t - lowSince > 0.5 { schedule(want) } }
         else { lowSince = t }
@@ -2415,6 +2426,14 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         let img = itemCanvas(k, bites: 0, frame: 0).trimmed(0).image(pal, scale: 8)
         imageCache[key] = img
         return img
+    }
+
+    /// The cupcake's button: every step of its sparkler, so it burns in the menu too.
+    func itemFrames(_ k: ItemKind) -> [NSImage]? {
+        guard k == .cupcake else { return nil }
+        return (0..<sparklerSteps).map { i in
+            cached("item-\(k)-\(i)") { itemCanvas(k, bites: 0, frame: i).image(menuPalette(basePalette), scale: 8) }
+        }
     }
 
     /// One accessory on its own, for the closet's tiles (nil for "none").

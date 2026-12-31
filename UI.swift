@@ -254,6 +254,8 @@ struct FaceOnTile: View {
 /// A small glass button showing a pixel picture or a symbol, with a tooltip.
 struct Tile: View {
     var img: NSImage? = nil
+    /// A picture that moves, ten steps a second (only while the menu is open).
+    var frames: [NSImage]? = nil
     var face: NSImage? = nil
     var symbol: String? = nil
     var glyph: Glyph? = nil
@@ -278,6 +280,11 @@ struct Tile: View {
         Button(action: action) {
             Group {
                 if let face { FaceOnTile(img: face, size: size).offset(y: dressed?.tileDrop ?? 0) }
+                else if let frames, !frames.isEmpty {
+                    TimelineView(.periodic(from: .now, by: 0.1)) { t in
+                        Pixel(img: frames[Int(t.date.timeIntervalSinceReferenceDate * 10) % frames.count]).padding(size * 0.16)
+                    }
+                }
                 else if let img { Pixel(img: img).padding(size * 0.16) }
                 else if let glyph { GlyphView(glyph: glyph, pixel: size / 22) }
                 else { Image(systemName: symbol ?? "circle").font(.system(size: size * 0.4, weight: .regular)) }
@@ -656,7 +663,7 @@ struct RootView: View {
         return GlassGroup { HStack(spacing: 0) {
             TileGroup {
                 ForEach(foods, id: \.1) { f in
-                    Tile(img: world.itemImage(f.0), help: f.0 == fav.0 ? "Feed: \(f.1), \(pet.name)'s favourite" : "Feed: \(f.1)\(whose)", size: 31, grouped: true) {
+                    Tile(img: world.itemImage(f.0), frames: world.itemFrames(f.0), help: f.0 == fav.0 ? "Feed: \(f.1), \(pet.name)'s favourite" : "Feed: \(f.1)\(whose)", size: 31, grouped: true) {
                         world.fromMenu { world.feed(f.0, for: pet) }
                     }
                 }

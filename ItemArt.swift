@@ -367,21 +367,13 @@ private let holidayFoods: [ItemKind: ([String], [Character: Col])] = [
         ".cWc..cWc.",
         ".ccc..ccc.",
     ], ["c": .cookie, "k": .outline, "W": .white, "r": .berry]),
-    .cupcake: ([               // New Year's, with a sparkler: a wire, a bright tip and thin sparks (no outline)
-        "y....y....y...",
-        ".y...y...y....",
-        "...y.y.y....y.",
-        "....ygy.......",
-        ".yyygYgyyy....",
-        "....ygy.......",
-        "...y.s.y......",
-        ".y...s...y....",
-        "...ppsppp.....",
-        "..pLpppppp....",
-        "..pppppppd....",
-        "..BbBbBbBb....",
-        "...bBbBbB.....",
-    ], ["y": .confGold, "Y": .white, "s": .lapDark, "p": .yarn, "L": .yarnLight, "d": .yarnDark, "B": .bread, "b": .crust, "g": .star]),
+    .cupcake: ([               // New Year's: just the cake, its sparkler burns (drawSparkler)
+        "..ppppp..",
+        ".pLppppp.",
+        "pppppppdp",
+        "BbBbBbBbB",
+        ".bBbBbBb.",
+    ], ["p": .yarn, "L": .yarnLight, "d": .yarnDark, "B": .bread, "b": .crust]),
     .pomegranate: ([           // halved and lying on its side: crown top right, seeds packed between the pale walls
         ".........Rs.",
         "..RRRR..DRRs",
@@ -623,8 +615,40 @@ func waterGlassImage(_ progress: Double) -> NSImage {
     return c.trimmed(0).image(basePalette, scale: 4)
 }
 
-func itemCanvas(_ kind: ItemKind, bites: Int, frame: Int, variant: Int = 0) -> Canvas {
-    var c = Canvas(14, 14)
+/// The New Year's cupcake: its sparkler goes round in this many steps, ten a second.
+let sparklerSteps = 24
+/// ... and on the desktop its sparks fly this many cells past the usual 14, to the sides and up.
+let sparklerRoom = 5
+
+/// A burning sparkler stuck in at x, y (its lowest cell): a thin wire, a white-hot tip that flickers, short rays that
+/// jump about, and sparks that fly out, fall and cool from white to gold to orange.
+func drawSparkler(_ c: inout Canvas, _ x: Int, _ y: Int, step: Int) {
+    let n = sparklerSteps, f = ((step % n) + n) % n
+    let tip = y - 5
+    c.rect(x, tip + 1, 1, 5, .sparkWire)
+    func spot(_ dx: Int, _ dy: Int, _ col: Col) { c.set(x + dx, tip + dy, col) }
+    for k in 0..<30 {                              // each spark has its own way out and its own moment to start
+        let life = 6 + k % 4, age = (f + k * 7) % n
+        guard age > 0, age <= life else { continue }
+        let a = Double(k * 11 % 30) / 30 * 2 * .pi, v = 1.0 + Double(k % 3) * 0.2, d = Double(age) + 0.6
+        let dx = Int((cos(a) * v * d).rounded()), dy = Int((sin(a) * v * d * 0.75 - 0.3 * d + 0.09 * d * d).rounded())
+        if dy > 3 && abs(dx) < 6 { continue }      // not over the cake
+        spot(dx, dy, age < 3 ? .sparkHot : age < life - 1 ? .confGold : .sparkCool)
+    }
+    let cross = [(1, 0), (0, -1), (-1, 0)], slant = [(1, 1), (-1, 1), (-1, -1), (1, -1)]
+    for (i, w) in cross.enumerated() {             // long and short by turns, straight and slanting
+        let long = f % 2 == 0 ? 3 + (f / 2 + i * 2) % 3 / 2 : 2
+        for r in 1...long { spot(w.0 * r, w.1 * r, r == 1 ? .sparkHot : .confGold) }
+    }
+    for (i, w) in slant.enumerated() {
+        let long = f % 2 == 0 ? 1 : 2 + (f / 2 + i) % 4 / 3
+        for r in 1...long { spot(w.0 * r, w.1 * r, .confGold) }
+    }
+    spot(0, 0, .sparkHot)
+}
+
+func itemCanvas(_ kind: ItemKind, bites: Int, frame: Int, variant: Int = 0, room: Int = 0) -> Canvas {
+    var c = Canvas(14 + 2 * room, 14 + room)
     var rows: [String]
     var map: [Character: Col]
     switch kind {
@@ -649,7 +673,7 @@ func itemCanvas(_ kind: ItemKind, bites: Int, frame: Int, variant: Int = 0) -> C
         (rows, map) = sprites[kind] ?? ownFoods[kind] ?? holidayFoods[kind] ?? ([], [:])
     }
     let sw = rows.map { $0.count }.max() ?? 0, sh = rows.count
-    let ox = (14 - sw) / 2, oy = 14 - 1 - sh
+    let ox = room + (14 - sw) / 2, oy = room + 14 - 1 - sh
     c.sprite(ox, oy, rows, map)
     if kind == .yarn { c.hline(ox + 7, ox + 10, oy + 7, .yarnDark) }
     if bites > 0 {
@@ -659,6 +683,7 @@ func itemCanvas(_ kind: ItemKind, bites: Int, frame: Int, variant: Int = 0) -> C
         }
     }
     c.outline()
+    if kind == .cupcake { drawSparkler(&c, ox + sw / 2, oy, step: frame) }      // after the outline: it's all light
     return c
 }
 

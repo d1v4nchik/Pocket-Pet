@@ -40,6 +40,7 @@ enum Col: UInt8, CaseIterable {
          lanRed, lanRib, lanDark, lanWarm, lanGlow, lanGold,        // Lunar New Year lanterns
          balloonRed, balloonYellow, balloonBlue,                    // the tortoise's balloons
          confGold, confPink, confBlue, confGreen,        // New Year's confetti: no outline either
+         sparkHot, sparkCool, sparkWire,         // the cupcake's sparkler (drawn after the outline)
          steamSoft,                              // where steam fades: see-through, no outline
          heartSoft,                              // the goose's little drawn heart: soft pink, no outline
          santaDark, santaLight, santaCuff,       // Puff's little Santa hat: its shading and the cuff's shadow
@@ -98,6 +99,7 @@ private let baseHex: [Col: UInt32] = [
     .balloonRed: 0xf0504a, .balloonYellow: 0xffcf3f, .balloonBlue: 0x3f9bea,
     .grass: 0x7cc65e, .grassLight: 0xb4e27c, .grassDark: 0x55a552, .grassLine: 0x35734a,
     .confGold: 0xffd84a, .confPink: 0xff7eb0, .confBlue: 0x6fb9ff, .confGreen: 0x8fe0a0,
+    .sparkHot: 0xfff6c8, .sparkCool: 0xff9a3c, .sparkWire: 0x8b8794,
     .steamSoft: 0xfffffe, .heartSoft: 0xf28bb0, .santaDark: 0xb83a3e, .santaLight: 0xf27a6e, .santaCuff: 0xc9cbd8, .witchDark: 0x5c36a0, .witchLight: 0x9e76e8,
     .pomDark: 0x5a0512, .pomPith: 0xf9d3b4,
     .bookCover: 0x3b3a6e, .spin1: 0x6e52d0, .spin2: 0xa48fe8, .spin3: 0xd2c8f4,     // pastel lavender spinner
