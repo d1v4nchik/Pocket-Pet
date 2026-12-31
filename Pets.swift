@@ -19,11 +19,11 @@ enum Prop { case none, laptop, popcorn, calendar, glass, book,
                  cocoa }                             // its snack under a blanket (Cozy.swift)
 
 enum Hat: String, Codable, CaseIterable {
-    case none, bow, flower, crown, topHat, party, witch, cowboy, santa
+    case none, bow, flower, crown, topHat, party, witch, cowboy, santa, beret, ballcap, chef, garland, straw
     /// Hats that were retired (the beanie) come off instead of losing the whole outfit.
     init(from decoder: Decoder) throws { self = Hat(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none }
     /// Wide hats sit on top of the head, so ears tip out to the sides underneath them.
-    var wide: Bool { [.topHat, .witch, .cowboy, .santa].contains(self) }
+    var wide: Bool { [.topHat, .witch, .cowboy, .santa, .beret, .ballcap, .chef, .garland, .straw].contains(self) }
 }
 enum Glasses: String, Codable, CaseIterable { case none, shades, hearts, round }
 enum Neckwear: String, Codable, CaseIterable { case none, scarf, bowtie, bell, bandana }
@@ -2555,6 +2555,12 @@ private func sharkTopOutfit(_ o: Outfit, _ put: (Int, Int, Col) -> Void) {
     case .witch: disc(3, [.witch, .witchBand, .witch])
     case .cowboy: disc(3, [.cowboyDark, .cowboy, .cowboy])
     case .santa: disc(2, [.white, .hatBand, .white])
+    case .beret: disc(3, [.berryDark, .berry, .berry])
+    case .ballcap: disc(2, [.snowClothLight, .snowCloth, .snowCloth]); for y in -1...1 { put(hx + 3, cy + y, .snowClothDark); put(hx + 4, cy + y, .snowClothDark) }
+    case .chef: disc(3, [.hemShade, .white, .white])
+    case .straw: disc(3, [.bread, .heart, .bread])
+    case .garland:
+        for y in -2...2 { for x in -2...2 where max(abs(x), abs(y)) == 2 && abs(x) + abs(y) < 4 { put(hx + x, cy + y, [.leaf, .bowPink, .popYellow][(x + 2 * y + 9) % 3]) } }
     case .bow:
         for (i, row) in ["PP.", "PDP", ".D.", "PDP", "PP."].enumerated() {
             for (x, ch) in row.enumerated() where ch != "." { put(hx - 1 + x, cy - 2 + i, ch == "D" ? .bowDark : .bowPink) }
@@ -2988,13 +2994,17 @@ private func sharkSideOutfit(_ c: inout Canvas, _ o: Outfit, _ art: [String], _ 
 /// A hat sat snug on the shark's head: centred on `x`, its bottom row on `bottom`, with the gap under its brim
 /// filled in so it never floats over the slope of its head.
 private func sharkHat(_ c: inout Canvas, _ hat: Hat, x: Int, bottom: Int, facing: Bool = false) {
-    guard let (rows, map) = facing ? hatArt[hat] : hatArtProfile[hat] ?? hatArt[hat] else { return }
-    let w = rows.map { $0.count }.max() ?? 0
-    let x0 = x - w / 2, y0 = bottom - rows.count + 1
-    for (i, ch) in rows[rows.count - 1].enumerated() where ch != "." {
-        for y in (bottom + 1)..<(bottom + 2) {
-            if c.get(x0 + i, y) != Col.clear.rawValue { break }
-            c.set(x0 + i, y, .body)
+    guard var (rows, map) = hatArt[hat] else { return }
+    // side on it's the full-size hat too, pulled down over the top of its head so there's no gap where that slopes away
+    if !facing && hat == .santa { rows = rows.map { String($0.reversed()) } }           // the tip flops backwards
+    let w = rows.map { $0.count }.max() ?? 0, small = hat == .bow || hat == .flower
+    let x0 = x - w / 2 + (facing || small ? 0 : 1), y0 = bottom - rows.count + (facing || small ? 1 : 2)
+    if !facing && !small {
+        for i in w..<(w + 6) { for y in 0..<(y0 + rows.count) { c.set(x0 + i, y, .clear) } }           // or beside it, over its nose
+        for (i, ch) in rows[rows.count - 1].enumerated() where ch != "." {
+            for y in 0..<(y0 + rows.count) { c.set(x0 + i, y, .clear) }                  // nothing of its head above the brim
+            var y = y0 + rows.count
+            while y < y0 + rows.count + 3 && c.get(x0 + i, y) == 0 { c.set(x0 + i, y, .body); y += 1 }
         }
     }
     c.sprite(x0, y0, rows, map)
@@ -4041,6 +4051,11 @@ private let hatArt: [Hat: ([String], [Character: Col])] = [
     .bow: (["PP.PP", "PPDPP", "PP.PP"], ["P": .bowPink, "D": .bowDark]),
     .flower: ([".W.", "WYW", ".W."], ["W": .petal, "Y": .popYellow]),
     .santa: (["......RWW", ".....RRWW", "....RRR..", "...RRRR..", "..RRRRRR.", "WWWWWWWWW"], ["R": .hatBand, "W": .white]),
+    .beret: ([".....R...", "..RRRRRR.", ".RlRRRRRR", "RlRRRRRRR", ".ddddddd."], ["R": .berry, "l": .berryLight, "d": .berryDark]),
+    .ballcap: (["...BBB....", "..BlBBBB..", ".BlBWWBB..", ".BBBWWBB..", ".ddddddddd"], ["B": .snowCloth, "l": .snowClothLight, "W": .page, "d": .snowClothDark]),
+    .chef: ([".WW.W.WW.", "WWWWWWWWW", "WWWSWSWWW", ".WWSWSWW.", ".WWWWWWW.", ".SSSSSSS."], ["W": .white, "S": .hemShade]),
+    .garland: ([".P..Y..P.", "PyPYoYPyP", "GPGGYGGPG"], ["P": .bowPink, "y": .popYellow, "Y": .popYellow, "o": .witchBand, "G": .leaf]),
+    .straw: (["...SSS...", "..SSsSS..", "..SsSSs..", "..RRRRR..", "SsSSsSSsS"], ["S": .bread, "s": .crust, "R": .heart]),
 ]
 
 /// Maple's head is wide and round: a cowboy hat with a brim reaching past it either side, and a bigger pink flower that
@@ -4048,6 +4063,8 @@ private let hatArt: [Hat: ([String], [Character: Col])] = [
 private let hatArtWide: [Hat: ([String], [Character: Col])] = [
     .cowboy: ([".....CCCCC.....", "....CCCCCCC....", "....DDDDDDD....", "CC..CCCCCCC..CC", ".CCCCCCCCCCCCC."], ["C": .cowboy, "D": .cowboyDark]),
     .flower: ([".P.P.", "PPYPP", ".P.P."], ["P": .bowPink, "Y": .popYellow]),
+    .chef: (["..WW.WW..", ".WWWWWWW.", ".WWSWSWW.", "..WSWSW..", "..WWWWW..", "..SSSSS.."], ["W": .white, "S": .hemShade]),
+    .straw: ([".....SSsSS.....", "....SsSSSsS....", "....RRRRRRR....", "SS..RRRRRRR..SS", ".SsSSsSSSsSSsS."], ["S": .bread, "s": .crust, "R": .heart]),
 ]
 
 /// Narrower side views of the wide hats, for the goose's small profile head (tips flop backwards).
@@ -4056,6 +4073,11 @@ private let hatArtProfile: [Hat: ([String], [Character: Col])] = [
     .witch: (["K.....", "KK....", ".KK...", ".KKK..", ".PPPP.", "KKKKKK"], ["K": .witch, "P": .witchBand]),
     .cowboy: (["..CCC..", ".CCCCC.", ".DDDDD.", "CCCCCCC"], ["C": .cowboy, "D": .cowboyDark]),
     .topHat: ([".KKH.", ".KKH.", ".KKH.", ".RRR.", "HKKKH"], ["K": .hatBlack, "H": .hatShine, "R": .hatBand]),
+    .beret: (["...R..", ".RRRR.", "RRlRRR", "ddddd."], ["R": .berry, "l": .berryLight, "d": .berryDark]),
+    .ballcap: ([".BBB...", "BBlBB..", "BBBBB..", "ddddddd"], ["B": .snowCloth, "l": .snowClothLight, "W": .page, "d": .snowClothDark]),
+    .chef: (["WW.WW.", "WWWWWW", ".WSWS.", ".WWWW.", ".SSSS."], ["W": .white, "S": .hemShade]),
+    .garland: ([".P.Y.P", "PyPoPy", "GPGYGP"], ["P": .bowPink, "y": .popYellow, "Y": .popYellow, "o": .witchBand, "G": .leaf]),
+    .straw: (["..SSs..", ".SsSSS.", ".RRRRR.", "SsSSsSS"], ["S": .bread, "s": .crust, "R": .heart]),
 ]
 
 /// Pip's own hats, side on, cut to its little head: pulled down over the top of it, with the brim sloping down its brow
@@ -4071,6 +4093,11 @@ private let ratHats: [Hat: ([String], [Character: Col], Int)] = [
     .cowboy: (["..CC.CC..", "..CCCCC..", "..DDDDD..", "CCCCCCCCC"], ["C": .cowboy, "D": .cowboyDark], 4),
     .bow: (["PP.PP", "PPDPP", "PP.PP"], ["P": .bowPink, "D": .bowDark], 2),
     .flower: ([".P.", "PYP", ".P."], ["P": .bowPink, "Y": .popYellow], 1),
+    .beret: (["....R....", "..RRRRRR.", ".RRlRRRRR", "RRlRRRRRR", ".ddddddd."], ["R": .berry, "l": .berryLight, "d": .berryDark], 4),
+    .ballcap: (["..BBBB....", ".BBlBBB...", ".BlBBBBB..", ".BBBBBBB..", ".ddddddddd"], ["B": .snowCloth, "l": .snowClothLight, "W": .page, "d": .snowClothDark], 4),
+    .chef: (["WW.WW.WW", "WWWWWWWW", ".WWSWSW.", ".WWSWSW.", ".WWWWWW.", ".SSSSSS."], ["W": .white, "S": .hemShade], 4),
+    .garland: ([".P..Y..P.", "PyPYoYPyP", "GPGGYGGPG"], ["P": .bowPink, "y": .popYellow, "Y": .popYellow, "o": .witchBand, "G": .leaf], 4),
+    .straw: (["...SsS...", "..SSSsS..", "..RRRRR..", "SsSSsSSsS"], ["S": .bread, "s": .crust, "R": .heart], 4),
 ]
 
 private func drawRatHat(_ c: inout Canvas, _ h: Hat, _ a: Anchors, nightcap: Bool) {

@@ -46,7 +46,10 @@ final class UIModel: ObservableObject {
     @Published var link = ""
     @Published var ownGoogle = false   // the steps for a Google Cloud client of your own are open
     @Published var songQuery = ""
-    @Published var slot: Slot? = nil           // the closet's open slot; nil: all of them
+    @Published var slot: Slot? = nil {          // the closet's open slot; nil: all of them
+        didSet { slotPage = nil }
+    }
+    @Published var slotPage: Int? = nil         // the page of its choices, where there's more than one; nil: the one with what's on
     @Published var touched: Slot? = nil        // the one you changed last, so the picture shows it in use
     @Published var spotifyID = ""
     @Published var habitText = ""
@@ -1285,9 +1288,41 @@ struct RootView: View {
     }
 
     /// Every choice at once: in lines of three, or of four where that fills them better.
+    /// More than twelve go on pages of eight, turned by the arrows beside the title or a two-finger swipe.
     func grid<T: Equatable>(_ all: [T], _ now: T, _ name: @escaping (T) -> String, _ image: @escaping (T) -> NSImage?,
                             _ pick: @escaping (T) -> Void) -> some View {
-        let across = [7, 8].contains(all.count) || all.count > 9 ? 4 : 3, lines = (all.count + across - 1) / across
+        let size = all.count > 12 ? 8 : max(1, all.count), pages = (all.count + size - 1) / size
+        let page = min(pages - 1, max(0, m.slotPage ?? (all.firstIndex(of: now) ?? 0) / size))
+        func turn(_ way: Int) {
+            let next = max(0, min(pages - 1, page + way))
+            if next != page { smoothly { m.slotPage = next } }
+        }
+        return tiles(Array(all.dropFirst(page * size).prefix(size)), size, now, name, image, pick)
+            .background(Group { if pages > 1 { SwipeCatcher(move: { _ in }, end: turn) } })
+            .overlay(alignment: .topTrailing) {
+                if pages > 1 {
+                    HStack(spacing: 2) {
+                        pageArrow("chevron.left", "Page before", page > 0) { turn(-1) }
+                        Text("\(page + 1) of \(pages)").font(.system(size: 10, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
+                        pageArrow("chevron.right", "Next page", page < pages - 1) { turn(1) }
+                    }
+                    .frame(height: 20).offset(y: -25)              // on the title's line
+                }
+            }
+    }
+
+    func pageArrow(_ symbol: String, _ help: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                .frame(width: 20, height: 20).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!on).opacity(on ? 1 : 0.3).help(help).accessibilityLabel(help)
+    }
+
+    /// One page of them; `size` is how many a full page has, so the last one keeps its tiles the same size.
+    func tiles<T: Equatable>(_ all: [T], _ size: Int, _ now: T, _ name: @escaping (T) -> String, _ image: @escaping (T) -> NSImage?,
+                             _ pick: @escaping (T) -> Void) -> some View {
+        let across = [7, 8].contains(size) || size > 9 ? 4 : 3, lines = (size + across - 1) / across
         let height = min(55.5, (117 - 6 * CGFloat(lines - 1)) / CGFloat(lines))
         return VStack(spacing: 6) {
             ForEach(0..<lines, id: \.self) { line in
@@ -1442,7 +1477,8 @@ struct RootView: View {
 
     func title(_ h: Hat) -> String {
         ["none": "No hat", "bow": "Bow", "flower": "Flower", "crown": "Crown", "topHat": "Top hat", "party": "Party hat",
-         "witch": "Witch hat", "cowboy": "Cowboy hat", "santa": "Santa hat"][h.rawValue] ?? h.rawValue
+         "witch": "Witch hat", "cowboy": "Cowboy hat", "santa": "Santa hat",
+         "beret": "Beret", "ballcap": "Cap", "chef": "Chef hat", "garland": "Flower crown", "straw": "Straw hat"][h.rawValue] ?? h.rawValue
     }
     func title(_ g: Glasses) -> String {
         ["none": "No glasses", "shades": "Shades", "hearts": "Heart glasses", "round": "Round glasses"][g.rawValue] ?? g.rawValue

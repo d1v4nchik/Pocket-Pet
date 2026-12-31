@@ -25,6 +25,11 @@ func closetPicture(_ o: Outfit) -> Canvas? {
                ["W": .witch, "O": .witchBand, "G": .gold])
     case (.cowboy, _, _):
         art = (["...CCC.CCC...", "...CCCCCCC...", "...CCCCCCC...", "...CCCCCCC...", "CC.DDDDDDD.CC", "CCCCCCCCCCCCC", ".CCCCCCCCCCC.", "...CCCCCCC..."], ["C": .cowboy, "D": .cowboyDark])
+    case (.beret, _, _): art = (["......R.....", "...RRRRRRR..", ".RRlRRRRRRR.", "RRlRRRRRRRRR", "RRRRRRRRRRRR", "..dddddddd.."], ["R": .berry, "l": .berryLight, "d": .berryDark])
+    case (.ballcap, _, _): art = (["....BBBB....", "..BBBBBBB...", ".BBlBWWBBB..", ".BlBBWWBBB..", ".BBBBBBBBB..", ".ddddddddddd"], ["B": .snowCloth, "l": .snowClothLight, "W": .page, "d": .snowClothDark])
+    case (.chef, _, _): art = (["..WWW.WWW..", ".WWWWWWWWW.", "WWWWWWWWWWW", "WWWSWWWSWWW", ".WWSWWWSWW.", "..WWWWWWW..", "..SSSSSSS.."], ["W": .white, "S": .hemShade])
+    case (.garland, _, _): art = ([".P...Y...P.", "PyP.YoY.PyP", "GPGGGYGGGPG", ".GG.GGG.GG."], ["P": .bowPink, "y": .popYellow, "Y": .popYellow, "o": .witchBand, "G": .leaf])
+    case (.straw, _, _): art = (["....SSSSS....", "...SSsSSSs...", "...SsSSsSS...", "...RRRRRRR...", "SSsSSSsSSSsSS", ".sSSsSSSsSSs."], ["S": .bread, "s": .crust, "R": .heart])
     case (.santa, _, _): return hangingCap { _, _ in .hatBand }
     case (_, .shades, _):
         art = (["FFFFFFFFFFFFF", "FLWLLFFFLWLLF", "FWLLLF.FWLLLF", "FLLLLF.FLLLLF", ".FFFF...FFFF."], ["F": .hatBlack, "L": .lapDark, "W": .lapLight])

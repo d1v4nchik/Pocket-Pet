@@ -86,6 +86,22 @@ private let puffHats: [Hat: ([String], [Character: Col], Int)] = [
         ".PPPPP.",
         "..P.P..",
     ], m(["P": .bowPink, "Y": .popYellow]), 3),
+    .beret: ([".......RR.......", "....RRRRRRRRR...", "..RRRlRRRRRRRR..", ".RRllRRRRRRRRRR.", "RRllRRRRRRRRRRRR", "RRRRRRRRRRRRRRRR", ".dddddddddddddd."], m(["R": .berry, "l": .berryLight, "d": .berryDark]), 2),
+    .ballcap: ([
+        "......BBBBBB......",
+        "....BBBBBBBBBB....",
+        "...BlllBBBBBBBB...",
+        "..BllBBWWWWBBBBB..",
+        "..BlBBBWWWWBBBBB..",
+        "..BBBBBWWWWBBBBB..",
+        "..BBBBBBBBBBBBBB..",
+        ".dddddddddddddddd.",
+        "dddddddddddddddddd",
+        "ddoooooooooooooodd",
+    ], m(["B": .snowCloth, "l": .snowClothLight, "W": .page, "d": .snowClothDark]), 4),
+    .chef: (["..WWWW.WWW.WWWW..", ".WWWWWWWWWWWWWWW.", "WWWWWWWWWWWWWWWWW", "WWWWWSWWWWWSWWWWW", ".WWWWSWWSWWSWWWW.", "..WWWSWWSWWSWWW..", "..WWWWWWWWWWWWW..", "..SSSSSSSSSSSSS.."], m(["W": .white, "S": .hemShade]), 2),
+    .garland: (["..P.....Y.....P..", ".PPP...YYY...PPP.", "PPyPPGYYoYYGPPyPP", ".PPPGGGYYYGGGPPP.", "..PGG.GGYGG.GGP.."], m(["P": .bowPink, "y": .popYellow, "Y": .popYellow, "o": .witchBand, "G": .leaf]), 2),
+    .straw: ([".....SSsSSSs.....", "....SsSSSsSSS....", "....SSSsSSSsS....", "....RRRRRRRRR....", "SSsSRRRRRRRRRSsSS", ".sSSSsSSSsSSSsSS."], m(["S": .bread, "s": .crust, "R": .heart]), 3),
 ]
 
 /// Where its hat sits down in the wool: the top-left cell of its picture.
