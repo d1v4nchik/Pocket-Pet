@@ -4432,16 +4432,17 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
             swap([.frame: .page])
             break
         }
-        let card: Col = sp == .goose || sp == .rat ? .lapLight : .page         // (a white card wouldn't show on white)
+        let card: Col = sp == .goose || sp == .rat ? .outline : .page          // (a white card wouldn't show on white)
         func solid(_ x: Int, _ y: Int) -> Bool { let v = was.get(x, y); return v != 0 && v != Col.outline.rawValue }
-        if sp != .goose && !solid(r - 1, t - 1) { t += 1 }          // no room for the rim under the top of its head
-        let art: [String] = ["CCCCCC", "CRRCBB", "CRRCBB", ".CCC.."]
-        for (j, row) in art.enumerated() {
-            for (i, ch) in row.enumerated() where ch != "." && solid(r - 4 + i, t - 1 + j) {
-                c.set(r - 4 + i, t - 1 + j, ch == "R" ? .popRed : ch == "B" ? .partyBlue : card)
-            }
-        }
-        swap([.frame: card])
+        if sp != .goose && !solid(r - 1, t - 1) { t += 1 }         // no room for the rim under the top of its head
+        swap([.frame: sp == .goose || sp == .rat ? .body : card])
+        let art: [String] = sp == .goose ? [".", "..CCRRCBB", "....RRCB", "....CCCC"]          // (the line round its small head is the rim)
+            : sp == .giraffe ? ["CCCCCCCCCC", "...CRRRCBB", "...CRRRCBB", "....CCCCC."] : ["CCCCCCCCCCC", "...CRRRCBBC", "...CRRRCBBC", "...CCCCCCCC"]
+        for (j, row) in art.enumerated() { for (i, ch) in row.enumerated() where ch != "." {
+            let x = r - 7 + i, y = t - 1 + j
+            guard solid(x, y) || i > 7 && was.get(x, y) == Col.outline.rawValue && j > 0 && j < 3 else { continue }
+            c.set(x, y, ch == "R" ? .popRed : ch == "B" ? .partyBlue : card)
+        } }
     case .threeD:                                  // white card, one lens red, the other blue
         let mid = a.eyes.count == 2 ? (a.eyes[0].0 + a.eyes[1].0 + 1) / 2 : c.w
         for y in rows where y < c.h { for x in 0..<c.w where was.get(x, y) == Col.lens.rawValue {
