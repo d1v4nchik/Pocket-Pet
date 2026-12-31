@@ -88,17 +88,15 @@ func drawGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
     c.sprite(bx + 7, by + 15, giraffeBody, giraffeMap)
 
     let hx: Int, hy: Int                                                // the picture's column 0 and row 0, for its head
-    let collar: (Int, Int)
     hx = bx + dx; hy = by + dy
     if dy >= 5 {
         // bent down: over from its shoulders and into the back of its head
         bentNeck(&c, from: (Double(bx) + 14, Double(by) + 15), to: (Double(hx) + 13, Double(hy) + 6),
                  over: (Double(bx) + 15 + Double(dx) * 0.35, Double(min(by + 12, hy + 3)) - 1))
-        collar = (bx + 14, by + 14)
     } else {
         straightNeck(&c, x0: hx, x1: bx, top: hy + 9, bottom: by + 14)
-        collar = (hx + 14, hy + 10)
     }
+    let collar = giraffeNeckwear(&c, p.outfit.neck, bx + 13, by + 12)
     drawHead(&c, p, hx, hy)
     drawGiraffeProps(&c, p, ox, g, hx, hy)
     if p.phones { giraffePhones(&c, p, hx, hy) }
@@ -204,7 +202,29 @@ private func drawSleepingGiraffe(_ c: inout Canvas, _ p: Pose, cx: Int) -> Ancho
     let x0 = cx - w / 2, y0 = c.h - 1 - art.count
     var map = giraffeMap; map["O"] = .outline
     c.sprite(x0, y0, art.map { String($0) }, map)
+    if p.doze { _ = giraffeNeckwear(&c, p.outfit.neck, x0 + 21, y0 + 9) }       // (curled up, its neck is tucked away)
     return Anchors(headX: x0 + w - (p.doze ? 6 : 7), headTop: c.h - 1 - (p.doze ? art.count - 2 : 6), headW: 8, eyes: [(x0 + eye.0 + 1, y0 + eye.1)], profile: true, neck: (-9, -9), hatDX: 1)
+}
+
+/// What it wears goes round the bottom of its neck, just above its shoulders: that end keeps the same place and width
+/// however long, short or bent the neck is, and all the rest of the neck shows. `x`, `y`: the left of the three columns
+/// of its neck, and the top row. Returns where anything not drawn here goes.
+private func giraffeNeckwear(_ c: inout Canvas, _ n: Neckwear, _ x: Int, _ y: Int) -> (Int, Int) {
+    switch n {
+    case .scarf:                                       // wound round once, one striped end hanging down its chest
+        c.hline(x, x + 2, y, .scarf); c.hline(x - 1, x + 3, y + 1, .scarf); c.hline(x - 1, x + 3, y + 2, .berryDark)
+        pinOn(&c, x + 1, y + 3, ["RR", "SS", "RR", "RR", "SS"], ["R": .scarf, "S": .scarfStripe], strap: .berryDark)
+    case .bowtie:
+        pinOn(&c, x - 1, y, sideBow, bowMap)
+    case .bell:
+        c.hline(x, x + 2, y + 1, .collar)
+        pinOn(&c, x + 1, y + 2, sideBell, bellMap, strap: .collar)
+    case .bandana:                                     // its point at the front of its chest
+        c.hline(x, x + 2, y, .bandana)
+        pinOn(&c, x, y + 1, ["BBWB", "BBBB", ".BWB", "..B."], ["B": .bandana, "W": .white], strap: .bandana)
+    default: return (x + 1, y)
+    }
+    return (-9, -9)
 }
 
 /// The neck, straight or leaning: `x0` where the head is, `x1` where the body is, eased so both ends leave upright.
