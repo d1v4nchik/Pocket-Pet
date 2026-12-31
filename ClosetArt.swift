@@ -43,6 +43,8 @@ func closetPicture(_ o: Outfit) -> Canvas? {
                ["S": .scarf, "d": .berryDark, "W": .scarfStripe])
     case (_, _, .bowtie):
         art = (["RR.......RR", "RRRR...RRRR", "RRRRDDDRRRR", "RRRRDDDRRRR", "RRRRDDDRRRR", "RRRR...RRRR", "RR.......RR"], ["R": .ruby, "D": .berryDark])
+    case (_, _, .ribbon):
+        art = ([".rrr.....rrr.", "rwwrr...rrwwr", "rwrrrrRrrrrwr", "rrrrrRRRrrrrr", "rrrrrRRRrrrrr", ".rrrrRRRrrrr.", "..rrrr.rrrr..", "..rrr...rrr..", ".rrr.....rrr.", ".r.r.....r.r."], ribbonMap)
     case (_, _, .bell):
         art = (["..CCCCCCC..", ".CC.....CC.", "CC.......CC", "CC.......CC", ".CC.....CC.", "..CCCGCCC..", "....GGG....", "...GWGGG...", "...GGGGG...", "...GGKGG...", "....GKG...."],
                ["C": .collar, "G": .gold, "W": .white, "K": .outline])
