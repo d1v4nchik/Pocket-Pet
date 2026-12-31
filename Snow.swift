@@ -114,6 +114,8 @@ final class SnowDay {
     private var seats: [ObjectIdentifier: Double] = [:]
     private var back: SnowPicture, front: SnowPicture
     private var windows: [(panel: Panel, view: SnowView)] = []
+    private struct Hollow { var from: Double, to: Double, k = 0.0, used = true }
+    private var hollows: [ObjectIdentifier: Hollow] = [:]              // where a pet sits with its laptop, book or snack
     private var still = false                        // nobody's in it and nothing falls: nothing to draw
     private var shown = false, sinceDrawn = 1.0, nextLook = 0.0
     private var dirty = true
@@ -192,7 +194,7 @@ final class SnowDay {
     }
 
     func stop() {
-        stage = nil; worker = nil; seats = [:]; shown = false; flecks = []
+        stage = nil; worker = nil; seats = [:]; hollows = [:]; shown = false; flecks = []
         windows.forEach { $0.panel.orderOut(nil) }
         windows = []
     }
@@ -248,9 +250,46 @@ final class SnowDay {
             flecks[i].x += flecks[i].vx * dt; flecks[i].up += flecks[i].vy * dt
         }
         flecks.removeAll { $0.life <= 0 || $0.up < 1 }
-        still = here.isEmpty && t > 27 && flecks.isEmpty && stage != .melt
+        let patting = hollow(dt, w)
+        still = here.isEmpty && t > 27 && flecks.isEmpty && stage != .melt && !patting
         sinceDrawn += dt
         if shown && (dirty || !still) && sinceDrawn > (stage == .melt && melts == Self.melting ? 0.3 : 0.06) { sinceDrawn = 0; draw(here) }
+    }
+
+    /// Things put down (laptops, books, bowls, a treat) aren't buried: the snow in front of them is patted flat, and
+    /// fills in again afterwards. True while it's changing; nothing is redrawn otherwise.
+    private func hollow(_ dt: Double, _ w: World) -> Bool {
+        for id in hollows.keys { hollows[id]!.used = false }
+        func flat(_ id: ObjectIdentifier, _ a: Double, _ b: Double) {
+            guard b > 0, a < Double(wide) else { return }
+            var h = hollows[id] ?? Hollow(from: a, to: b)
+            if a < h.from - 0.5 || b > h.to + 0.5 {                    // it moves its arms: room for the widest of it
+                if b < h.from || a > h.to { h = Hollow(from: a, to: b) } else { h.from = min(a, h.from); h.to = max(b, h.to) }
+                dirty = true
+            }
+            h.used = true; hollows[id] = h
+        }
+        for p in w.pets where p.snowing.props && p.mode != .snow && abs(p.y - floor) < 3 * s {
+            guard let c = p.hitCells else { continue }
+            flat(ObjectIdentifier(p), cell(p.x + CGFloat(c.0 - p.cx) * p.s), cell(p.x + CGFloat(c.2 + 1 - p.cx) * p.s))
+        }
+        for it in w.items where it.isFood && it.onGround && !it.held && abs(it.y - floor) < 3 * s {
+            flat(ObjectIdentifier(it), cell(it.x - 6 * it.scale), cell(it.x + 6 * it.scale))
+        }
+        var changing = false
+        for (id, h) in hollows {
+            let k = clamp(h.k + (h.used ? dt : -dt) * 3, 0, 1)
+            if k != h.k { hollows[id]!.k = k; changing = true; dirty = true }
+            if k == 0 && !h.used { hollows[id] = nil }
+        }
+        return changing
+    }
+
+    /// How much of the snow in front is left at a column: none over what's been put down, sloping up beside it.
+    private func uncovered(_ i: Int) -> Double {
+        var most = 1.0
+        for h in hollows.values { most = min(most, 1 - smooth(h.k) * (1 - smooth(max(h.from - Double(i) - 1, Double(i) - h.to) / 5))) }
+        return most
     }
 
     private func next(_ s: Stage) { stage = s; stageT = 0; dirty = true; if let worker { lastWorker = ObjectIdentifier(worker) }; worker = nil }
@@ -423,6 +462,7 @@ final class SnowDay {
         if let b = tossed == nil ? nil : ball { b.draw(&back) }
         // in front of their feet, less than half as deep; and over whoever has its nose in it or is under it
         var low = deep.map { $0 * 0.45 }
+        if !hollows.isEmpty { for i in 0..<wide { low[i] *= uncovered(i) } }
         for p in here { if let m = p.snowing.mound(p, self) {
             for i in max(0, Int(m.x - m.half))...max(0, min(wide - 1, Int(m.x + m.half))) where i < wide {
                 let q = (Double(i) - m.x) / m.half
@@ -528,6 +568,7 @@ struct SnowPlay {
     var cap = 0.0                            // snow on its head and back (0 to 1)
     var solo = 0                             // playing by itself afterwards: moves left
     var nextJoin = 0.0
+    var props = false                        // it has something on the floor in front of it: a laptop, a book, a snack
 
     mutating func begin(_ m: SnowMove, _ long: Double = 1) {
         move = m; t = 0; t2 = 0; self.long = long

@@ -3657,6 +3657,7 @@ final class Pet {
 
     func renderCanvas() {
         var pose = makePose()
+        snowing.props = pose.prop != .none
         springLegs(&pose)
         // a quick in-between frame when sitting down or getting up, so it doesn't snap
         let low: Set<Stance> = [.sit, .lie, .curl, .upright], high: Set<Stance> = [.stand, .walk, .eat]
