@@ -770,7 +770,7 @@ if let i = args.firstIndex(of: "--pets-shot"), i + 1 < args.count {
 }
 if let i = args.firstIndex(of: "--focus-shot"), i + 1 < args.count {
     // the Focus tab, the small timer, the tasks window open, pointed at and folded, and the stats, with made-up tasks
-    // (nothing is saved): `PocketPet --focus-shot out.png [dark] [--season winter|none]`
+    // (nothing is saved): `PocketPet --focus-shot out.png [dark] [flow|flowing] [--season winter|none]`
     _ = NSApplication.shared
     MainActor.assumeIsolated {
         plainGlass = true
@@ -780,6 +780,9 @@ if let i = args.firstIndex(of: "--focus-shot"), i + 1 < args.count {
         w.hidden = false
         w.ui.world = w; w.ui.tab = 3
         w.focus.showExample()
+        if args.contains("flow") || args.contains("flowing") {      // the other timer in the menu, waiting or going
+            w.focus.change { b, now in b.choose(.flow, now); if args.contains("flowing") { b.play(now.addingTimeInterval(-1500)) } }
+        }
         let hubs = (0..<4).map { n -> FocusHub in let h = FocusHub(world: w); h.showExample(n == 3); h.folded = n == 2; h.pointed = n == 1; return h }
         let view = HStack(alignment: .top, spacing: 24) {
             RootView(m: w.ui).background(Color(nsColor: .windowBackgroundColor))

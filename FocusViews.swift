@@ -701,12 +701,9 @@ extension RootView {
                 }
                 .frame(height: 46)          // as high as the other timer's row, so the menu keeps its size
             } else {
-                HStack(spacing: 7) {
+                HStack(spacing: 10) {
+                    share(clock, hub)
                     if clock.active && !clock.resting { Button("Take a break") { hub.skip() }.buttonStyle(Pill()) }
-                    Spacer()
-                    Text("Break: 1/\(clock.share) of your focus").foregroundStyle(.secondary)
-                    control("minus", 10) { hub.change { b, now in b.set(now) { $0.setShare(clock.share + 1) } } }.help("Shorter breaks")
-                    control("plus", 10) { hub.change { b, now in b.set(now) { $0.setShare(clock.share - 1) } } }.help("Longer breaks")
                 }
                 .frame(height: 46)
             }
@@ -745,6 +742,30 @@ extension RootView {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(help)
+    }
+
+    /// How long a flow's break is, as the minutes an hour of focus gives you.
+    private func share(_ clock: StudyClock, _ hub: FocusHub) -> some View {
+        let steps = [10, 6, 5, 4, 3, 2]                     // the shares that come to whole minutes: 6, 10, 12, 15, 20 and 30
+        func go(_ n: Int?) { if let n { hub.change { b, now in b.set(now) { $0.setShare(n) } } } }
+        return HStack(spacing: 8) {
+            if !(clock.active && !clock.resting) { Image(nsImage: FocusBadge.mug.image).interpolation(.none).accessibilityHidden(true) }    // no room beside "Take a break"
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Break").font(.system(size: 12, weight: .medium))
+                Text(clock.active && !clock.resting ? "per hour" : "for each hour of focus").font(.system(size: 10.5)).foregroundStyle(.secondary)
+            }
+            .lineLimit(1).fixedSize()
+            Spacer(minLength: 0)
+            HStack(spacing: 0) {
+                control("minus", 9) { go(steps.last { $0 > clock.share }) }.disabled(clock.share >= 10).help("Shorter breaks")
+                Text("\(Int((60 / Double(clock.share)).rounded())) min").font(.system(size: 13, weight: .semibold)).monospacedDigit().fixedSize().frame(minWidth: 44)
+                control("plus", 9) { go(steps.first { $0 < clock.share }) }.disabled(clock.share <= 2).help("Longer breaks")
+            }
+        }
+        .padding(.leading, 11).padding(.trailing, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(quiet))
+        .accessibilityElement(children: .contain)
     }
 
     /// A length in minutes with - and +.
