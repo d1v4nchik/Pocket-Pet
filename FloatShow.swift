@@ -180,8 +180,8 @@ struct DandelionSeeds {
             let t0 = Double(i) * Self.every, age = t - t0, u = age / Self.life, k = Double(i % 4)
             guard u > 0, u < 1, t0 < landed ?? .infinity else { continue }
             let a = -1.25 + 0.55 * sin(Double(i) * 2.7), turn = [0, 1, 0, 2, 0, 1, 1, 1][(i % 4 * 3 + Int(age * 2)) % 8]
-            r.stamp(Self.pics[turn], Self.mid.x + lag * ease(u) + wind * (cos(a) * 12 + u * 24 + 2.2 * sin(age * 2.4 + k)),
-                    Self.mid.y + sin(a) * 12 - u * 11 + 1.6 * sin(age * 3.1 + k * 2), 1 - ease((u - 0.8) / 0.2))
+            r.stamp(Self.pics[turn], Self.mid.x + lag * ease(u) + wind * (cos(a) * 8.5 + u * 24 + 2.2 * sin(age * 2.4 + k)),
+                    Self.mid.y + sin(a) * 8.5 - u * 11 + 1.6 * sin(age * 3.1 + k * 2), 1 - ease((u - 0.8) / 0.2))
         }
     }
 }
@@ -251,6 +251,9 @@ struct PuffPads {
             if lit { piece(&r, 2, x, y, size * (1 + 0.05 * max(0, sag) / 3), 0, wide: 0) { _ in 1 } }
             piece(&r, lit ? 1 : 0, x, y, size, sag, wide: 0.7) { 1 - 0.15 * $0 * $0 }
             if lit { bits(&r, x, y, q - 0.05, 12, [0xffffd23f, 0xffffa03a, 0xfffff3b0], life: 0.7, out: 38, up: 34, down: 44, from: 9) }
+        case .bun:
+            piece(&r, 0, x, y, size, sag, wide: 0.9) { 1 - 0.3 * $0 * $0 }
+            steam(&r, x, y, q)
         case .present: present(&r, x, y, size, max(0, sag), left)
         default: break
         }
@@ -282,6 +285,24 @@ struct PuffPads {
             let py = y - 1 - up * (0.4 + 0.6 * dice(i, 4)) * slow / 3 * 2 + down * q * q * 0.6
             let k = q > long * 0.7 ? 2 : 4                                    // smaller, then gone
             r.fill(Int(px * 4), Int(py * 4), k, k, colours[i % colours.count])
+        }
+    }
+
+    /// Steam pressed out of the bun on both sides, rising and thinning out.
+    private func steam(_ r: inout FloatRaster, _ x: Double, _ y: Double, _ q: Double) {
+        for i in 0..<8 {
+            let side = i % 2 == 0 ? 1.0 : -1, z = q - 0.05 * Double(i / 2), long = 0.95
+            guard z > 0, z < long else { continue }
+            let px = x + side * (10 + Double(i / 2) * 1.6 + 11 * (1 - exp(-3 * z))) + 1.1 * sin(z * 7 + Double(i))
+            puff(&r, px, y + 5 - Double(i / 2) * 2.4 - 15 * z, 2.7 * min(1, z / 0.12) * (1 - 0.75 * pow(z / long, 2)), 0xffffffff, 0.8 * (1 - pow(z / long, 2)))
+        }
+    }
+
+    private func puff(_ r: inout FloatRaster, _ x: Double, _ y: Double, _ size: Double, _ c: UInt32, _ a: Double) {
+        let n = Int((size * 4).rounded(.up))
+        for j in -n...n where j % 2 == 0 {
+            let half = (Double(n * n - j * j)).squareRoot(); if half < 1 { continue }
+            r.fill(Int(x * 4) - Int(half) / 2 * 2, Int(y * 4) + j, Int(half) / 2 * 4, 2, c, a)
         }
     }
 
@@ -1176,7 +1197,7 @@ extension Pet {
         for yy in 0..<c.h { for xx in 0..<c.w where c.px[yy * c.w + xx] >= Col.floatA.rawValue {
             left = min(left, xx); right = max(right, xx); top = min(top, yy)
         } }
-        return right < 0 ? nil : cellToScreen(Double(left + right + 1) / 2, Double(top) + 12.5)
+        return right < 0 ? nil : cellToScreen(Double(left + right + 1) / 2, Double(top) + Double(right - left + 1) / 2)
     }
 
     /// The middle of the shark and the end of its tail, wherever its drawing has them now.

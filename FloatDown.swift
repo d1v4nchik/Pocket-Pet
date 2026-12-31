@@ -7,11 +7,11 @@ import Cocoa
 enum Floater: String, CaseIterable {
     // held in a paw
     case frog, kitty, leaf, toadstool, dandelion, parasol
-    case star, heart, clover, bunch, bunny, bunnyEars, bamboo, moon, crescent, kandil, marigold, ghost, sixStar, tree, mint, lantern
+    case star, heart, clover, bunch, bunny, bunnyEars, bamboo, moon, crescent, kandil, ghost, tree, mint, lantern
     // the tortoise's three balloons, or its cap
     case propeller, fruit, flowers, planets, hearts, easterThree, spookyThree, christmasThree
     // what Puff hops down on
-    case cottonCandy, mushroom, flower, pumpkin, present
+    case cottonCandy, mushroom, flower, bun, pumpkin, present
     // behind the shark
     case bubbles, jellyfish, fishes, stars, rainbow, koi, bones, iceNeedles, heartTrail, blossoms
     // round the giraffe's neck
@@ -22,7 +22,7 @@ enum Floater: String, CaseIterable {
         switch sp {
         case .goose, .parrot, .bat: return []
         case .turtle: return [.propeller, .fruit, .flowers, .planets]
-        case .sheep: return [.cottonCandy, .mushroom, .flower]
+        case .sheep: return [.cottonCandy, .mushroom, .flower, .bun]
         case .shark: return [.bubbles, .jellyfish, .fishes, .stars, .rainbow, .blossoms]
         case .giraffe: return [.cloud, .snowCloud, .leaves, .stardust, .lights, .petals]
         default: return [.frog, .kitty, .leaf, .toadstool, .dandelion, .parasol]
@@ -78,11 +78,9 @@ enum Floater: String, CaseIterable {
             case .tanabata: return [.bamboo]
             case .midAutumn: return [.moon]
             case .diwali: return [.kandil]
-            case .dayOfTheDead: return [.marigold]
             case .halloween: return [.ghost]
-            case .hanukkah: return [.sixStar]
             case .christmas: return [.tree, .mint]
-            case .winter, .spring, .summer, .autumn: return []
+            case .dayOfTheDead, .hanukkah, .winter, .spring, .summer, .autumn: return []
             }
         }
     }
@@ -94,7 +92,6 @@ enum Floater: String, CaseIterable {
         case .bunch: return "Balloons"
         case .bunny: return "Bunny balloon"
         case .bunnyEars: return "Bunny umbrella"
-        case .sixStar: return "Star balloon"
         case .tree: return "Christmas tree"
         case .mint: return "Peppermint"
         case .propeller: return "Propeller cap"
@@ -103,6 +100,7 @@ enum Floater: String, CaseIterable {
         case .spookyThree: return "Halloween balloons"
         case .christmasThree: return "Christmas balloons"
         case .cottonCandy: return "Cotton candy"
+        case .bun: return "Steamed bun"
         case .fishes: return "Fish"
         case .bones: return "Fish bones"
         case .iceNeedles: return "Ice"
@@ -124,6 +122,7 @@ enum Floater: String, CaseIterable {
         case .spookyThree: return "t_halloween"
         case .christmasThree: return "t_christmas"
         case .cottonCandy: return "p_cotton"
+        case .bun: return "p_bun"
         case .mushroom: return "p_mushroom"
         case .flower: return "p_flower"
         case .pumpkin: return "p_pumpkin"
@@ -191,13 +190,14 @@ extension Floater {
         case .mushroom: return (0.40, 5.4, 205, 3.2, 19, 5)          // a trampoline
         case .cottonCandy: return (0.52, 5.0, 150, 0, 1, 1)          // soft and slow: Puff sinks right in
         case .flower: return (0.44, 4.4, 180, 2.6, 17, 5)
+        case .bun: return (0.50, 5.6, 170, 2.6, 14, 4)               // soft dough
         case .pumpkin: return (0.36, 3.2, 175, 1.5, 24, 7)
         case .present: return (0.46, 4.6, 215, 0, 1, 1)              // the lid throws it up
         default: return (0.33, 2, 160, 0, 1, 1)
         }
     }
     /// It's drawn in a window of its own (FloatShow.swift).
-    var isPad: Bool { [.mushroom, .cottonCandy, .flower, .pumpkin, .present].contains(self) }
+    var isPad: Bool { [.mushroom, .cottonCandy, .flower, .bun, .pumpkin, .present].contains(self) }
 
     /// How far it's pressed down (rows) `q` seconds after a landing: down fast, a moment of stillness, and up faster and
     /// faster till Puff leaves. Then it swings past where it was (below zero) and calms down.
@@ -225,7 +225,7 @@ extension Floater {
                 art.draw(&c, x: 32, y: 60); art.draw(&c, 1, x: 32, y: 60)
                 for y in 43..<c.h { c.hline(0, c.w - 1, y, .clear) }
             case _ where sp == .turtle: drawBalloons(&c, x: 32, y: 50, sway: 0, since: [-1, -1, -1], art: art)
-            case .cottonCandy, .mushroom, .flower: art.draw(&c, x: 32, y: 30)
+            case .cottonCandy, .mushroom, .flower, .bun: art.draw(&c, x: 32, y: 30)
             default: art.draw(&c, x: 32, y: 46)
             }
         } else if let pic = f?.icon {
