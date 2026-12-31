@@ -179,6 +179,8 @@ struct FocusTasksView: View {
     @State private var turn = 0                     // goes up with every field that opens in the list
     @State private var fresh = false                // something was just added at the bottom
     @State private var under: UUID?                 // the task that gets what's typed at the bottom as subtasks
+    @State private var back: (line: Line, ids: [UUID])?     // where the empty line was before a paste
+    @State private var note: String?                // what a paste left out
     @State private var drag: StudyDrag?             // a task or a subtask on its way to another place in the list
     @State private var dragBy: CGFloat = 0
     @State private var landing: Set<UUID> = []      // let go, gliding the last bit into its place
@@ -272,6 +274,10 @@ struct FocusTasksView: View {
                     }
                 } else { rows(list, theme).zIndex(held.isEmpty ? 0 : 1) }
                 newField(list, theme)
+                if let note {
+                    Text(note).font(.system(size: 11.5, weight: .medium, design: .rounded)).foregroundStyle(.secondary).padding(.leading, 40).padding(.bottom, 4)
+                        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.note = nil } }
+                }
             }
             .zIndex(held.isEmpty ? 0 : 1)           // over what's below the list too
             .background(GeometryReader { g in
@@ -313,22 +319,48 @@ struct FocusTasksView: View {
     /// The category a task you type goes in.
     private var typed: UUID? { hub.category ?? hub.newIn }
 
-    /// Tab and back, in whichever field you're in. What you typed stays.
     private func key(_ k: FocusKey) {
+        switch k {
+        case .deeper: tab(true)
+        case .out: tab(false)
+        case .paste(let s, let plain): paste(s, plain)
+        case .undo(let typed): 
+            if hub.pasted.isEmpty { typed() } else {
+                if let (l, ids) = back, ids == hub.pasted, line != nil { moved = true; open(l) }
+                hub.unpaste(); note = nil
+            }
+        }
+    }
+    /// Tab and back, in whichever field you're in. What you typed stays.
+    private func tab(_ deeper: Bool) {
         let list = book.list(hub.category, Date())
         switch typing {
-        case .task: under = k == .deeper ? under ?? host(list)?.id : nil
+        case .task: under = deeper ? under ?? host(list)?.id : nil
         case .line:
             guard let l = line else { return }
-            if k == .out, let p = l.parent { open(.init(parent: nil, after: p)) }
-            if k == .deeper, l.parent == nil, let t = list.first(where: { $0.id == l.after }), !t.done { open(.init(parent: t.id, after: t.steps.last?.id ?? t.id)) }
+            if !deeper, let p = l.parent { open(.init(parent: nil, after: p)) }
+            if deeper, l.parent == nil, let t = list.first(where: { $0.id == l.after }), !t.done { open(.init(parent: t.id, after: t.steps.last?.id ?? t.id)) }
         case .edit:
             guard let id = editing else { return }
-            if k == .deeper, let i = list.firstIndex(where: { $0.id == id }), i > 0, !list[i - 1].done { again(); put(id, .step(of: list[i - 1].id, at: .max)) }
-            if k == .out, let p = book.tasks.first(where: { $0.steps.contains { $0.id == id } }) { again(); put(id, below(p.id)) }
+            if deeper, let i = list.firstIndex(where: { $0.id == id }), i > 0, !list[i - 1].done { again(); put(id, .step(of: list[i - 1].id, at: .max)) }
+            if !deeper, let p = book.tasks.first(where: { $0.steps.contains { $0.id == id } }) { again(); put(id, below(p.id)) }
         default: break
         }
     }
+    /// A list becomes tasks where you are; one line, or anything in a name, is just text.
+    private func paste(_ s: String, _ plain: (String) -> Void) {
+        let lines = s.split(whereSeparator: \.isNewline).filter { !$0.allSatisfy(\.isWhitespace) }, p = StudyBook.parseList(s)
+        let new = typing == .task, l = line
+        guard lines.count > 1, !p.items.isEmpty, new || (typing == .line(turn) && l != nil) else {
+            return plain(lines.count > 1 ? lines.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ") : lines.first.map(String.init) ?? "")
+        }
+        let parent = under.flatMap { u in book.tasks.first { $0.id == u && !$0.done } }?.id
+        hub.paste(p.items, category: typed, at: new ? parent.map { .step(of: $0, at: .max) } ?? .task(before: nil) : spot(l!))
+        if new && parent == nil { fresh = true }
+        if let l, !new, let last = hub.pasted.last { moved = true; let ids = hub.pasted; open(.init(parent: l.parent, after: last)); back = (l, ids) }
+        note = p.left > 0 ? "Added the first \(StudyBook.Pasted.most) lines, \(p.left) left out" : p.shortened > 0 ? "Long lines were cut at \(StudyBook.Pasted.longest) letters" : nil
+    }
+
     private func again() { moved = true; turn += 1 }
     private func open(_ l: Line) { line = l; turn += 1 }
     /// Right after that task and what's in it.

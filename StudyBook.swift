@@ -169,6 +169,64 @@ struct StudyBook: Codable, Equatable {
             return s.id
         }
     }
+    /// A list from somewhere else, a line each: its bullets, numbers and checkboxes go, and what's indented goes in the task
+    /// above it. One long paste is cut at 100 lines, and a line at 200 letters.
+    struct Pasted: Equatable {
+        struct Item: Equatable { var text: String, done = false, steps: [Item] = [] }
+        static let most = 100, longest = 200
+        var items: [Item] = [], left = 0, shortened = 0         // lines that didn't fit, and ones cut short
+    }
+    static func parseList(_ s: String) -> Pasted {
+        var p = Pasted(), base = Int.max, n = 0
+        for raw in s.split(whereSeparator: \.isNewline) {
+            var t = raw.drop { $0.isWhitespace || $0 == "\u{FEFF}" }, done = false
+            let indent = raw[..<t.startIndex].reduce(0) { $0 + ($1 == "\t" ? 4 : $1 == "\u{FEFF}" ? 0 : 1) }
+            func drop(_ mark: String) -> Substring? {
+                guard let r = t.range(of: "^(?:\(mark))(?=\\s|$)", options: .regularExpression) else { return nil }
+                let m = t[r]
+                t = t[r.upperBound...].drop { $0.isWhitespace }
+                return m
+            }
+            _ = drop("[-*+•◦▪–]|\\d{1,3}[.)]|[A-Za-z]\\)")
+            if let box = drop("\\[[ xX]?\\]|☐|☑|☑\u{FE0F}|✓|✔|✔\u{FE0F}") { done = !["[ ]", "[]"].contains(box) && !box.hasPrefix("☐") }
+            guard var text = tidy(String(t)) else { continue }
+            n += 1
+            if n > Pasted.most { p.left += 1; continue }
+            if text.count > Pasted.longest { text = tidy(String(text.prefix(Pasted.longest))) ?? text; p.shortened += 1 }
+            base = min(base, indent)
+            if indent > base, !p.items.isEmpty { p.items[p.items.count - 1].steps.append(.init(text: text, done: done)) }
+            else { p.items.append(.init(text: text, done: done)) }
+        }
+        return p
+    }
+    /// Adds them in order, right there; in a task all of them are its subtasks.
+    mutating func add(_ list: [Pasted.Item], category: UUID?, at place: Place, _ now: Date) -> [UUID] {
+        var ids: [UUID] = []
+        switch place {
+        case .task:
+            for t in list {
+                guard let id = add(t.text, category: category, at: place) else { continue }
+                ids.append(id)
+                edit(id) { $0.steps = t.steps.map { .init(text: $0.text, done: $0.done) } }
+                if t.done { toggle(id, now) }
+            }
+        case .step(let parent, let at):
+            guard let have = tasks.first(where: { $0.id == parent && !$0.done })?.steps.count else { return [] }
+            for s in list.flatMap({ [$0] + $0.steps }) {
+                guard let id = add(s.text, at: .step(of: parent, at: min(at, have) + ids.count)) else { continue }
+                ids.append(id)
+                if s.done { toggleStep(parent, id) }
+            }
+        }
+        return ids
+    }
+    /// Takes those back out, as if they had never been there.
+    mutating func takeBack(_ ids: [UUID], _ now: Date) {
+        for id in ids {
+            if let t = tasks.first(where: { $0.id == id }) { if t.done { toggle(id, now) }; remove(id, now) }
+            else if let t = tasks.first(where: { $0.steps.contains { $0.id == id } }) { removeStep(t.id, id) }
+        }
+    }
     /// Moves a task or a subtask, and makes it the other one if that's what goes there. Nothing gets lost: a subtask keeps
     /// what it had as a task, and a task's own subtasks go in right after it. Places are counted without what moves.
     mutating func put(_ id: UUID, _ place: Place, _ now: Date) {

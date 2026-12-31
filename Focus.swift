@@ -5,8 +5,9 @@ import Combine
 import SwiftUI
 import WidgetKit
 
-/// A key pressed in one of the tasks window's fields that means something in a list: Tab or Command ], and back again.
-enum FocusKey { case deeper, out }
+/// What you press in one of the tasks window's fields that means something in a list: Tab or Command ], and back again; a
+/// paste, with what puts plain text in the field; and Command Z, with what that does in the field.
+enum FocusKey { case deeper, out, paste(String, (String) -> Void), undo(() -> Void) }
 
 final class FocusHub: ObservableObject {
     unowned let world: World
@@ -25,6 +26,7 @@ final class FocusHub: ObservableObject {
     @Published private(set) var left = 0                // goes up when you click into another app: typing in the tasks ends
     var listArea = CGRect.null                          // where the tasks are in their window: dragging there moves a task, not the window
     let keys = PassthroughSubject<FocusKey, Never>()
+    private(set) var pasted: [UUID] = []                // the list you just pasted, for Command Z; anything else you do ends that
     private var live = false                            // the app is running, not just drawing a picture of itself
     private var alarm: Timer?
     private static let patience = 15 * 60.0             // how long the timer stays when the next round isn't started
@@ -75,6 +77,7 @@ final class FocusHub: ObservableObject {
     /// Every change goes through here: it's saved, the next wake-up is set, and the pets and the windows follow.
     func change(_ edit: (inout StudyBook, Date) -> Void) {
         let now = Date(), was = clock.active
+        pasted = []
         var b = book
         let ended = b.advance(now)
         edit(&b, now)
@@ -99,6 +102,12 @@ final class FocusHub: ObservableObject {
         world.ui.refresh()
     }
     func playPause() { change { b, now in b.clock.running ? b.pause(now) : b.play(now) } }
+    func paste(_ list: [StudyBook.Pasted.Item], category: UUID?, at place: StudyBook.Place) {
+        var ids: [UUID] = []
+        change { b, now in ids = b.add(list, category: category, at: place, now) }
+        pasted = ids
+    }
+    func unpaste() { let ids = pasted; change { $0.takeBack(ids, $1) } }
     func stop() { change { $0.stop($1) } }
     func skip() { change { $0.skip($1) } }
     /// Work on this task; the timer starts too if it isn't on. Pressed on the task it's already on: pause.
@@ -431,9 +440,26 @@ final class FocusPanel {
             switch e.keyCode {
             case 30: key?(.deeper)      // ]
             case 33: key?(.out)         // [
+            case 9: pasteList(nil)      // V
+            case 6: key?(.undo { [weak self] in self?.field?.undoManager?.undo() })     // Z
+            // there's no Edit menu to do these
+            case 8: field?.copy(nil)    // C
+            case 7: field?.cut(nil)     // X
+            case 0: field?.selectAll(nil)       // A
             default: return super.performKeyEquivalent(with: e)
             }
             return true
+        }
+        var board = NSPasteboard.general
+        @objc func pasteList(_ sender: Any?) {
+            guard let field, let s = board.string(forType: .string) else { return }
+            key?(.paste(s) { [weak field] t in field.map { $0.insertText(t, replacementRange: $0.selectedRange()) } })
+        }
+        /// Paste in a field's own menu comes here too.
+        func adopt(_ menu: NSMenu) {
+            guard let field, let paste = menu.items.first(where: { $0.action == #selector(NSText.paste(_:)) }), paste.target == nil || paste.target === field else { return }
+            paste.target = self
+            paste.action = #selector(pasteList(_:))
         }
 
         /// Pressed where the window can be dragged, a click waits to see if the mouse moves: then the window goes along,
@@ -464,7 +490,10 @@ final class FocusPanel {
             super.viewDidMoveToWindow()
             guard window != nil, menus.isEmpty else { return }
             let nc = NotificationCenter.default
-            menus = [nc.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { [weak self] _ in self?.menuOpen = true },
+            menus = [nc.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { [weak self] n in
+                         self?.menuOpen = true
+                         if let m = n.object as? NSMenu { (self?.window as? Window)?.adopt(m) }
+                     },
                      nc.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { [weak self] _ in
                          DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.menuOpen = false; self?.look() }
                      }]
