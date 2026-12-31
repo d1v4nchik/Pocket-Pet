@@ -4423,6 +4423,25 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
     switch o.glasses {
     case .gold: swap(sp == .siamese ? [.frame: .gold, .ring: .gold] : [.frame: .gold])
     case .violet: swap([.lensPink: .note], rows: rows)
+    case .threeD where a.eyes.count == 1:          // side on: the card runs back over its cheek, the far lens peeks out in front
+        var r = -1, t = c.h, b = -1
+        for y in rows where y < c.h { for x in 0..<c.w where was.get(x, y) == Col.lens.rawValue { r = max(r, x); t = min(t, y); b = max(b, y) } }
+        guard r >= 0 else { break }
+        if b - t > 4 {                             // from above: a lens on each side of its head
+            for y in t...b { for x in 0..<c.w where was.get(x, y) == Col.lens.rawValue { c.set(x, y, 2 * y < t + b ? .popRed : .partyBlue) } }
+            swap([.frame: .page])
+            break
+        }
+        let card: Col = sp == .goose || sp == .rat ? .lapLight : .page         // (a white card wouldn't show on white)
+        func solid(_ x: Int, _ y: Int) -> Bool { let v = was.get(x, y); return v != 0 && v != Col.outline.rawValue }
+        if sp != .goose && !solid(r - 1, t - 1) { t += 1 }          // no room for the rim under the top of its head
+        let art: [String] = ["CCCCCC", "CRRCBB", "CRRCBB", ".CCC.."]
+        for (j, row) in art.enumerated() {
+            for (i, ch) in row.enumerated() where ch != "." && solid(r - 4 + i, t - 1 + j) {
+                c.set(r - 4 + i, t - 1 + j, ch == "R" ? .popRed : ch == "B" ? .partyBlue : card)
+            }
+        }
+        swap([.frame: card])
     case .threeD:                                  // white card, one lens red, the other blue
         let mid = a.eyes.count == 2 ? (a.eyes[0].0 + a.eyes[1].0 + 1) / 2 : c.w
         for y in rows where y < c.h { for x in 0..<c.w where was.get(x, y) == Col.lens.rawValue {
