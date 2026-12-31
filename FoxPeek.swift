@@ -68,7 +68,7 @@ private func peekGlasses(_ c: inout Canvas, _ g: Glasses, _ eyes: [(Int, Int)]) 
     let (lx, ly) = eyes[0], (rx, ry) = eyes[1]
     for (ex, ey) in eyes {
         switch g {
-        case .none: break
+        case .none, .gold, .violet, .threeD: break
         case .shades: c.rect(ex - 1, ey, 4, 3, .lens); c.set(ex, ey, .hatShine)
         case .hearts:
             c.sprite(ex - 1, ey - 1, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .lensPink])

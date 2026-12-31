@@ -301,6 +301,37 @@ private let puffNecks: [Neckwear: ([String], [Character: Col], Int)] = [
         "....BWB....",
         ".....B.....",
     ], m(["B": .bandana, "W": .white]), 5),
+    .locket: ([
+        "..G..",
+        "HH.HH",
+        "HWHHH",
+        "HHHHH",
+        ".HHH.",
+        "..H..",
+    ], ["G": .gold, "H": .heart, "W": .page], 2),
+    .tie: ([
+        "bBBBb",
+        ".BBB.",
+        "BBBYB",
+        "BBYBB",
+        "BYBBB",
+        ".BBB.",
+        "..B..",
+    ], ["B": .snowCloth, "b": .snowClothDark, "Y": .popYellow], 2),
+    .medal: ([
+        "HHPHH",
+        ".HPH.",
+        ".GGG.",
+        "GWGGG",
+        "GGGGG",
+        ".GGG.",
+    ], ["H": .heart, "P": .page, "G": .gold, "W": .page], 2),
+    .sailor: ([
+        "BBWRWBB",
+        ".BWRWB.",
+        ".RRRRR.",
+        ".RR.RR.",
+    ], ["B": .snowCloth, "W": .page, "R": .heart], 3),
 ]
 
 private let puffSideNecks: [Neckwear: ([String], [Character: Col], Int)] = [
@@ -324,6 +355,37 @@ private let puffSideNecks: [Neckwear: ([String], [Character: Col], Int)] = [
         "...BWB...",
         "....B....",
     ], ["B": .bandana, "W": .white], 4),
+    .locket: ([
+        "..G..",
+        "HH.HH",
+        "HWHHH",
+        "HHHHH",
+        ".HHH.",
+        "..H..",
+    ], ["G": .gold, "H": .heart, "W": .page], 2),
+    .tie: ([
+        "bBBBb",
+        ".BBB.",
+        "BBBYB",
+        "BBYBB",
+        "BYBBB",
+        ".BBB.",
+        "..B..",
+    ], ["B": .snowCloth, "b": .snowClothDark, "Y": .popYellow], 2),
+    .medal: ([
+        "HHPHH",
+        ".HPH.",
+        ".GGG.",
+        "GWGGG",
+        "GGGGG",
+        ".GGG.",
+    ], ["H": .heart, "P": .page, "G": .gold, "W": .page], 2),
+    .sailor: ([
+        "BBWRWBB",
+        ".BWRWB.",
+        ".RRRRR.",
+        ".RR.RR.",
+    ], ["B": .snowCloth, "W": .page, "R": .heart], 3),
 ]
 
 /// Its scarf side on, facing right, from 7 cells behind and 6 above the neck point under its chin.
@@ -362,11 +424,11 @@ private let puffSideStrap = [(-6, -6), (-5, -5), (-5, -4), (-5, -3), (-4, -2), (
 func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
     guard a.neck.0 >= 0 else { return }
     if n != .scarf {
-        let (col, thick): (Col, Int) = n == .bowtie ? (.ruby, 1) : n == .bell ? (.collar, 1) : (.bandana, 2)
+        let (col, thick): (Col, Int) = n == .bowtie ? (.ruby, 1) : n == .bandana ? (.bandana, 2) : (n.pendant.strap, 1)
         for (dx, dy) in a.upright ? puffFrontStrap + puffFrontStrap.map({ (-$0.0, $0.1) }) : puffSideStrap {
             for k in 0..<thick where a.neck.1 + dy + k <= c.h - 3 { c.set(a.neck.0 + dx, a.neck.1 + dy + k, col) }
         }
-        if a.upright { for (dx, dy) in puffStrapBehind { c.set(a.neck.0 + dx, a.neck.1 + dy, n == .bandana ? .capShade : .berryDark) } }
+        if a.upright { for (dx, dy) in puffStrapBehind { c.set(a.neck.0 + dx, a.neck.1 + dy, n == .bandana ? .capShade : n == .bell || n == .bowtie ? .berryDark : n.pendant.shade) } }
     }
     let lowest = c.h - 3                                   // lying down its chin is near the floor: nothing goes below it
     if n == .scarf && !a.upright {
@@ -383,7 +445,7 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
     }
     if !a.upright {
         guard let (rows, map, half) = puffSideNecks[n] else { return }
-        let strap: Col = n == .bell ? .collar : .bandana
+        let strap: Col = n == .bandana ? .bandana : n.pendant.strap
         if a.neck.1 + rows.count - 1 <= lowest {
             pinOn(&c, a.neck.0 - half, a.neck.1 + (n == .bell ? 1 : 0), rows, map, strap: n == .bowtie ? nil : strap)
         } else if n == .bowtie {
@@ -392,8 +454,9 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
             // its chin is down by the floor, so there's no room under it: the bell or the bandana's point hangs beside its chin
             // instead, a little shorter and resting on the floor, and its face goes in front of it (it chews lying down)
             let face = [Col.mark2, .markShade, .blush, .inner, .tongue, .mouth].map(\.rawValue), before = c
-            let art = n == .bell ? [".GGG.", "GWGGG", "GGKGG", ".GGG."] : ["BBBBBBBBB", ".BWBBBWB.", "...BBB..."]
-            pinOn(&c, a.neck.0 - half - (n == .bell ? 1 : 2), lowest - art.count + 1, art, map, strap: strap)
+            let art = n == .bell ? [".GGG.", "GWGGG", "GGKGG", ".GGG."] : n == .bandana ? ["BBBBBBBBB", ".BWBBBWB.", "...BBB..."] : n == .sailor ? rows : n.pendant.small
+            let map = n == .bell || n == .bandana || n == .sailor ? map : n.pendant.map
+            pinOn(&c, a.neck.0 - half - (n == .bandana ? 2 : 1), lowest - art.count + 1, art, map, strap: strap)
             for i in c.px.indices where face.contains(before.px[i]) { c.px[i] = before.px[i] }
         }
         return
@@ -403,7 +466,11 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
     var fit = Array(rows.prefix(max(0, lowest - y + 1)))
     // cut short by the floor, the bell or the bandana would only show a sliver of itself: just the collar band, then
     if fit.count < rows.count && (n == .bell || n == .bandana) { fit = Array(fit.prefix(1)) }
-    if n != .bandana { pinOn(&c, a.neck.0 - half, y, fit, map, strap: n == .bell ? .collar : nil) } else { c.sprite(a.neck.0 - half, y, fit, map) }
+    if fit.count < rows.count && [.locket, .tie, .medal, .sailor].contains(n) {              // a little one instead
+        let k = n.pendant
+        return pinOn(&c, a.neck.0 - k.small[0].count / 2, min(y + 1, lowest - k.small.count + 1), k.small, k.map, strap: k.strap)
+    }
+    if n != .bandana { pinOn(&c, a.neck.0 - half, y, fit, map, strap: n == .bowtie ? nil : n.pendant.strap) } else { c.sprite(a.neck.0 - half, y, fit, map) }
 }
 
 /// Its neckwear with its head down in the grass, drawn before the head so nothing covers its mouth: a band close behind
@@ -411,7 +478,7 @@ func drawPuffNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
 /// `top`: the top left of its head's picture; `down`: how many rows the head is lowered (7 all the way).
 func drawPuffGrazeNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ top: Int, down: Int) {
     let floor = c.h - 3
-    let (col, wide): (Col, Int) = n == .scarf ? (.scarf, 3) : n == .bandana ? (.bandana, 2) : n == .bell ? (.collar, 1) : (.ruby, 1)
+    let (col, wide): (Col, Int) = n == .scarf ? (.scarf, 3) : n == .bandana ? (.bandana, 2) : n == .bowtie || n == .ribbon ? (.ruby, 1) : (n.pendant.strap, 1)
     for (i, x) in [0, 1, 1, 1, 3].enumerated() {              // (one cell off its head, where the line round it goes)
         for k in 0..<wide where top + 9 + i <= floor {
             c.set(hx + x - k, top + 9 + i, n == .scarf && k == wide - 1 ? .berryDark : col)
@@ -427,7 +494,7 @@ func drawPuffGrazeNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ top: Int, 
     case .bowtie: hang(sideBow, bowMap, strap: nil)
     default:
         guard let (rows, map, _) = puffSideNecks[n] else { return }
-        hang(rows, map, strap: n == .bell ? .collar : .bandana)
+        hang(rows, map, strap: n == .bandana ? .bandana : n.pendant.strap)
     }
 }
 

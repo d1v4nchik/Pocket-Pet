@@ -32,11 +32,11 @@ func closetPicture(_ o: Outfit) -> Canvas? {
     case (.straw, _, _): art = (["....SSSSS....", "...SSsSSSs...", "...SsSSsSS...", "...RRRRRRR...", "SSsSSSsSSSsSS", ".sSSsSSSsSSs."], ["S": .bread, "s": .crust, "R": .heart])
     case (.santa, _, _): return hangingCap { _, _ in .hatBand }
     case (_, .shades, _):
-        art = (["FFFFFFFFFFFFF", "FLWLLFFFLWLLF", "FWLLLF.FWLLLF", "FLLLLF.FLLLLF", ".FFFF...FFFF."], ["F": .hatBlack, "L": .lapDark, "W": .lapLight])
+        art = (["LLLLLLLLLLLLL", "lWllll.lWllll", "Wlllll.Wlllll", ".mmmm...mmmm."], ["L": .hatBlack, "l": .nightCloth, "m": .nightClothLight, "W": .fishLight])
     case (_, .hearts, _):
-        art = ([".PP.PP.PP.PP.", "PWPPPPPPWPPPP", "PPPPPPFPPPPPP", ".PPPPP.PPPPP.", "..PPP...PPP..", "...P.....P..."], ["P": .lensPink, "W": .page, "F": .frame])
+        art = ([".PP.PP.PP.PP.", "PWPPPPFPWPPPP", "PPPPPP.PPPPPP", ".PPPP...PPPP.", "..PP.....PP.."], ["P": .lensPink, "W": .page, "F": .bowDark])
     case (_, .round, _):
-        art = (["..FFF...FFF..", ".FgggF.FgggF.", "FgWgggFgWgggF", "FWggggFWggggF", "FggggGFggggGF", ".FggGF.FggGF.", "..FFF...FFF.."],
+        art = ([".FFFF...FFFF.", "FgWggF.FgWggF", "FWgggFFFWgggF", "FggggF.FggggF", "FgggGF.FgggGF", ".FFFF...FFFF."],
                ["F": .phones, "g": .glass, "W": .white, "G": .glassEdge])
     case (_, _, .scarf):
         art = (["..SSSSSSS..", ".SSSSSSSSS.", "SSS.....SSS", "SSSS...SSSS", ".SSSSSSSSS.", "..dddSSSS..", ".....SSSS..", ".....WWWW..", ".....SSSS..", ".....WWWW..", ".....S.SS.."],
@@ -50,6 +50,29 @@ func closetPicture(_ o: Outfit) -> Canvas? {
                ["C": .collar, "G": .gold, "W": .white, "K": .outline])
     case (_, _, .bandana):
         art = (["BB.........BB", "BBBBBBBBBBBBB", ".BWBBBWBBBWB.", "..BBBBBBBBB..", "...BBWBWBB...", "....BBBBB....", ".....BWB.....", "......B......"], ["B": .bandana, "W": .white])
+    case (.sunflower, _, _):
+        art = (["..PP.PP..", ".PPPPPPP.", "PPPPpPPPP", "PPPYYYPPP", ".PpYYYpP.", "PPPYYYPPP", "PPPPpPPPP", ".PPPPPPP.", "..PP.PP.."],
+               ["P": .popYellow, "p": .cheeseDark, "Y": .choc])
+    case (.pinkCowboy, _, _):
+        art = (["...CCC.CCC...", "...CCCCCCC...", "...CCCCCCC...", "...CCCCCCC...", "CC.DDDDDDD.CC", "CCCCCCCCCCCCC", ".CCCCCCCCCCC.", "...CCCCCCC..."], ["C": .bowPink, "D": .bowDark])
+    case (_, .gold, _):
+        art = ([".FFFF...FFFF.", "FgWggF.FgWggF", "FWgggFFFWgggF", "FggggF.FggggF", "FgggGF.FgggGF", ".FFFF...FFFF."],
+               ["F": .gold, "g": .glass, "W": .white, "G": .glassEdge])
+    case (_, .violet, _):
+        art = ([".PP.PP.PP.PP.", "PWPPPPFPWPPPP", "PPPPPP.PPPPPP", ".PPPP...PPPP.", "..PP.....PP.."], ["P": .note, "W": .page, "F": .witch])
+    case (_, .threeD, _):
+        art = (["WWWWWWWWWWWWW", "WRRRRWWWBBBBW", "WRRRRWWWBBBBW", "WRRRRW.WBBBBW", "WWWWW...WWWWW"], ["W": .page, "R": .popRed, "B": .partyBlue])
+    case (_, _, .blueScarf), (_, _, .yellowScarf):
+        art = (["..SSSSSSS..", ".SSSSSSSSS.", "SSS.....SSS", "SSSS...SSSS", ".SSSSSSSSS.", "..dddSSSS..", ".....SSSS..", ".....WWWW..", ".....SSSS..", ".....WWWW..", ".....S.SS.."],
+               o.neck == .blueScarf ? ["S": .bandana, "d": .snowClothDark, "W": .scarfStripe] : ["S": .popYellow, "d": .cheeseDark, "W": .scarfStripe])
+    case (_, _, .locket):
+        art = (["..GGGGGGG..", ".G.......G.", "G.........G", "G.........G", ".G.......G.", "..GGG.GGG..", "...HH.HH...", "..HWHHHHH..", "...HHHHH...", "....HHH....", ".....H....."], ["G": .gold, "H": .heart, "W": .page])
+    case (_, _, .tie):
+        art = (["..BBBBB..", "...BbB...", "....B....", "...BBB...", "...YBB...", "..BBYBB..", "..BBBYB..", "..YBBBB..", ".BBYBBBB.", "..BBYBB..", "...BBB..."], ["B": .snowCloth, "b": .snowClothDark, "Y": .popYellow])
+    case (_, _, .medal):
+        art = (["RRW...WRR", ".RRW.WRR.", "..RRWRR..", "...RRR...", "..GGGGG..", ".GGWGGGG.", ".GWGGGDG.", ".GGGGGDG.", "..GGDDG..", "...GGG..."], ["R": .heart, "W": .page, "G": .gold, "D": .cheeseDark])
+    case (_, _, .sailor):
+        art = (["BB.......BB", "BWBB...BBWB", "BBWBBBBBWBB", ".BBWBBBWBB.", "..BBWRWBB..", "...RRRRR...", "..RR.R.RR..", ".....R....."], ["B": .snowCloth, "W": .page, "R": .heart])
     default: return nil
     }
     var c = Canvas(17, 15)
@@ -62,10 +85,9 @@ func closetPicture(_ o: Outfit) -> Canvas? {
 func nightcapPicture(_ s: Nightcap) -> Canvas { hangingCap(s.cloth) }
 
 private func hangingCap(_ cloth: (Int, Int) -> Col) -> Canvas {
-    let rows = ["....CCCC.....", "...CCCCCCC...", "..CCCCCCCCC..", "..CCCCCCCCCC.", ".CCCCCCCC.CC.", ".CCCCCCCC.CC.", ".CCCCCCCC.WW.", "WWWWWWWWWWWWW", "WWWWWWWWWWWWW", ".WWWWWWW..WW."]
+    let rows = [".......CCC...", ".....CCCCCC..", "....CCCCCCCC.", "...CCCCCC.CC.", "..CCCCCC..WW.", ".CCCCCCC.WWWW", ".CCCCCCC.WWWW", ".CCCCCCCC.WW.", "WWWWWWWWWW...", "WWWWWWWWWW..."]
     var c = Canvas(17, 14)
     for (y, row) in rows.enumerated() { for (x, ch) in row.enumerated() where ch != "." { c.set(x + 2, y + 2, ch == "C" ? cloth(x, y) : .capTrim) } }
-    for y in 7...8 { c.set(11, y + 2, .clear) }              // a gap between the fur and the pompom, for their outline
     c.outline()
     return c.trimmed(0)
 }

@@ -1444,7 +1444,8 @@ struct RootView: View {
     func title(_ b: Blanket?) -> String { b.map { title($0) } ?? "No blanket" }
     func title(_ b: Blanket) -> String {
         if let holiday = Season(rawValue: b.rawValue) { return "\(holiday.title) blanket" }
-        return ["plaid": "Red plaid", "snow": "Snowfall", "stripes": "Green stripes", "hearts": "Pink hearts", "night": "Night sky", "knit": "Knitted"][b.rawValue] ?? b.rawValue
+        return ["plaid": "Red plaid", "snow": "Snowfall", "stripes": "Green stripes", "hearts": "Pink hearts", "night": "Night sky", "knit": "Knitted",
+                "gingham": "Yellow gingham", "rainbow": "Rainbow", "patchwork": "Patchwork", "daisies": "Daisies", "clouds": "Clouds", "lavender": "Lavender"][b.rawValue] ?? b.rawValue
     }
     func title(_ c: Cup) -> String {
         ["cinnamon": "Cocoa with cinnamon", "marshmallows": "Cocoa with marshmallows",
@@ -1452,7 +1453,8 @@ struct RootView: View {
     }
 
     func title(_ p: Phones) -> String {
-        ["classic": "Usual headphones", "cat": "Cat ears", "bear": "Bear ears", "frog": "Frog", "fluffy": "Fluffy", "sprout": "Sprout"][p.rawValue] ?? p.rawValue
+        ["classic": "Usual headphones", "cat": "Cat ears", "bear": "Bear ears", "frog": "Frog", "fluffy": "Fluffy", "sprout": "Sprout",
+         "bunny": "Bunny ears", "gold": "Night and gold", "lilac": "Lilac", "sky": "Sky blue"][p.rawValue] ?? p.rawValue
     }
     func title(_ t: Treat) -> String {
         switch t {
@@ -1461,10 +1463,12 @@ struct RootView: View {
         }
     }
     func title(_ l: Laptop) -> String {
-        ["classic": "Usual laptop", "heart": "Pink heart", "star": "Night star", "leaf": "Mint sprout", "cloud": "Sky cloud", "paw": "Paw print"][l.rawValue] ?? l.rawValue
+        ["classic": "Usual laptop", "heart": "Pink heart", "star": "Night star", "leaf": "Mint sprout", "cloud": "Sky cloud", "paw": "Paw print",
+         "music": "Music", "moon": "Moon", "fish": "Little fish", "butterfly": "Butterfly", "bolt": "Lightning", "smile": "Smiley"][l.rawValue] ?? l.rawValue
     }
     func title(_ s: Snack) -> String {
-        ["popcorn": "Popcorn", "candy": "Candy", "fries": "Fries", "iceCream": "Ice cream", "chips": "Chips", "cocoa": "Cocoa and a blanket"][s.rawValue] ?? s.rawValue
+        ["popcorn": "Popcorn", "candy": "Candy", "fries": "Fries", "iceCream": "Ice cream", "chips": "Chips", "cocoa": "Cocoa and a blanket",
+         "donut": "Donut", "cupcake": "Cupcake", "watermelon": "Watermelon", "onigiri": "Rice ball", "cottonCandy": "Cotton candy"][s.rawValue] ?? s.rawValue
     }
     func title(_ n: Nightcap) -> String {
         ["classic": "Usual nightcap", "night": "Night sky", "cloud": "Clouds", "stripes": "Stripes", "moon": "Moon and stars", "knit": "Cozy knit", "plaid": "Plaid"][n.rawValue] ?? n.rawValue
@@ -1473,13 +1477,14 @@ struct RootView: View {
     func title(_ h: Hat) -> String {
         ["none": "No hat", "bow": "Bow", "flower": "Flower", "crown": "Crown", "topHat": "Top hat", "party": "Party hat",
          "witch": "Witch hat", "cowboy": "Cowboy hat", "santa": "Santa hat",
-         "beret": "Beret", "ballcap": "Cap", "chef": "Chef hat", "garland": "Flower crown", "straw": "Straw hat"][h.rawValue] ?? h.rawValue
+         "beret": "Beret", "ballcap": "Cap", "chef": "Chef hat", "garland": "Flower crown", "straw": "Straw hat", "sunflower": "Sunflower", "pinkCowboy": "Pink cowboy hat"][h.rawValue] ?? h.rawValue
     }
     func title(_ g: Glasses) -> String {
-        ["none": "No glasses", "shades": "Shades", "hearts": "Heart glasses", "round": "Round glasses"][g.rawValue] ?? g.rawValue
+        ["none": "No glasses", "shades": "Shades", "hearts": "Heart glasses", "round": "Round glasses", "gold": "Gold glasses", "violet": "Purple hearts", "threeD": "3D glasses"][g.rawValue] ?? g.rawValue
     }
     func title(_ n: Neckwear) -> String {
-        ["none": "Nothing", "scarf": "Scarf", "bowtie": "Bow tie", "bell": "Bell collar", "bandana": "Bandana", "ribbon": "Big bow"][n.rawValue] ?? n.rawValue
+        ["none": "Nothing", "scarf": "Scarf", "bowtie": "Bow tie", "bell": "Bell collar", "bandana": "Bandana", "ribbon": "Big bow",
+         "locket": "Heart locket", "tie": "Tie", "medal": "Medal", "sailor": "Sailor collar", "blueScarf": "Blue scarf", "yellowScarf": "Yellow scarf"][n.rawValue] ?? n.rawValue
     }
 
     /// The menu's Settings: one tidy list of what you change most. Everything else is in the Advanced Settings window.

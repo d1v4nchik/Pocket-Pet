@@ -1807,6 +1807,9 @@ final class Pet {
         return max(0, min(1, (c - 11) / 0.8, (14.6 - c) / 0.8))
     }
 
+    /// Past the middle of it: a bite's paw goes back empty.
+    private var sipTurned: Bool { (popT + Double(petIndex) * 4.7).truncatingRemainder(dividingBy: 15) > 12.8 }
+
     func watchThink(_ dt: Double) {
         if world.typingNow { begin(.typing); return }
         if !world.videoPlaying && t - world.lastVideoSeen > 1.5 {      // paused: done watching within a couple of seconds
@@ -2882,7 +2885,7 @@ final class Pet {
             if moving { break }
             if cozyMovie {
                 p.stance = .sit; p.prop = .cocoa; p.bob = 0; p.tailUp = false
-                p.sip = stillness == 2 ? 0 : Int((sipping * Double(sipSteps)).rounded())
+                p.sip = stillness == 2 ? 0 : Int((sipping * Double(sipSteps)).rounded()); p.ate = sipping < 1 && sipTurned
                 p.steam = stillness == 2 ? 0 : Int(popT * 3)
                 p.eyes = p.sip > sipSteps / 2 ? .happy : blink ? .closed : .up
                 break

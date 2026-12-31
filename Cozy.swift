@@ -56,11 +56,11 @@ struct Cozy: Codable, Equatable {
 }
 
 enum Blanket: String, Codable, CaseIterable {
-    case plaid, snow, stripes, hearts, night, knit
+    case plaid, snow, stripes, hearts, night, knit, gingham, rainbow, patchwork, daisies, clouds, lavender
     // one for each holiday, named like it in Seasons.swift: it's only there while the holiday is on
     case newYear, eid, lunarNewYear, valentines, stPatricks, holi, easter, tanabata, midAutumn, diwali, dayOfTheDead, halloween, hanukkah, christmas
 
-    static let everyday: [Blanket] = [.plaid, .snow, .stripes, .hearts, .night, .knit]
+    static let everyday: [Blanket] = [.plaid, .snow, .stripes, .hearts, .night, .knit, .gingham, .rainbow, .patchwork, .daisies, .clouds, .lavender]
     /// Today's holiday one, if there is a holiday.
     static var festive: [Blanket] { Season.holiday.flatMap { Blanket(rawValue: $0.season.rawValue) }.map { [$0] } ?? [] }
 
@@ -72,6 +72,12 @@ enum Blanket: String, Codable, CaseIterable {
         case .hearts: return (.roseCloth, .roseClothDark, .roseClothLight)
         case .night, .newYear: return (.nightCloth, .nightClothDark, .nightClothLight)
         case .knit: return (.knitCloth, .knitClothDark, .knitClothLight)
+        case .gingham: return (.cheeseLight, .cheese, .page)
+        case .rainbow: return (.partyBlue, .zzz, .page)
+        case .patchwork: return (.roseClothLight, .roseClothDark, .page)
+        case .daisies: return (.pineClothLight, .pineCloth, .mint)
+        case .clouds: return (.partyBlue, .snowCloth, .fishLight)
+        case .lavender: return (.zzz, .capShade, .page)
         case .lunarNewYear: return (.lanRed, .lanDark, .lanWarm)
         case .valentines: return (.petal, .roseClothLight, .page)
         case .stPatricks: return (.leafDark, .pineClothDark, .leaf)
@@ -103,6 +109,13 @@ enum Blanket: String, Codable, CaseIterable {
             return v == 1 && (u == 1 || u == 3) || v == 2 && u == 2 ? .hem : main
         case .night: return y % 3 == 1 && (x + (y / 3 % 3) * 2) % 6 == 1 ? .gold : main
         case .knit: return (x + min(y % 4, 4 - y % 4)) % 4 == 0 ? dark : main
+        case .gingham: return x % 4 < 2 && y % 4 < 2 ? .popYellow : x % 4 < 2 || y % 4 < 2 ? .cheeseLight : .page
+        case .rainbow: return [.berryLight, .cheeseLight, .mint, .partyBlue, .zzz][y / 2 % 5]
+        case .patchwork:                                   // squares of old cloths
+            return [.roseCloth, .partyBlue, .cheeseLight, .zzz, .mint][(x / 3 + y / 3 * 2) % 5]
+        case .daisies: return motif(x, y, [".W.", "WYW", ".W."], ["W": .page, "Y": .popYellow], every: 6, 4) ?? main
+        case .clouds: return motif(x, y, [".WW..", "WWWWW"], ["W": .page], every: 8, 4) ?? main
+        case .lavender: return motif(x, y, ["W"], ["W": .page], every: 4, 3) ?? main
         case .newYear: return y % 2 == 1 && (x * 3 + y * 2) % 5 == 0 ? [.confGold, .confPink, .confBlue][(x + y) % 3] : main          // confetti
         case .eid: return motif(x, y, [".GG", "G..", "G..", ".GG"], ["G": .gold], every: 6, 5) ?? main                                // crescents
         case .lunarNewYear: return motif(x, y, [".G.", "G.G", ".G."], ["G": .lanGold], every: 4, 4) ?? main                           // gold coins
@@ -296,8 +309,9 @@ private func drape(_ c: inout Canvas, _ cloth: Blanket, back: Hem, front: Hem, t
 
 /// Its snack in its lap or on the floor, with a line of its own. `y`: seven rows above where it stands; `x`: one in from its left.
 /// `tip`: where its straw ends, if it's being drunk.
-private func drawSnack(_ c: inout Canvas, _ x: Int, _ y: Int, _ o: Outfit, tip: (x: Int, y: Int)? = nil, flow: Int = 0) {
+private func drawSnack(_ c: inout Canvas, _ x: Int, _ y: Int, _ o: Outfit, tip: (x: Int, y: Int)? = nil, flow: Int = 0, small: Bool = false) {
     var art = o.snackPicture ?? popcornTub
+    if small { art.rows = smaller(art.rows) }
     let left = x - 1 + (9 - art.rows[0].count) / 2, top = y + 7 - art.rows.count
     var m = Canvas(c.w, c.h)
     guard let tip = tip, let rim = o.drink?.straw, let col = art.rows[0].dropFirst(4).first.flatMap({ art.map[$0] }) else {
@@ -317,6 +331,13 @@ private func drawSnack(_ c: inout Canvas, _ x: Int, _ y: Int, _ o: Outfit, tip: 
         if at.y > tip.y { at.y -= 1 } else { at.x += (tip.x - at.x).signum() }
         put()
     }
+}
+
+/// A snack for small paws: about two thirds as big.
+private func smaller(_ rows: [String]) -> [String] {
+    let w = rows[0].count, wide = Array(0..<w).filter { w == 7 ? $0 != 2 && $0 != 4 : ![1, 4, 7].contains($0) }       // the edges stay
+    let high = rows.indices.filter { rows.count < 9 || ![2, 4, 6, 8].contains($0) }
+    return high.map { y in String(wide.map { Array(rows[y])[$0] }) }
 }
 
 /// How many steps a sip has, from its cup standing there to drinking (`Pose.sip`).
@@ -394,12 +415,27 @@ private struct Arms {
 /// Its snack in both paws. A drink with a straw stays low and the straw comes up to its mouth. The big mug goes up a little, cream
 /// and all, and its face to the cream. A teacup goes up in one paw to its open mouth, while the other one keeps the saucer, and tips,
 /// so from the front its side gets shorter and its bottom comes into view.
-private func hold(_ c: inout Canvas, _ x: Int, _ y: Int, _ p: Pose, mouth: (x: Int, y: Int), _ arms: Arms) {
+private func hold(_ c: inout Canvas, _ x: Int, _ y: Int, _ p: Pose, mouth: (x: Int, y: Int), _ arms: Arms, small: Bool = false) {
     let o = p.outfit, k = Double(p.sip) / Double(sipSteps)
+    if case .other(let snack) = o.treat, snack.byPaw, p.sip > 0 {
+        // one paw keeps the tub, the other goes in at the top (the first two steps) and from there up to its mouth
+        arms.reach(&c, arms.left, (x - (small ? 2 : 3), y + 3))
+        drawSnack(&c, x, y, o, small: small)
+        let way = max(0, Double(p.sip - 2) / Double(sipSteps - 2)), from = (x: x + 4, y: y - (small ? 1 : 4)), end = (x: mouth.x + 1, y: mouth.y + 2)
+        let paw = (x: from.x + Int((Double(end.x - from.x) * way).rounded()), y: from.y + Int((Double(end.y - from.y) * way).rounded()))
+        if way > 0.6 && !p.ate { c.rect(mouth.x - 1, mouth.y, 3, 2, .mouth) }
+        arms.reach(&c, (arms.right.0, y - 2), paw)
+        if !p.ate && way > 0 {
+            var m = Canvas(c.w, c.h)
+            m.rect(paw.x - 1, paw.y - 2, 2, 2, snack.bit.0); m.set(paw.x, paw.y - 1, snack.bit.1)
+            c.layer(m)
+        }
+        return
+    }
     guard o.drink == .teacup, p.sip > 0 else {
         let straw = strawTip(o, x, y, mouth: mouth, p.sip, held: true), up = straw?.up ?? Int((k * 4).rounded())
-        for (from, to) in [(arms.left, x - 3), (arms.right, x + 8)] { arms.reach(&c, from, (to, y + 3 - up)) }
-        drawSnack(&c, x, y - up, o, tip: straw?.tip, flow: p.steam)
+        for (from, to) in [(arms.left, x - 3), (arms.right, x + 8)].map({ ($0.0, small && o.drink == nil ? $0.1 + ($0.1 < x ? 1 : -1) : $0.1) }) { arms.reach(&c, from, (to, y + 3 - up)) }
+        drawSnack(&c, x, y - up, o, tip: straw?.tip, flow: p.steam, small: small && o.drink == nil)
         return
     }
     let art = Cup.teacup.picture, top = y + 7 - art.rows.count
@@ -589,7 +625,7 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, bare: Bool
                 return y < 38 + high || (y <= 41 + high && dx * dx + dy * dy <= 1) || cups.contains(t.get(x, y))
             }
         } else { c.paste(t) { _, y in y <= 36 } }
-        hold(&c, mug.0, mug.1, p, mouth: (mug.0 + 3, mouth), Arms(left: (mug.0 - (sp == .bat && bare ? 1 : 4), mug.1 + 2), right: (mug.0 + 9, mug.1 + 2), fur: col, paw: col))
+        hold(&c, mug.0, mug.1, p, mouth: (mug.0 + 3, mouth), Arms(left: (mug.0 - (sp == .bat && bare ? 1 : 4), mug.1 + 2), right: (mug.0 + 9, mug.1 + 2), fur: col, paw: col), small: sp == .rat)
 
     case .parrot:
         bow(&q, sp)

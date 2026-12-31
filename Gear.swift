@@ -21,7 +21,7 @@ extension Gear {
 }
 
 enum Phones: String, Codable, CaseIterable {
-    case classic, cat, bear, frog, fluffy, sprout
+    case classic, cat, bear, frog, fluffy, sprout, bunny, gold, lilac, sky
     init(from decoder: Decoder) throws { self = Phones(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .classic }
     var band: Col {
         switch self {
@@ -30,7 +30,9 @@ enum Phones: String, Codable, CaseIterable {
         case .bear: return .cookieDark
         case .frog: return .leaf
         case .fluffy: return .bowPink
-        case .sprout: return .page
+        case .sprout, .bunny, .sky: return .page
+        case .gold: return .nightCloth
+        case .lilac: return .note
         }
     }
     var pad: Col {
@@ -41,12 +43,17 @@ enum Phones: String, Codable, CaseIterable {
         case .frog: return .leafDark
         case .fluffy: return .heart
         case .sprout: return .leaf
+        case .bunny: return .bowPink
+        case .gold: return .gold
+        case .lilac: return .zzz
+        case .sky: return .partyBlue
         }
     }
     /// What stands on the band: a pair (each `w` wide, set in from its ends) or one in the middle.
     var topper: (rows: [String], map: [Character: Col], pair: Bool)? {
         switch self {
-        case .classic, .fluffy: return nil
+        case .classic, .fluffy, .gold, .lilac, .sky: return nil
+        case .bunny: return (["WW.", "WPW", "WPW", "WPW"], ["W": .page, "P": .bowPink], true)
         case .cat: return (["B..", "BB.", "BPB"], ["B": .catBand, "P": .bowPink], true)
         case .bear: return (["BBB", "BTB"], ["B": .cookieDark, "T": .bread], true)
         case .frog: return (["WWW", "WKW"], ["W": .page, "K": .lens], true)
@@ -56,7 +63,7 @@ enum Phones: String, Codable, CaseIterable {
 }
 
 enum Snack: String, Codable, CaseIterable {
-    case popcorn, candy, fries, iceCream, chips, cocoa
+    case popcorn, candy, fries, iceCream, chips, cocoa, donut, cupcake, watermelon, onigiri, cottonCandy
     init(from decoder: Decoder) throws {
         let s = try decoder.singleValueContainer().decode(String.self)
         self = Snack(rawValue: s) ?? (s == "cookies" ? .chips : .popcorn)       // the chips took the cookie's place
@@ -77,8 +84,25 @@ enum Snack: String, Codable, CaseIterable {
         case .chips:                                       // an open bag, crimped along the edges, chips poking out of the top
             return (["..CC.CC..", ".CCcCCcC.", "bBbBbBbBb", "BBBBBBBBB", ".BWBBBBB.", ".BWCCCBB.", ".BCCcCCB.", ".BBCCCBB.", ".BBBBBBB.", "BBBBBBBBB", "bBbBbBbBb"],
                     ["B": .chipBag, "b": .note, "W": .zzz, "C": .popYellow, "c": .cheeseDark])
+        case .donut:
+            return (["..bPPPb..", ".PPYPPPP.", "bPPPPWPPb", "PPPhhhPBP", "PWPhKhPPP", "PPPPhPPPY", "bPYPPPPPb", "bbPPWPbbb", ".bbbPbbb.", "..ddddd.."],
+                    ["P": .bowPink, "W": .page, "Y": .popYellow, "B": .partyBlue, "K": .outline, "b": .cookie, "h": .cookieDark, "d": .cookieDark])
+        case .cupcake:
+            return (["....R....", "...PPP...", "..PPpPP..", "..PPPPP..", ".PpPPPPP.", ".PPPPpPP.", "PPPPPPPPP", ".BCBCBCB.", ".BCBCBCB.", ".BCBCBCB.", "..CBCBC.."],
+                    ["R": .berry, "P": .bowPink, "p": .petal, "B": .partyBlue, "C": .fishLight])
+        case .watermelon:
+            return (["....R....", "....R....", "...RRR...", "...KRR...", "..RRRRR..", "..RRRKR..", ".RRKRRRR.", ".RRRRRRR.", "RRKRRRKRR", "WWWWWWWWW", "GGGGGGGGG"],
+                    ["R": .heart, "K": .outline, "W": .page, "G": .leafDark])
+        case .onigiri:                                     // a rice ball in a strip of seaweed
+            return (["...WWW...", "..WWWWW..", "..WWWWW..", ".WWWWWWW.", ".WWWWWWW.", "WWWKKKWWW", "WWWKKKWWW", "WWWKKKWWW", ".SSKKKSS."],
+                    ["W": .page, "S": .hemShade, "K": .pineClothDark])
+        case .cottonCandy:
+            return (["...PPP...", ".PPPpPPP.", "PPpPPPPPP", "PPPPPPpPP", ".PPpPPPB.", "PPPPPBBBB", "PPBBBBbBB", ".BBbBBBB.", "...WWW...", "....W....", "....W...."],
+                    ["P": .bowPink, "p": .petal, "B": .partyBlue, "b": .fishLight, "W": .page])
         }
     }
+    /// Eaten bit by bit out of its tub or bag: a paw takes one and brings it to its mouth.
+    var byPaw: Bool { [.popcorn, .candy, .fries, .chips].contains(self) }
     /// The bit it's holding or munching, and its other colour.
     var bit: (Col, Col) {
         switch self {
@@ -88,6 +112,11 @@ enum Snack: String, Codable, CaseIterable {
         case .fries: return (.popYellow, .cheeseDark)
         case .iceCream: return (.bowPink, .cheeseLight)
         case .chips: return (.popYellow, .cheeseDark)
+        case .cupcake: return (.bowPink, .fishLight)
+        case .donut: return (.bowPink, .cookie)
+        case .watermelon: return (.heart, .leafDark)
+        case .onigiri: return (.page, .pineClothDark)
+        case .cottonCandy: return (.bowPink, .partyBlue)
         }
     }
 }
@@ -114,7 +143,7 @@ enum Nightcap: String, Codable, CaseIterable {
 }
 
 enum Laptop: String, Codable, CaseIterable {
-    case classic, heart, star, leaf, cloud, paw
+    case classic, heart, star, leaf, cloud, paw, music, moon, fish, butterfly, bolt, smile
     init(from decoder: Decoder) throws { self = Laptop(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .classic }
     /// Its lid, the lid's edge, its keyboard and its logo.
     var cols: (lid: Col, edge: Col, keys: Col, logo: Col) {
@@ -125,6 +154,12 @@ enum Laptop: String, Codable, CaseIterable {
         case .leaf: return (.mintDeep, .mint, .mint, .page)
         case .cloud: return (.partyBlue, .fishLight, .fishLight, .page)
         case .paw: return (.bread, .popCream, .popCream, .cookieDark)
+        case .music: return (.berry, .berryLight, .berryLight, .page)
+        case .moon: return (.nightCloth, .nightClothLight, .nightClothLight, .gold)
+        case .fish: return (.snowCloth, .snowClothLight, .snowClothLight, .page)
+        case .butterfly: return (.note, .zzz, .zzz, .petal)
+        case .bolt: return (.popYellow, .cheeseLight, .cheeseLight, .crustDark)
+        case .smile: return (.witchBand, .bread, .bread, .page)
         }
     }
     /// What's in the middle of its lid.
@@ -136,6 +171,12 @@ enum Laptop: String, Codable, CaseIterable {
         case .leaf: return ["X...X", "XX.XX", ".XXX.", "..X.."]
         case .cloud: return ["..XX..", ".XXXX.", "XXXXXX"]
         case .paw: return [".X.X.", "X...X", ".XXX.", ".XXX."]
+        case .music: return ["..XXXX", "..X..X", ".XX.XX", ".XX.XX"]
+        case .moon: return [".XX.", "XX..", "XX..", ".XX."]
+        case .fish: return ["X.XXX.", "XXXXXX", "X.XXX."]
+        case .butterfly: return ["XX.XX", "XXXXX", ".XXX.", "XX.XX"]
+        case .bolt: return ["..XX", ".XX.", "XXXX", ".XX.", "XX.."]
+        case .smile: return [".X.X.", ".....", "X...X", ".XXX."]
         }
     }
 }
@@ -206,7 +247,6 @@ private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: 
     if above { phonesFromAbove(&c, s, pads); return }
     if s == .fluffy { pompoms(&c, sp, l, r, t) }
     guard topped, let top = band.map({ $0.y }).min() else { return }
-    if s == .fluffy { earsUp(&c, sp, band.map { $0.x }, top) }
     guard let art = s.topper else { return }
     if sp == .sheep {                                          // on the headband, so in front of its wool, with a line round it
         let w = art.rows[0].count, xs = band.map { $0.x }, from = xs.min()! + 2, to = xs.max()! - 2
@@ -223,11 +263,12 @@ private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: 
         return
     }
     let grand = [.redPanda, .bat].contains(sp) && !curled      // big ears of its own standing up beside the band
-    if grand && (s == .cat || s == .bear) { return }
+    if grand && [.cat, .bear, .bunny].contains(s) { return }
     let wide = r - l > 14                                       // a high arch: what stands on it goes a little down its sides
     let row = band.filter { $0.y <= top + (wide ? 2 : 1) }.map { $0.x }, w = art.rows[0].count
     let (from, to) = (row.min()!, row.max()!), mid = (from + to + 1) / 2, y = top - art.rows.count
-    if !art.pair { c.sprite(mid - w / 2, y + 1, art.rows, art.map) }           // growing out of the band
+    if !art.pair && tuckedEars.contains(sp) { c.sprite(mid - 1, top - 3, ["L.L", "LLL", ".D."], art.map) }       // small, between its ears
+    else if !art.pair { c.sprite(mid - w / 2, y + 1, art.rows, art.map) }      // growing out of the band
     else if grand {                                            // the frog's eyes in front of its ears, with green lids to show up on them
         let eye = ["LLLL", "LWWL", "LWKL"], map = art.map.merging(["L": .leaf]) { a, _ in a }
         c.sprite(l + 2, y - 1, eye, map); c.sprite(r - 5, y - 1, eye.map { String($0.reversed()) }, map)
@@ -253,17 +294,6 @@ private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: 
 }
 
 private let tuckedEars: [Species] = [.ginger, .siamese, .tuxedo, .calico, .fox]
-
-/// A cat's or fox's own ears standing up over a thin band, not tucked in under it.
-private func earsUp(_ c: inout Canvas, _ sp: Species, _ band: [Int], _ top: Int) {
-    guard tuckedEars.contains(sp), let l = band.min(), let r = band.max(), r - l >= 8 else { return }
-    let tips = (l...r).filter { c.get($0, top - 1) != 0 }
-    guard let far = tips.last, let fur = Col(rawValue: c.get(far, top - 1)) else { return }        // (its back can be behind the near one)
-    for (x, tip, rows) in [(l + 1, tips.first, ["E..", "EE.", "EIE"]), (r - 3, tips.last, ["..E", ".EE", "EIE"])] {
-        if let tip, c.get(tip, top - 1) == fur.rawValue { c.set(tip, top - 1, .clear) }
-        c.sprite(x, top - 3, rows, ["E": fur, "I": .inner])
-    }
-}
 
 private let fluff: [Character: Col] = ["d": .fluffDark, "h": .fluffLight, "m": .fluff]
 private let littlePuff = [".dhd.", "dhhmd", "hhhmm", "dhmmd", ".dmd."]
@@ -291,11 +321,11 @@ private func phonesFromAbove(_ c: inout Canvas, _ s: Phones, _ pads: [(x: Int, y
     guard ends.count == 2 else { return }
     func at(_ k: Double) -> (Int, Int) { (Int((ends[0].x + (ends[1].x - ends[0].x) * k).rounded()), Int((ends[0].y + (ends[1].y - ends[0].y) * k).rounded())) }
     switch s {
-    case .classic: break
+    case .classic, .gold, .lilac, .sky: break
     case .fluffy: for k in [0.0, 1.0] { let (x, y) = at(k); c.sprite(x - 2, y - 2, littlePuff, fluff) }
     case .sprout: let (x, y) = at(0.5); c.sprite(x - 1, y - 2, ["LL.", "LLL", ".DD", "LLL", "LL."], ["L": .leaf, "D": .leafDark])
-    case .cat, .bear, .frog:
-        let (out, inner): (Col, Col) = s == .cat ? (.catBand, .bowPink) : s == .bear ? (.cookieDark, .bread) : (.page, .lens)
+    case .cat, .bear, .frog, .bunny:
+        let (out, inner): (Col, Col) = s == .cat ? (.catBand, .bowPink) : s == .bear ? (.cookieDark, .bread) : s == .bunny ? (.page, .bowPink) : (.page, .lens)
         for k in [0.28, 0.72] { let (x, y) = at(k); c.rect(x - 1, y - 1, 3, 2, out); c.set(x, y - (k < 0.5 ? 1 : 0), inner) }
     }
 }
