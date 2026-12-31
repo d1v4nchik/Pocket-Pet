@@ -526,11 +526,18 @@ final class FloatingCard {
         return NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
     }
 
-    func hide() {
-        guard let p = panel, p.isVisible else { return }
+    /// Without the fade it's gone at once, whatever else is going on.
+    func hide(fade: Bool = true) {
+        guard let p = panel else { return }
+        guard p.isVisible else { p.orderOut(nil); return }      // hidden with the app: it must not come back with it
         onClose?()
         generation += 1
         let g = generation
+        if !fade {
+            p.orderOut(nil)
+            DispatchQueue.main.async { [weak self] in if self?.generation == g { p.contentView = nil } }     // its own button may be in the middle of a click
+            return
+        }
         NSAnimationContext.runAnimationGroup({ $0.duration = 0.08; p.animator().alphaValue = 0 }, completionHandler: { [weak self] in
             guard self?.generation == g else { return }
             p.orderOut(nil)
@@ -549,6 +556,7 @@ final class FloatingCard {
         p.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         p.isReleasedWhenClosed = false
+        p.hidesOnDeactivate = false
         p.ignoresMouseEvents = clickThrough
         return p
     }

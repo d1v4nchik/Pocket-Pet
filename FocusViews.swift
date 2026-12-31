@@ -109,12 +109,14 @@ struct FocusPillView: View {
     @ObservedObject var hub: FocusHub
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let theme = FocusTheme(dark: scheme == .dark), clock = hub.clock, width: CGFloat = hub.wide ? 144 : 124
+        let theme = FocusTheme(dark: scheme == .dark), clock = hub.clock, width: CGFloat = hub.wide ? 166 : 146
         HStack(spacing: 7) {
             Image(nsImage: hub.badge.image).interpolation(.none)
             FocusTime(clock: clock).font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             FocusIcon(symbol: clock.running ? "pause.fill" : "play.fill", help: clock.running ? "Pause" : clock.waiting ? "Start the next round" : "Carry on") { hub.playPause() }
+                .padding(.trailing, -5)
+            FocusIcon(symbol: "stop.fill", help: "Stop: puts the timer and the tasks away") { hub.stop() }
         }
         .padding(.leading, 11).padding(.trailing, 6)
         .frame(width: width, height: 38)

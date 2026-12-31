@@ -14,6 +14,7 @@ final class FocusHub: ObservableObject {
     var listArea = CGRect.null                          // where the tasks are in their window: dragging there moves a task, not the window
     private var live = false                            // the app is running, not just drawing a picture of itself
     private var alarm: Timer?
+    private static let patience = 15 * 60.0             // how long the timer stays when the next round isn't started
     private var reading = false                         // the pets were sat down for the round that's on
     private let pill = FloatingCard()
     private var pillWide: Bool?                         // the width it's up in; nil: it's not up
@@ -35,7 +36,13 @@ final class FocusHub: ObservableObject {
     /// Called once the app is up: picks up a timer that was running when it closed.
     func start() {
         live = true
-        change { $0.clean($1) }
+        // a round that was left paused or waiting a while ago isn't something you started now, so nothing shows up for it
+        let last = world.defaults.object(forKey: "focusChanged") as? Date ?? .distantPast
+        change { b, now in
+            b.clean(now)
+            if b.clock.active && !b.clock.running && now.timeIntervalSince(last) > Self.patience { b.stop(now) }
+        }
+        if !clock.active { world.defaults.set(false, forKey: "focusTasksOpen") }        // they come and go with the timer
         if world.defaults.bool(forKey: "focusTasksOpen") { tasks.show() }
         let nc = NSWorkspace.shared.notificationCenter
         // a flow has no end, so it doesn't count the night your Mac slept through
@@ -51,22 +58,26 @@ final class FocusHub: ObservableObject {
 
     /// Every change goes through here: it's saved, the next wake-up is set, and the pets and the windows follow.
     func change(_ edit: (inout StudyBook, Date) -> Void) {
-        let now = Date()
+        let now = Date(), was = clock.active
         var b = book
         let ended = b.advance(now)
         edit(&b, now)
         if b != book { book = b }
         guard live else { return }
         if let data = try? JSONEncoder().encode(b) { world.defaults.set(data, forKey: "focusBook") }
+        world.defaults.set(now, forKey: "focusChanged")
         alarm?.invalidate()
-        alarm = clock.ends.map { end in
-            let t = Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in self?.change { _, _ in } }
+        // the end of this round or break; or, with the next round waiting for you, the moment to stop waiting
+        alarm = (clock.waiting ? now.addingTimeInterval(Self.patience) : clock.ends).map { end in
+            let t = Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in self?.change { b, now in if b.clock.waiting && now >= end { b.stop(now) } } }
             t.tolerance = 0.2
             RunLoop.main.add(t, forMode: .common)
             return t
         }
         if ended != nil { world.synth.play("chime") }
         petsRead()
+        // the tasks window comes with the timer when you start, and both go when you stop
+        if clock.active != was { world.defaults.set(clock.active, forKey: "focusTasksOpen") }
         show()
         world.ui.refresh()
     }
@@ -136,7 +147,7 @@ final class FocusHub: ObservableObject {
                 pillAt = tip
                 pill.show(FocusPillView(hub: self), tip: tip, below: below, until: .infinity)
             }
-        } else if pillWide != nil { pillWide = nil; pill.hide() }
+        } else { pillWide = nil; pill.hide(fade: false) }        // at once, and also when it shouldn't have been up
         if world.defaults.bool(forKey: "focusTasksOpen") && !world.sharing { tasks.show() } else { tasks.hide() }
     }
     /// The timer needs room for hours.
@@ -199,6 +210,7 @@ final class FocusPanel {
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         p.grip = grip
         p.isReleasedWhenClosed = false
+        p.hidesOnDeactivate = false
         panel = p
         home = (UserDefaults.standard.array(forKey: name + "At") as? [Double]).map { CGPoint(x: $0[0], y: $0[1]) }
         // held by its top left corner, so nothing jumps in the moment before the window has its new size
