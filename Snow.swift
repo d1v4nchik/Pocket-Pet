@@ -91,7 +91,9 @@ final class SnowDay {
     private struct Fleck { var x: Double, up: Double, vx: Double, vy: Double, life: Double, big: Bool }
     static let high = 58, sizes = [8.0, 6, 5]
     /// How long it's there from the moment it falls, and how long it then takes to melt.
-    static let stays = 600.0, melting = 50.0
+    static let stays = trial ?? 600, melting = 50.0
+    /// `--snow 30`: only stays 30 seconds, for watching it leave.
+    private static let trial = CommandLine.arguments.firstIndex(of: "--snow").flatMap { i in CommandLine.arguments.dropFirst(i + 1).first.flatMap(Double.init) }
     private var leaves = 0.0                                         // by the real clock: the app's own nearly stops while the pets are hidden or the Mac sleeps
     private static var clock: Double { Date().timeIntervalSinceReferenceDate }
     private var melts = SnowDay.melting                              // quicker when it's cleared away by hand
@@ -174,7 +176,7 @@ final class SnowDay {
         }
         worn = [Double](repeating: 0, count: wide)
         back = SnowPicture(wide, Self.high); front = SnowPicture(wide, 22)
-        melts = Self.melting; leaves = Self.clock + Self.stays
+        melts = Self.melting; leaves = Self.clock + Self.stays; nextLook = 0
         stage = .play; t = 0; stageT = 0; bits = 0; balls = []; ball = nil; seats = [:]; dirty = true; flecks = []
         flying = nil; tossed = nil; worker = nil; lastWorker = nil
         for p in w.pets where p.species == .turtle { _ = seat(p) }        // slow: it gets the patch nearest to it
@@ -216,8 +218,8 @@ final class SnowDay {
         if t > nextLook {                                              // the Dock came or went, the switch was turned off
             nextLook = t + 1
             guard w.seasonalLooks else { stop(); return }
-            if stage != .melt && Self.clock > leaves {                 // time's up, whatever they had got to; nobody looking: gone at once
-                if shown { tossed = nil; flying = nil; if let r = ball?.r { ball?.up = r }; next(.melt); return } else { stop(); return }
+            if stage != .melt && Self.clock > leaves {                 // time's up, whatever they had got to; gone at once if nobody's looking or the screen was off (nothing runs then) till long after
+                if shown && Self.clock < leaves + Self.melting { tossed = nil; flying = nil; if let r = ball?.r { ball?.up = r }; next(.melt); return } else { stop(); return }
             }
             let fl = w.floorY(point(start), floor)
             if abs(fl - floor) > 1 {
@@ -236,7 +238,7 @@ final class SnowDay {
         case .melt:
             dirty = true
             windows.forEach { $0.panel.alphaValue = CGFloat(clamp((melts - stageT) / min(5, melts * 0.4), 0, 1)) }
-            if stageT > melts { stop(); return }
+            if stageT > melts || !shown { stop(); return }
         }
         // everyone's off doing something else: it waits a while, then lies there as it is
         if busy && here.isEmpty && t > 20 { if stageT > 120 { ball = nil; next(.rest) } }
