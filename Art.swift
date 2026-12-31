@@ -353,7 +353,9 @@ struct Canvas {
     }
 
     /// Clothes and things: every colour that isn't the pet's own, and plain white (a pet's white fur is `body` or `belly`).
-    private static let propCells: [Bool] = (0...255).map { $0 == Int(Col.white.rawValue) || ($0 > Int(Col.propLine.rawValue) && $0 != Int(Col.whisker.rawValue)) }
+    private static let propCells: [Bool] = (0...255).map { i in
+        i == Int(Col.white.rawValue) || (i > Int(Col.propLine.rawValue) && ![Col.whisker, .smear, .smearFaint].contains { Int($0.rawValue) == i })
+    }
 
     /// The very last step for a drawing of a pet: lines that touch clothes or a prop go back to the usual dark one, so only
     /// the pet itself has the line that matches its coat.

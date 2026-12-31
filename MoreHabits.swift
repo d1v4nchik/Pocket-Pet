@@ -290,7 +290,7 @@ func drawOtherHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, c
         finSplash(&c, cx, g, k)
     case .goose:
         // growing there, in its beak, and left on the ground for you
-        if k < 1.1 { c.grounded(ease(k, 0, 0.8), tall: 9) { drawFlower(&$0, cx + 14, g) } }
+        if k < 1.1 { c.grounded(ease(k, 0, 0.8), tall: 9) { drawFlower(&$0, cx + 19, g) } }
         else if k < 7.1 { let at = (x: a.headX + 7, y: min(g, ey + 5)); drawFlower(&c, at.x, at.y); return at }
         else { c.grounded(1 - ease(k, 8.4, 9.3), tall: 4) { drawPicked(&$0, cx + 11, g) } }
     case .redPanda:
@@ -496,7 +496,7 @@ func drawOtherHabitLeft(_ c: inout Canvas, _ sp: Species, _ h: HabitLeft, cx: In
         drawTeacup(&c, cx, g, shown: min(there(k, 0...0.5, 8.5...9.5), out))
         return age < 0.7
     case .goose:
-        if k < 1.1 { c.grounded(min(ease(k, 0, 0.8), out), tall: 9) { drawFlower(&$0, cx + 14, g) }; return age < 0.7 }
+        if k < 1.1 { c.grounded(min(ease(k, 0, 0.8), out), tall: 9) { drawFlower(&$0, cx + 19, g) }; return age < 0.7 }
         guard let at = h.loose else { c.grounded(min(1 - ease(k, 8.4, 9.3), out), tall: 4) { drawPicked(&$0, cx + 11, g) }; return age < 0.7 }
         // it drops the flower, which lies there a moment
         let fall = min(1, age / 0.3)

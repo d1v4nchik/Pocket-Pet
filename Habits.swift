@@ -237,7 +237,7 @@ func drawHabit(_ c: inout Canvas, _ sp: Species, _ p: Pose, _ a: Anchors, cx: In
     switch sp {
     case .goose:
         guard k > 0.4 && k < 6.6 else { return nil }
-        for y in (g - 2)...g { for x in (cx - 5)...(cx + 5) where c.get(x, y) == Col.feet.rawValue { c.set(x, y, .clear) } }
+        for y in (g - 2)...g { for x in (cx - 5)...(cx + 5) where [Col.feet, .beakDark].contains(where: { $0.rawValue == c.get(x, y) }) { c.set(x, y, .clear) } }
         c.rect(cx - 1, g - 2, 1, 2, .feet); c.hline(cx - 1, cx + 1, g, .feet)
         c.hline(cx + 3, cx + 5, g - 3, .feet); c.set(cx + 5, g - 4, .feet)                                 // the other foot, tucked up in its feathers
     case .parrot:

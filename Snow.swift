@@ -778,7 +778,7 @@ extension Pet {
         case .dig: down(); p.eyes = .closed; p.headDX = Int(k / 0.12) % 2
         case .bathe: p.stance = .sit; p.eyes = .closed; p.arm = Int(k / 0.11) % 2 == 0 ? .raised : .rest; p.headDY = Int(k / 0.4) % 2 * 3
         case .slide:
-            if species == .goose { p.stance = .lie; p.flop = true; p.eyes = .happy } else { p.tilt = -0.06; p.eyes = .happy; p.mouth = k < 1 ? .open : .closed }
+            if species == .goose { p.stance = .lie; p.headDX = 4; p.headDY = 7; p.eyes = .happy } else { p.tilt = -0.06; p.eyes = .happy; p.mouth = k < 1 ? .open : .closed }
         case .tunnel: p.stance = .crouch
         case .tuck: p.stance = k < snowing.long * 0.6 ? .squash : .stand; p.eyes = .happy
         case .taste:                                                   // catching flakes on its long tongue

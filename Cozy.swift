@@ -344,7 +344,7 @@ func drawSip(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, _ pet: (inout
     let a = pet(&c, q)
     let alone = c, x = cx + from - 3, y = c.h - 8
     drawSnack(&c, x, y, p.outfit, tip: strawTip(p.outfit, x, y, mouth: (cx + mouth.0, mouth.1), p.sip, held: false)?.tip, flow: p.steam)
-    dipIn(&c, alone, p.outfit, y)
+    dipIn(&c, alone, p.outfit, sp == .goose ? y - 2 : y)               // the tip of its beak goes down into the cream
     // its line only over the pet: the whole drawing gets its outer one at the very end
     for i in c.px.indices where alone.px[i] == 0 && c.px[i] == Col.outline.rawValue { c.px[i] = 0 }
     return a
@@ -361,6 +361,11 @@ private func dipIn(_ c: inout Canvas, _ pet: Canvas, _ o: Outfit, _ y: Int) {
     } }
 }
 
+/// The goose's beak while it drinks: it opens on the way, stays open down in the drink, and shuts round a straw.
+private func gooseGapes(_ p: Pose) -> Bool {
+    p.sip > sipSteps / 2 && (p.outfit.drink?.straw == nil || p.sip < sipSteps)
+}
+
 /// Its head on the way to a cup on the floor, less far when there's a straw.
 private func bow(_ q: inout Pose, _ sp: Species) {
     guard let cup = q.outfit.drink else { return }
@@ -368,6 +373,7 @@ private func bow(_ q: inout Pose, _ sp: Species) {
     func part(_ d: Int) -> Int { Int((Double(d) * k).rounded()) }
     switch sp {
     case .goose: q.headDX = part(straw ? 2 : 3); q.headDY = part(straw ? 9 : cup == .teacup ? 15 : 13)
+        q.mouth = gooseGapes(q) ? .open : .closed
     case .giraffe: q.headDX = part(straw ? 3 : 6); q.headDY = part(straw ? 3 : cup == .teacup ? 8 : 6)
     case .parrot: q.headDX = part(straw ? 2 : 6); q.headDY = part(straw ? -2 : cup == .teacup ? 1 : 0)
     default: break
@@ -471,10 +477,11 @@ func drawCozy(_ out: inout Canvas, _ sp: Species, _ p: Pose, cx: Int, bare: Bool
         for x in [28, 29, 30, 34, 35, 36] { c.set(x, 50, .feet) }
         wrap(&c, left: Hem((37, 28), (39, 26), (43, 23), (47, 21), (50, 19)), right: Hem((37, 36), (39, 38), (43, 41), (47, 43), (50, 45)),
               open: (Hem((39, 31), (43, 29), (50, 27)), Hem((39, 33), (43, 35), (50, 37))))
-        let dip = min(3, p.sip / 2)                                           // it bows its long neck to the mug
+        let dip = p.outfit.drink?.straw == nil && p.outfit.drink != .teacup ? p.sip / 2 : min(3, p.sip / 2)                                           // it bows its long neck to the mug
         var h = Canvas(64, 52)
         h.sprite(28, 23 + dip, gooseFace, ["W": .body, "K": .eye, "B": .beak, "D": .beakDark])
         for y in (31 + dip)...36 { h.hline(30, 34, y, .body) }
+        if gooseGapes(p) { h.hline(31, 33, 30 + dip, .mouth); h.hline(31, 33, 31 + dip, .beakDark) }
         if [.closed, .happy, .half].contains(p.eyes) {
             for x in [29, 35] { h.set(x, 26 + dip, .body); h.hline(x == 29 ? 28 : 35, x == 29 ? 29 : 36, 27 + dip, .eye) }
         }

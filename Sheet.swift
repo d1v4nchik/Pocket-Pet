@@ -231,7 +231,6 @@ func renderSheet(_ path: String, only: String? = nil) {
         add(sanitize(sp.title), sp) { _ in }
         add("WALK", sp) { $0.stance = .walk; $0.phase = 1.2 }
         add("SIT", sp) { $0.stance = .sit; $0.tailUp = false }
-        if sp == .goose { add("FLOP", sp) { $0.stance = .lie; $0.flop = true }; add("FLOP BLINK", sp) { $0.stance = .lie; $0.flop = true; $0.eyes = .closed } }
         if sp == .goose { for r in GooseRest.allCases { add("REST \(r)".uppercased(), sp) { $0.stance = .sit; $0.rest = r } } }
         if sp == .fox { add("FRONT SIT", sp) { $0.stance = .sit; $0.frontSit = true }; add("FRONT BLINK", sp) { $0.stance = .sit; $0.frontSit = true; $0.eyes = .closed }
             for o in [0, -11, -30] { add("PEEK \(-o)", sp) { $0.stance = .sit; $0.peek = o } } }
@@ -249,7 +248,7 @@ func renderSheet(_ path: String, only: String? = nil) {
             let goose = sp == .goose
             add("PECK", sp) { $0.headDX = goose ? 4 : 3; $0.headDY = goose ? 24 : 9; $0.eyes = .closed }
             add("PREEN", sp) { $0.headDX = goose ? -2 : -3; $0.headDY = goose ? 11 : 2; $0.eyes = .closed }
-            add("SNACK", sp) { $0.stance = .sit; $0.prop = .popcorn; $0.headDX = goose ? 4 : 3; $0.headDY = goose ? 13 : 4; $0.eyes = .closed }
+            add("SNACK", sp) { $0.stance = .sit; $0.prop = .popcorn; $0.headDX = goose ? 4 : 3; $0.headDY = goose ? 11 : 4; $0.eyes = goose ? .open : .closed }
             add("GAZE", sp) { $0.eyes = .up; $0.headDY = -2 }
             add("FLY", sp) { $0.stance = .fly; $0.arm = .raised }
             add("FLY 2", sp) { $0.stance = .fly; $0.arm = .down }

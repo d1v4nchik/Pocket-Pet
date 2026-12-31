@@ -1291,7 +1291,7 @@ final class Pet {
                 if chance(0.4) && !inPlace { facing = -facing; turnAt = t }
             }
         case .pose where species == .goose:
-            // flopped out, content: a little heart floats up from in front of its face now and then
+            // sat low, content: a little heart floats up from in front of its face now and then
             if actT > 1 && chance(dt * 0.4) {
                 spawn(.softHeart, Double(head.x) + Double(facing) * 7, Double(head.y) - 2, vx: Double(facing) * rnd(0.4, 1.0), vy: -rnd(2.2, 3.2), life: rnd(1.6, 2.2))
             }
@@ -1363,7 +1363,7 @@ final class Pet {
             case ..<0.87: act = .hop; actDur = 1.3; hopV = 320 * s / 4
             case ..<0.92: act = .gaze; actDur = rnd(1.5, 3)
             default:
-                if species == .goose && chance(0.45) { act = .pose; actDur = rnd(8, 16) }    // flops out flat on its belly
+                if species == .goose && chance(0.45) { act = .pose; actDur = rnd(8, 16) }    // sits low and cosy
                 else { act = .stand; actDur = rnd(2, 5) }
             }
         case .cat:
@@ -2878,7 +2878,7 @@ final class Pet {
             if outfit.drink != nil {                       // a drink: no munching, a sip now and then
                 p.sip = stillness == 2 ? 0 : Int((sipping * Double(sipSteps)).rounded())
                 p.steam = stillness == 2 ? 0 : Int(popT * 3)
-                p.eyes = p.sip > sipSteps / 2 ? .happy : blink ? .closed : .up
+                p.eyes = species == .goose && p.sip > 0 ? .open : p.sip > sipSteps / 2 ? .happy : blink ? .closed : .up
                 break
             }
             let cyc = popT.truncatingRemainder(dividingBy: 3.4)
@@ -2888,7 +2888,7 @@ final class Pet {
                 if cyc < 1.0 { p.mouth = Int(cyc * 6) % 2 == 0 ? .open : .closed }
             } else if cyc < 2.45 {
                 switch species {
-                case .goose: p.headDX = 4; p.headDY = 13; p.eyes = .closed
+                case .goose: p.headDX = 4; p.headDY = 11; p.eyes = .open; p.mouth = .open        // its open beak in it
                 default: p.arm = .scoop
                 }
                 if species == .sheep { p.mouth = Int(cyc * 6) % 2 == 0 ? .open : .closed }
@@ -3465,15 +3465,18 @@ final class Pet {
         }
     }
 
+    /// The goose's neck going down as it settles, and up again before it gets up.
+    var settling: Double { max(0, min(1, actT / 0.7, (actDur - actT) / 0.5)) }
+
     func idlePose(_ p: inout Pose) {
         let blink = t < blinkUntil
         if act == .habit { habitPose(&p, blink: blink); return }
         switch family {
         case .bird:
             switch act {
-            case .sit: p.stance = .sit; p.bob = 0; p.rest = gooseRest
+            case .sit: p.stance = .sit; p.bob = 0; p.rest = gooseRest; if species == .goose { p.settle = settling }
             case .vocal where species == .goose && gooseRest == .sky: p.stance = .sit; p.bob = 0; p.rest = .sky      // honking at the sky
-            case .pose: p.stance = .lie; p.flop = true; p.bob = 0; p.eyes = blink ? .closed : .open
+            case .pose: p.stance = .sit; p.rest = .loaf; p.settle = settling; p.bob = 0; p.eyes = blink ? .closed : .open
             case .preen:
                 if species == .goose { p.headDX = -2; p.headDY = 11 + Int(mt / 0.3) % 2 } else { p.headDX = -3; p.headDY = 2 + Int(mt / 0.3) % 2 }
                 p.eyes = .closed

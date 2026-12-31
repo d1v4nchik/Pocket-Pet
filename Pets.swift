@@ -65,8 +65,8 @@ struct Pose {
     var onBook = false       // study mode: dozing with its head on the book (otherwise the book is in front of it)
     var frontSit = false     // the fox: sitting facing you (its picture pose)
     var rest: GooseRest? = nil     // the goose: how it's resting (GooseRest.swift)
+    var settle = 1.0               // ... and how far down into that its neck is (0 still up)
     var peek: Int? = nil     // the fox: peeking round the side of the screen, how far out it is (FoxPeek.swift)
-    var flop = false         // the goose: flopped out flat on its belly, chin on the ground (its picture pose)
     var twirl = 0.0          // dancing: how far round it has spun on the spot (radians, 0 facing the usual way)
     var bow = 1.0            // stretching: how far into it, 0 stood up, 1 chest on the floor; below 0 its rump goes down instead (-1: about to sit)
     var low = 0              // ... and how far its legs are still folded (rows), getting up off the floor
@@ -122,6 +122,7 @@ struct Anchors {
     var ratHead = 0            // Pip: it wears its own little hats, pulled this many rows down over its head
     var hatDrop = 0            // hats pulled down this much further (Pip facing you: down between its ears)
     var woolly = false         // Puff's big woolly head: it wears its own fitted outfits (PuffDress.swift)
+    var throat: (x: Double, y: Double, dx: Double, dy: Double, r: Double)? = nil     // the goose: a spot about halfway up its neck, which way the neck runs there, how thick it is
     var wideHead = false       // Maple's big round head with its ears on top: hats, flowers and headphones sized to it
 }
 
@@ -335,12 +336,12 @@ enum Species: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Its own colours. The line round it is a deep shade of its coat (whiskers too), like the giraffe's (the goose keeps the usual one); clothes and
+    /// Its own colours. The line round it is a deep shade of its coat (whiskers too), like the giraffe's (a warm brown for the white goose); clothes and
     /// things keep the usual dark line (Canvas.finishLines).
     var colors: [Col: UInt32] {
         switch self {
         case .goose:
-            return [.body: 0xffffff, .bodyShade: 0xdfe3ea, .wing: 0xeef1f5, .wingDark: 0xa9b3c1]
+            return [.body: 0xffffff, .bodyShade: 0xf0e6da, .wing: 0xfaf5ee, .wingDark: 0xcebeb0, .outline: 0x4a3230, .whisker: 0x4a3230]
         case .ginger:
             return [.body: 0xffa04a, .bodyShade: 0xe0823a, .mark: 0xdd7a2c, .belly: 0xfff1d8, .nose: 0xff9db4, .inner: 0xff9db4,
                     .outline: 0x80330c, .whisker: 0x80330c]
@@ -508,7 +509,7 @@ private func profileEye(_ c: inout Canvas, _ e: Eyes, _ ex: Int, _ ey: Int) {
     }
 }
 
-private func birdWing(_ c: inout Canvas, _ arm: Arm, cx: Int, r0: Int) {
+private func gooseWing(_ c: inout Canvas, _ arm: Arm, cx: Int, r0: Int) {
     switch arm {
     case .raised:
         c.region(cx, r0 - 6, [(-11, -10), (-12, -8), (-12, -6), (-11, -4), (-10, -2), (-9, 0), (-8, 1), (-7, 1), (-5, 0)], fill: .wing, edge: .wingDark)
@@ -516,122 +517,157 @@ private func birdWing(_ c: inout Canvas, _ arm: Arm, cx: Int, r0: Int) {
         c.region(cx, r0 + 3, [(-6, 3), (-7, 8), (-7, 10), (-6, 9), (-4, 5)], fill: .wing, edge: .wingDark)
     case .tap:
         c.region(cx, r0 + 3, [(-6, 3), (-7, 7), (-7, 8), (-6, 9), (-4, 10), (7, 11), (9, 11)], fill: .wing, edge: .wingDark)
-    case .down:
-        c.region(cx, r0 + 5, [(-6, 2), (-7, 2), (-7, 1), (-7, 0), (-6, -1), (-6, -2), (-5, -3), (-5, -4)], fill: .wing, edge: .wingDark)
-    default:
-        c.region(cx, r0 + 2, [(-6, 0), (-8, 2), (-9, 3), (-9, 3), (-8, 2), (-6, 0)], fill: .wing, edge: .wingDark)
+    case .down:                                            // beating down: the leaf swings below its belly line
+        c.region(cx, r0 + 3, [(-7, 1), (-10, 2), (-12, 1), (-13, 0), (-13, -2), (-13, -4), (-12, -6), (-11, -8)], fill: .wing, edge: .wingDark)
+    default: break
     }
 }
 
-/// Flopped out flat on its belly after sonik's drawing: chin on the ground looking at you, cheeks pink, its back
-/// rising to its tail, the legs stretched out behind with the feet turned up. Its little heart floats up now and then
-/// (`PKind.softHeart`, spawned while it lies there).
-/// Drawn facing right like the rest of the goose (facing left it's the picture exactly). The outline is part of the
-/// picture (drawn in the line colour that gets no second outline), so its one-cell staircase steps stay as drawn.
-/// K lines, W white, S cream shading, B beak, F feet, D the far foot, E eyes, P cheeks.
-private let gooseFlop = [
-    "........KK..........................",
-    ".......KWWK.........................",
-    "......KKWWWKKK......................",
-    "......KSWWWWWWKKK...................",
-    "......KSWWWWWWWWWKK.................",
-    ".....KSWWWWWWWWWWWWK................",
-    ".....KSWWWWWWWWWWWWWK...............",
-    "....KSWWWWWWWWWWWWWWWK..............",
-    "....KSWWWWWWWWWWWWWWWWKKKKKKK.......",
-    "....KSWWWWWWWWWWWWWWWKWWWWWWWKK.....",
-    "....KSWWWWWWWWWWWWWWWWWWWWWWWWWK....",
-    "..KKKSSWWWWWWWWWWWWWWWWWWWWWWWWWK...",
-    ".KFFFKSWWWKKKKWWWWWWWWWWWWWWWWWWK...",
-    "KFFFFKSSKKWWWWWWWWWWWWWWWWWWWWWWWK..",
-    "KKKKKDKKSWWWWWWWWWWKWWWWWWEWWWWEWK..",
-    ".....KKSSSWWWWWWWKSSKWWWWWEWWWWEWK..",
-    ".......KKSSSSSSSKKKKKWWWWPPWBBBPPK..",
-    ".........KKKKKKK....KKWWWWSBBBBBK...",
-    ".....................KKSSSSBBBBBBK..",
-    ".......................KKKKKKKKKK...",
-]
+/// The goose's body, row by row from its tail down (columns from its tail): deep and round at the chest, the back running
+/// level to a small tail. It's the same in everything it does; only its legs and its neck move.
+private let gooseStanding = [(0, 1), (0, 3), (1, 19), (2, 20), (3, 21), (4, 21), (5, 21), (6, 21), (7, 20), (9, 19), (11, 17)]
+private let gooseSitting = [(0, 1), (0, 3), (1, 19), (2, 20), (3, 21), (3, 21), (4, 21), (4, 21), (5, 21), (6, 20)]
+private let gooseHead = [(2, 4), (1, 5), (0, 6), (0, 6), (1, 5)]
 
-private func drawGooseFlop(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
-    let ox = cx - 21, oy = c.h - gooseFlop.count
-    c.sprite(ox, oy, gooseFlop, ["K": .whisker, "W": .body, "S": .bellyShade, "B": .beak, "F": .feet, "D": .beakDark,
-                                 "E": .eye, "P": .blush])
-    let ey = oy + 14
-    for ex in [ox + 26, ox + 31] {
-        switch p.eyes {
-        case .closed, .half:                                   // a blink: little flat lines, low on the face
-            c.set(ex, ey, .body); c.set(ex, ey + 1, .eye); c.set(ex + (ex == ox + 26 ? -1 : 1), ey + 1, .eye)
-        case .happy:
-            c.set(ex, ey, .body); c.set(ex, ey + 1, .body)
-            c.set(ex - 1, ey + 1, .eye); c.set(ex, ey, .eye); c.set(ex + 1, ey + 1, .eye)
-        default: break
-        }
+/// Where its neck goes from its chest: two points it bends round, and where it meets the head.
+private struct GooseNeck {
+    var a: (Double, Double), b: (Double, Double), end: (Double, Double)
+    static let up = GooseNeck(a: (3.4, -5), b: (-2.6, -7), end: (2.4, -12.2))
+    static let grazing = GooseNeck(a: (4.5, -2.6), b: (9, -0.6), end: (10.2, 8.6))
+    static let folded = GooseNeck(a: (3, -1), b: (0.5, -3), end: (0.6, -5))
+    static let overCup = GooseNeck(a: (2.5, -8), b: (7.5, -8), end: (6.4, -4.2))
+
+    func toward(_ o: GooseNeck, _ k: Double) -> GooseNeck {
+        func mix(_ p: (Double, Double), _ q: (Double, Double)) -> (Double, Double) { (p.0 + (q.0 - p.0) * k, p.1 + (q.1 - p.1) * k) }
+        return GooseNeck(a: mix(a, o.a), b: mix(b, o.b), end: mix(end, o.end))
     }
-    return Anchors(headX: ox + 28, headTop: oy + 9, headW: 11, eyes: [(ox + 26, ey), (ox + 31, ey)], profile: false,
-                   neck: (ox + 28, oy + 17))
 }
 
 /// Long-necked goose, side view facing right.
-private func drawGoose(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
-    if p.flop && p.stance == .lie { return drawGooseFlop(&c, p, cx: cx) }
-    if let r = p.rest, p.stance == .sit, p.prop == .none { return drawRestingGoose(&c, p, cx: cx, r) }
+private func drawGoose(_ c: inout Canvas, _ pose: Pose, cx: Int) -> Anchors {
+    var p = pose
     let g = c.h - 2
     let st = p.stance
     let sitting = st == .sit || st == .lie || st == .curl
     let airborne = st == .fly || st == .held || st == .umbrella || st == .leap
-    let legLen = st == .squash ? 1 : 3
-    let bb = sitting ? g : (airborne ? g - 5 : g - legLen - 1)
-    let r0 = bb - 10 + p.bob
+    var skyward = false
+    if let r = p.rest, st == .sit, p.prop == .none {
+        switch r {
+        case .plump: p.headDY += Int((3 * p.settle).rounded())
+        case .loaf: p.headDY += Int((8 * p.settle).rounded())
+        case .chin: p.headDX -= p.settle > 0.5 ? 1 : 0; p.headDY += Int((12 * p.settle).rounded()); if p.settle >= 1 { p.eyes = .closed }
+        case .sky: skyward = true; p.mouth = .open
+        }
+    }
+    let body = sitting ? gooseSitting : gooseStanding
+    let legLen = sitting ? 0 : st == .squash ? 1 : 3
+    let bb = airborne ? g - 5 : g - legLen
+    let ox = cx - 14, top = min(bb + (sitting ? 0 : p.bob), g) - body.count + 1
 
+    // legs, the far one darker; tucked away under it when it's down
     if st == .fly {
-        c.hline(cx - 7, cx - 5, bb + 1, .feet)
-        c.hline(cx - 4, cx - 2, bb + 1, .feet)
+        c.hline(cx - 9, cx - 6, bb, .beakDark); c.hline(cx - 6, cx - 3, bb + 1, .feet)
     } else if !sitting {
-        for (i, lx) in [cx - 3, cx + 1].enumerated() {
+        for (i, lx) in [cx - 5, cx].enumerated() {
+            let col: Col = i == 0 ? .beakDark : .feet
             if airborne {
-                let len = (Int(p.phase) % 2 == i) ? 4 : 3
-                for yy in (bb + 1)...(bb + len) { c.set(lx, yy, .feet) }
-                c.set(lx + 1, bb + len, .feet)
+                let len = Int(p.phase) % 2 == i ? 4 : 3
+                for y in (bb + 1)...(bb + len) { c.set(lx, y, col) }
+                c.set(lx + 1, bb + len, col)
             } else {
-                let sv = st == .walk ? sin(p.phase + (i == 0 ? 0 : .pi)) : 0
-                let lifted = sv > 0.5
-                let fx = lx + Int((sv * 1.2).rounded())
-                let footY = lifted ? g - 1 : g
-                if footY - 1 >= bb + 1 { for yy in (bb + 1)...(footY - 1) { c.set(lx, yy, .feet) } }
-                c.hline(fx, fx + 2, footY, .feet)
+                var dx = 0, lift = 0
+                if st == .walk {
+                    let turn = p.phase / (2 * Double.pi) + (i == 0 ? 0 : 0.5), at = turn - turn.rounded(.down)
+                    dx = Int((at < 0.5 ? 2 - 8 * at : 8 * at - 6).rounded()); lift = at > 0.55 && at < 0.95 ? 1 : 0
+                }
+                let foot = g - lift, from = min(foot, top + body.count)
+                for y in from...foot { c.set(lx + Int((Double(dx) * Double(y - from + 1) / Double(foot - from + 1)).rounded()), y, col) }
+                c.hline(lx + dx, lx + dx + 2, foot, col)
             }
         }
     }
 
-    let w = st == .squash ? 1 : 0
-    c.hline(cx - 12, cx - 11, r0 - 1, .body)
-    c.hline(cx - 12 - w, cx - 6, r0, .body)
-    c.hline(cx - 11 - w, cx - 8, r0 + 1, .body)
-    let body: [(Int, Int)] = [(-5, 3), (-7, 5), (-8, 6), (-9, 7), (-9, 7), (-9, 7), (-9, 7), (-9, 7), (-9, 7), (-8, 6), (-6, 4)]
-    for (i, sp) in body.enumerated() { c.hline(cx + sp.0 - w, cx + sp.1 + w, r0 + i, i >= 9 ? .bodyShade : .body) }
+    for (i, r) in body.enumerated() {
+        c.hline(ox + r.0, ox + r.1, top + i, i >= body.count - 2 ? .bodyShade : .body)
+        if i > 3 && i < body.count - 2 { c.set(ox + r.0, top + i, .bodyShade) }
+    }
 
     if p.prop == .laptop { drawLaptop(&c, lx: cx + 9, g: g) }
     if p.prop == .popcorn { drawPopcorn(&c, bx: cx + 9, g: g) }
-    if p.prop == .calendar { drawCalendar(&c, x: cx + 8, y: r0 + 1) }
+    if p.prop == .calendar { drawCalendar(&c, x: cx + 8, y: top) }
     if p.prop == .book { drawBook(&c, x: cx + 1, y: c.h - 7, turn: p.turn) }
-    if p.prop == .glass { drawGlass(&c, x: cx + 9, y: r0 + 2) }
-    birdWing(&c, p.arm, cx: cx, r0: r0)
+    if p.prop == .glass { drawGlass(&c, x: cx + 9, y: top + 1) }
 
-    let hx = cx + 3 + p.headDX
-    let ht = r0 - 15 + p.headDY
-    let nby = r0 + 1
-    c.thick(cx + 3, nby, hx + 1, ht + 4 <= nby ? ht + 3 : ht + 1, 3, .body)
-    c.spans(hx, ht, [(1, 4), (0, 5), (0, 5), (0, 5), (0, 4)], .body)
-    if p.mouth != .closed {
-        c.hline(hx + 6, hx + 8, ht + 1, .beak); c.hline(hx + 6, hx + 7, ht + 2, .beak)
-        c.set(hx + 6, ht + 3, .mouth); c.hline(hx + 6, hx + 7, ht + 4, .beak)
-    } else {
-        c.hline(hx + 6, hx + 8, ht + 2, .beak); c.hline(hx + 6, hx + 7, ht + 3, .beakDark)
+    // its neck: a soft S, wide where it grows out of its chest and back. The further down its head goes the more it bends,
+    // forward to the ground or folded back over its chest.
+    let down = p.headDY <= 0 ? Double(p.headDY) : Double(p.headDY) - 5 * min(1, Double(p.headDY) / 12)
+    let out = min(1, max(0, Double(p.headDX + 1) / 4)), deep = min(1, max(0, down) / 19)
+    var slim = 0.0
+    var neck = GooseNeck.up.toward(.folded, min(1, max(0, down) / 7.2)).toward(GooseNeck.up.toward(.grazing, deep), out)
+    if sitting && out > 0.5 {                              // eating or drinking from what's in front of it: arched over it
+        let bend = min(1, max(0, down) / 7)
+        neck = GooseNeck.up.toward(.overCup, bend); slim = 0.8 * bend
     }
-    profileEye(&c, p.eyes, hx + 3, ht + 1)
-    if p.blush { c.hline(hx + 3, hx + 4, ht + 3, .blush) }
-    return Anchors(headX: hx + 2, headTop: ht, headW: 6, eyes: [(hx + 3, ht + 1)], profile: true, neck: (hx + 2, ht + 5),
-                   hatDX: p.headDY >= 9 ? 2 : 0)
+    neck.end = (GooseNeck.up.end.0 + Double(p.headDX) + 4 * deep * deep * out, GooseNeck.up.end.1 + down)
+    if down <= 0 { neck.b.1 += down * 0.7; neck.b.0 += Double(p.headDX) * 0.6 }
+    neck.end.1 += sitting ? Double(p.bob) : 0
+    let jx = Double(ox) + 17.2, jy = Double(top) + 4.6
+    let hx = Int((jx + neck.end.0 - 2.7).rounded()), ht = min(g - 4, Int((jy + neck.end.1 - 3.2).rounded()))
+    let ex = Double(hx) + 2.7, ey = Double(ht) + 3.2
+    var throat = (x: 0.0, y: 0.0, dx: 0.0, dy: 0.0, r: 0.0), was = (x: jx, y: jy)
+    for i in 0...40 {
+        let t = Double(i) / 40, u = 1 - t, w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t
+        let x = w0 * jx + w1 * (jx + neck.a.0) + w2 * (jx + neck.b.0) + w3 * ex
+        let y = w0 * jy + w1 * (jy + neck.a.1) + w2 * (jy + neck.b.1) + w3 * ey
+        let r = 4 - 1.95 * min(1, t * (1.5 + 1.7 * slim))
+        if i <= 25, i <= 8 || hypot(x - ex, y - ey) > 5.4 {           // halfway up, or lower when its head comes down near it
+            let n = max(0.01, hypot(x - was.x, y - was.y))
+            throat = (x, y, i == 0 ? 0 : (x - was.x) / n, i == 0 ? -1 : (y - was.y) / n, r)
+        }
+        was = (x, y)
+        for yy in Int((y - r).rounded(.up))...Int((y + r).rounded(.down)) where yy <= g {
+            let half = max(0, r * r - (Double(yy) - y) * (Double(yy) - y)).squareRoot()
+            let l = Int((x - half).rounded(.up)), rr = Int((x + half).rounded(.down))
+            if l <= rr { c.hline(l, rr, yy, sitting && yy == g ? .bodyShade : .body) }
+        }
+    }
+    if sitting && down > 5.5 && out < 0.5 { throat = (Double(hx) + 2.7, Double(ht) + 6.4, 0, -1, 3.3) }        // tucked in: straight round it under its chin
+    if down < 3, let l = ((ox + 10)...(ox + 20)).first(where: { c.get($0, top) != 0 }) {      // rounded off where it meets its back
+        c.hline(l - 2, l - 1, top + 1, .body); c.set(l - 1, top, .body)
+    }
+
+    // the wing: a long leaf from its shoulder, coming to a point by its tail
+    if p.arm == .rest {
+        let wing = [(8, 14), (4, 16), (1, 17), (3, 17), (6, 16), (9, 14)]
+        for (i, r) in wing.enumerated() {
+            for x in r.0...r.1 {
+                let edge = i > 0 && (i == wing.count - 1 || x < wing[i + 1].0 || x > wing[i + 1].1 || x == r.1 && i > 1)
+                c.set(ox + x, top + 2 + i, edge ? .wingDark : .wing)
+            }
+        }
+    } else { gooseWing(&c, p.arm, cx: cx, r0: top - 1) }
+
+    // its head, always the same one
+    c.spans(hx, ht, gooseHead, .body)
+    if sitting && down > 5.5 && out < 0.5 && ht + 5 <= g { c.hline(hx + 1, hx + 5, ht + 5, .bodyShade) }        // chin on its chest
+    if skyward {
+        for (x, y) in [(5, -1), (6, -1), (6, -2), (7, -2), (7, -3)] { c.set(hx + x, ht + y, .beak) }
+        c.set(hx + 7, ht, .mouth)
+        for (x, y) in [(7, 1), (8, 0), (8, 1), (9, 0)] { c.set(hx + x, ht + y, .beakDark) }
+    } else if p.mouth != .closed {
+        c.hline(hx + 7, hx + 9, ht + 1, .beak); c.hline(hx + 7, hx + 8, ht + 2, .mouth); c.hline(hx + 7, hx + 8, ht + 3, .beakDark)
+    } else {
+        c.hline(hx + 7, hx + 9, ht + 2, .beak); c.hline(hx + 7, hx + 8, ht + 3, .beakDark)
+    }
+    if !p.phones { c.hline(hx + 3, hx + 4, ht + 3, .blush) }
+    switch p.eyes {
+    case .open, .up: c.set(hx + 4, ht + 1, .eye); c.set(hx + 4, ht + 2, .eye)       // looking up too: further over, the line round it swallows its eye
+    case .half: c.set(hx + 4, ht + 2, .eye)
+    case .closed, .angry: profileEye(&c, p.eyes, hx + 4, ht + 1)
+    default: profileEye(&c, p.eyes, hx + 3, ht + 1)                                    // the wider ones: clear of the line too
+    }
+    return Anchors(headX: hx + 3, headTop: ht, headW: 7, eyes: [(hx + 4, ht + 1)], profile: true, neck: (hx + 2, ht + 5),
+                   hatDX: p.headDY >= 9 ? 1 : 0, throat: throat)
 }
 
 // MARK: - Cats and the dalmatian
@@ -4243,35 +4279,6 @@ private func drawCurledNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ ht: I
     }
 }
 
-/// Neckwear on the goose dozing, side on, its head sunk down on its body so there's hardly any neck: from the nape down
-/// round under the cheek to the throat, and what hangs from it lying on its chest. `chin`: its chin on its chest
-/// (GooseRest.swift).
-private func drawDozingNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors, chin: Bool) {
-    let x0 = a.headX - 2, y0 = a.headTop, floor = c.h - 2                      // the top left of its head
-    let path = chin ? [(-1, 6), (0, 7), (1, 8), (2, 8), (3, 8), (4, 8), (5, 8), (6, 8)] : [(-1, 4), (0, 5), (1, 6), (2, 6), (3, 6), (4, 6), (5, 5)]
-    func wrap(_ thick: Int, _ col: Col, _ under: Col) {
-        for k in 0..<thick { for (dx, dy) in path where y0 + dy + k <= floor && c.get(x0 + dx, y0 + dy + k) != 0 {
-            c.set(x0 + dx, y0 + dy + k, k == thick - 1 ? under : col)
-        } }
-    }
-    let x = x0 + (chin ? 3 : 2), y = y0 + (chin ? 9 : 7)                       // where it hangs
-    switch n {
-    case .none: break
-    case .scarf:
-        wrap(3, .scarf, .berryDark)
-        pinOn(&c, x0 + (chin ? 1 : 0), y + 1, chin ? ["RR", "SS", "RR"] : ["RR", "RR", "SS", "RR"], ["R": .scarf, "S": .scarfStripe], strap: .scarf)
-    case .bowtie:
-        wrap(1, .ruby, .ruby)
-        pinOn(&c, x - 1, y, sideBow, bowMap)
-    case .bell:
-        wrap(1, .collar, .collar)
-        pinOn(&c, x, y, sideBell, bellMap, strap: .collar)
-    case .bandana:
-        wrap(2, .bandana, .bandana)
-        pinOn(&c, x - 1, y + 1, ["BBWBB", ".BBB.", "..B.."], ["B": .bandana, "W": .white], strap: .bandana)
-    }
-}
-
 /// Neckwear on a pet whose face is towards you: always a band that goes right round the neck, from one edge of it to the
 /// other, with whatever hangs from it in the middle, under the chin.
 private func drawFrontNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors, prop: Prop) {
@@ -4318,6 +4325,29 @@ private func drawFrontNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors, prop:
     }
 }
 
+/// Neckwear on the goose: a band straight across its long neck whichever way it bends, and whatever hangs from it at its throat.
+private func drawGooseNeck(_ c: inout Canvas, _ n: Neckwear, _ t: (x: Double, y: Double, dx: Double, dy: Double, r: Double)) {
+    let floor = c.h - 2
+    /// `from`, `to`: along the neck, toward its head; `wide`: past its sides.
+    func band(_ from: Double, _ to: Double, _ col: Col, wide: Double = 0) {
+        for y in max(0, Int(t.y) - 7)...min(floor, Int(t.y) + 7) { for x in max(0, Int(t.x) - 7)...min(c.w - 1, Int(t.x) + 7) {
+            let px = Double(x) - t.x, py = Double(y) - t.y, along = px * t.dx + py * t.dy, across = abs(px * t.dy - py * t.dx)
+            if along >= from && along < to && across <= t.r + 0.3 + wide { c.set(x, y, col) }
+        } }
+    }
+    let fx = Int((t.x - t.dy * t.r).rounded()), fy = Int((t.y + t.dx * t.r).rounded())          // its throat
+    switch n {
+    case .none: break
+    case .scarf:
+        band(-1.6, -0.5, .berryDark); band(-0.5, 1.6, .scarf, wide: 0.6)
+        let x = Int((t.x - t.dy * 0.8).rounded()) - 1, y = Int((t.y + t.dx * 0.8).rounded()) + 1
+        pinOn(&c, x, y, Array(["RRR", "RRR", "SSS", "RRR", "R.R"].prefix(max(0, floor - y + 1))), ["R": .scarf, "S": .scarfStripe], strap: .scarf)
+    case .bowtie: band(-0.5, 0.5, .ruby); pinOn(&c, fx - 1, fy - 1, sideBow, bowMap)
+    case .bell: band(-0.5, 0.5, .collar); pinOn(&c, fx - 1, fy + 1, sideBell, bellMap, strap: .collar)
+    case .bandana: band(-1, 1, .bandana); pinOn(&c, fx - 2, fy + 1, ["BBWB", "BBB.", ".B.."], ["B": .bandana, "W": .white], strap: .bandana)
+    }
+}
+
 func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     defer { if p.thinking { drawThinking(&c, p, a) } }
     let o = p.outfit
@@ -4334,6 +4364,13 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     }
     var neck = o.neck
     if a.woolly && neck != .none { drawPuffNeck(&c, neck, a); neck = .none }
+    if let t = a.throat {
+        let bare = c
+        drawGooseNeck(&c, neck, t); neck = .none
+        for (i, s) in gooseHead.enumerated() { for x in (hx - 3 + s.0)...(hx + 6) where bare.get(x, top + i) != 0 {       // never over its face
+            c.set(x, top + i, Col(rawValue: bare.get(x, top + i))!)
+        } }
+    }
     if !a.profile { drawFrontNeck(&c, neck, a, prop: p.prop); neck = .none }
     switch neck {
     case .none: break
@@ -4411,12 +4448,19 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             while d < 6 && c.get(x, top + d) == 0 { d += 1 }
             gap = min(gap, d)
         }
-        let top = (gap > 0 && gap < 6 ? top + gap : top) + a.hatDrop
-        c.hline(l, l + (a.profile ? 5 : 7), top - 1, .capTrim)
-        c.hline(l, l + (a.profile ? 4 : 6), top - 2, .cap)
+        let small = a.profile && a.headW == 7                     // the goose: down over its crown, no wider than its head
+        let top = (gap > 0 && gap < 6 ? top + gap : top) + a.hatDrop + (small ? 1 : 0)
+        c.hline(l, l + (small ? 4 : a.profile ? 5 : 7), top - 1, .capTrim)
+        c.hline(l, l + (small ? 3 : a.profile ? 4 : 6), top - 2, .cap)
         c.hline(l - 1, l + 3, top - 3, .cap)
         c.hline(l - 2, l + 1, top - 4, .cap)
         c.rect(l - 4, top - 4, 2, 2, .capTrim)
+        return
+    }
+    if a.profile && a.headW == 7 && o.hat == .santa {
+        // the goose's: pulled down over its crown, a shaded cuff so the white doesn't run into its white head, the tip flopping back
+        c.sprite(hx - 6, top - 5, ["....RRR...", "..RRRRRR..", "WWDRRRRRR.", "WWDDRRRRR.", "...WWWWWW.", "...CCCCCC."],
+                 ["R": .hatBand, "D": .santaDark, "W": .white, "C": .santaCuff])
         return
     }
     if a.woolly && o.hat != .none { if p.hatPlay == nil { drawPuffHat(&c, o.hat, a) }; return }        // in play: drawHatInPlay
@@ -4455,6 +4499,7 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             if shift != 0 && abs(shift) <= 3 { x0 += shift; seat() }
         }
     }
+    if a.profile && a.headW == 7 && ![.bow, .flower].contains(o.hat) { y0 += 1 }       // the goose: down snug on its small round head
     if a.hatDrop > 0 && o.hat == .flower { c.sprite(x0, y0 + 1, rows, ["W": .bowPink, "Y": .popYellow]); return }   // (white on white fur wouldn't show)
     c.sprite(x0, y0 + (o.hat == .bow ? 0 : a.hatDrop), rows, map)
 }
@@ -4595,7 +4640,6 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
     switch sp {
     case .goose:
         a = drawGoose(&c, p, cx: cx)
-        if p.flop && p.stance == .lie { p.outfit.neck = .none }       // chin on the ground: no neck to put it on
         if p.rest == .chin && p.outfit.glasses == .round { p.outfit.glasses = .none }   // dozing: round ones come off
     case .parrot: a = drawParrot(&c, p, cx: cx); p.phones = false          // it wears its own, fitted round its head
         if p.nightcap { p.nightcap = false; p.outfit.hat = .none }                 // the nightcap too
@@ -4668,9 +4712,6 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
     if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
     if sp == .rat && a.profile { p.outfit.neck = .none }           // drawn to fit already
     if sp == .parrot { p.outfit.neck = .none }                     // drawn already, under its head
-    if sp == .goose && (p.rest == .chin || p.asleep && p.headDY >= 9) {
-        drawDozingNeck(&c, p.outfit.neck, a, chin: p.rest == .chin); p.outfit.neck = .none
-    }
     if sp == .redPanda && p.stance == .curl { p.outfit.neck = .none }   // curled up asleep: its face is where the collar would go
     if sp == .turtle && a.profile && p.outfit.neck != .none {
         drawTortoiseNeck(&c, p.outfit.neck, a.neck)               // its neck sticks out sideways: wrap it round
@@ -4972,7 +5013,7 @@ func drawParticle(_ c: inout Canvas, _ p: Particle) {
     let ix = Int(p.x.rounded()), iy = Int(p.y.rounded())
     switch p.kind {
     case .heart: c.sprite(ix - 2, iy - 2, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .heart])
-    case .softHeart: c.sprite(ix, iy, [".X", "XX"], ["X": .heartSoft])      // the flopped goose's, as sonik drew it: no outline
+    case .softHeart: c.sprite(ix, iy, [".X", "XX"], ["X": .heartSoft])      // the resting goose's, as sonik drew it: no outline
     case .confetti: c.set(ix, iy, [.confGold, .confPink, .confBlue, .confGreen][p.size & 3])
     case .paper:                    // a page of notes, turning over as it flutters down behind the pet
         let page = [["XXXXX", "XGGGX", "XXXXX", "XGGXX", "XXXXX"], [".XXXX", ".XGGX", "XXXX."], ["XXXXX"], ["XXXX.", "XGGX.", ".XXXX"]][(Int(p.life * 5) + p.size) & 3]
