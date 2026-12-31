@@ -365,20 +365,19 @@ final class Pet {
     /// A fullscreen app: four-legged pets get spooked, leap to the top edge and hang out there upside down.
     /// Bats always live up there, hanging.
     var ceilingMode: Bool { !isBird && (world.fullscreenUp || family == .bat) }
-    /// Its blanket's on in the Closet, so it sleeps under that too: how far it has come down onto it (0...1, below 0 slipping off), nil when it's not under one.
-    /// Only lying the right way up (the bat hangs, wrapped in it).
-    var blanketUp: Double? {
-        guard outfit.wrapped, family == .bat || (edge == 0 && onFloor), riding == nil, !inAir else { return nil }
-        switch mode {
-        case .sleeping, .catnap:
-            return modeT < blanketFrom ? nil : min(1, (modeT - blanketFrom) / 1.3)
-        case .waking: return modeT < 0.35 ? -modeT / 0.35 : nil               // off again as it wakes
-        default: return nil
-        }
+    /// Its blanket (when it's on in the Closet) while it sleeps. Only lying the right way up; the bat hangs, wrapped in it.
+    private(set) var bedding = Bedding()
+    private var bedSpot: Bool { (family == .bat || (edge == 0 && onFloor)) && riding == nil && !inAir }
+    /// Waking up, it stays down until the blanket has slipped off, and only then stirs.
+    private var throwingOff: Bool { mode == .waking && modeT == 0 && bedding.cloth != nil }
+    private var bedPose: Blanket?         // lying under it, or about to: some sleep differently then
+    private var wokeCapped = false        // it had its nightcap on when it woke
+
+    private func stepBedding(_ dt: Double) {
+        let asleep = mode == .sleeping || mode == .catnap, down = modeT >= (species == .giraffe ? 15.2 : 0.4)      // (the giraffe nods off first)
+        bedding.step(dt, want: asleep && down ? outfit.cover : nil, lying: bedSpot && (asleep || throwingOff))
+        if asleep && bedSpot { bedPose = bedding.cloth ?? outfit.cover } else if mode != .waking || modeT > 0.5 || !bedSpot { bedPose = nil }
     }
-    /// The giraffe nods off first, then lies down under it.
-    private var blanketFrom: Double { species == .giraffe ? 15.2 : 0.4 }
-    var pullingBlanket: Bool { outfit.wrapped && modeT > blanketFrom - 0.3 && modeT < blanketFrom + 1.4 }
     var isAsleep: Bool { mode == .sleeping || mode == .yawning || mode == .catnap }
     /// On its way down (falling, drifting to an edge, flying down, or held) with a nap from the menu waiting for when it lands.
     var napPending: Bool { forcedNap && (afterLand == .yawning || afterLand == .sleeping) && (falling || inAir || mode == .held || balloons) }
@@ -415,10 +414,10 @@ final class Pet {
         if mode == .cheer { return 30 }
         if inAir || running { return family == .bat && inAir ? 30 : 20 }      // a bat's quick wing beats need more frames
         if moving { return 15 }                           // its pixels are 4 pt wide, so walking looks the same at 15
+        if bedding.moving && !frozen { return 24 }        // its blanket coming down or slipping off: a second or so
         switch mode {
         case .party: return world.partyClock.cheering ? 15 : 6
         case .snow: return [.look, .watch, .tuck, .sniff].contains(snowing.move) ? 8 : 15
-        case .sleeping where pullingBlanket, .catnap where pullingBlanket: return 20       // a second and a half of it
         case .sleeping, .catnap: return 4                // drifting Zzz read fine at 4
         case .study: return studyState == 1 ? 12 : (studyState == 2 ? 4 : (t < pageUntil + 0.2 ? 16 : 6))
         default: break
@@ -768,12 +767,13 @@ final class Pet {
     func update(_ dt: Double) {
         // with a menu or a card open it stays just as it was, asleep or sitting or mid-stretch, and carries on from there
         let live = !frozen || inAir || mode == .held || mode == .glide || mode == .drift
-        if live { modeT += dt; actT += dt }
+        if live { if !throwingOff { modeT += dt }; actT += dt }
         moving = false; running = false
         if live && t > nextBlink { blinkUntil = t + 0.12; nextBlink = t + rnd(2.5, 6) }
         if live {
             think(dt)
             physics(dt)
+            stepBedding(dt)
         } else if hopY > 0 || hopV != 0, riding == nil, family != .bat { physics(dt) }      // caught mid-hop: it lands first
         if species == .giraffe { neckSettle(dt) } else if (tall != 0 || aloft != 0) && !(family == .rodent && umbrella) { neck = 0; aloft = 0; setTall(0) }
         updateParticles(dt)
@@ -921,8 +921,12 @@ final class Pet {
         if balloons && popAt.contains(where: { $0 > t }) { world.synth.play("pop") }        // picked up or called away: the rest go at once
         popAt = []; tumbling = false; comet = false; burning = 0
         if mode == .glide { umbrella = false; onLedge = false; ledgeY = 0 }
+        if m == .waking { wokeCapped = world.isNight && (mode == .sleeping || mode == .yawning && modeT > 3) }
+        // woken before it had lain down: it gets up from there, instead of lying down first
+        let early = mode == .yawning && modeT < 3 && family != .bat
+        let from = !early ? 0 : !isBird ? 0.45 : modeT < 1.6 ? 1 : 0.95 - 0.36 * (modeT - 1.6)
         mode = m
-        modeT = 0
+        modeT = m == .waking ? from : 0
         if floorPlay { p = perimeterP(nearX: x, y: y) }        // done playing on the bottom edge: back on the edge track
         switch m {
         case .waking:
@@ -2953,12 +2957,12 @@ final class Pet {
                 // its head comes up, then it stands up, reaches up tall with its wings out and a yawn, and settles again
                 p.eyes = modeT < 0.15 ? .closed : modeT < 0.5 ? .half : .open
                 if modeT < 1 && family != .bat {
-                    p.stance = .sit; p.bob = 0; birdSleepHead(&p, k: 1 - ease(0.3, 0.95)); p.nightcap = world.isNight && modeT < 0.4
+                    p.stance = .sit; p.bob = 0; birdSleepHead(&p, k: 1 - ease(0.3, 0.95)); p.nightcap = wokeCapped && modeT < 0.4
                     if species == .goose && modeT > 0.3 { p.headDY = Int((12 * (1 - ease(0.3, 0.95))).rounded()) }
                 } else {
                     let up = ease(1.2, 1.7) - ease(2.6, 3.1)
                     p.bob = family == .bat ? 0 : Int((2 * (1 - ease(1, 1.25))).rounded())
-                    if family == .bat { p.headDY = Int(up.rounded()); p.fan = min(1, up); p.wings = up > 0.15 ? 3 : 0 }      // hanging: both wings unwrapped
+                    if family == .bat { p.nightcap = wokeCapped && modeT < 0.4; p.headDY = Int(up.rounded()); p.fan = min(1, up); p.wings = up > 0.15 ? 3 : 0 }      // hanging: both wings unwrapped
                     else { p.headDY = -Int((3 * up).rounded()); p.arm = modeT > 1.45 && modeT < 2.75 ? .raised : .rest }
                     p.mouth = modeT > 1.7 && modeT < 2.5 ? .open : .closed
                     if species == .shark { p.mouth = .open }                          // it grins all the way through
@@ -2967,14 +2971,14 @@ final class Pet {
             } else if family == .turtle {
                 // slowly: its head comes up off the ground, then up on straight legs with its neck out, and down again
                 let up = ease(1.1, 1.8) - ease(2.6, 3.3)
-                p.bob = 0; p.stance = modeT < 0.4 ? .curl : .stand; p.nightcap = world.isNight && modeT < 0.4
+                p.bob = 0; p.stance = modeT < 0.4 ? .curl : .stand; p.nightcap = wokeCapped && modeT < 0.4
                 p.eyes = modeT < 0.2 ? .closed : modeT < 0.5 ? .half : up > 0.6 ? .closed : .open
                 p.headDY = Int((2 * (1 - ease(0.4, 1)) - 2 * up).rounded()); p.headDX = Int(up.rounded()); p.rise = Int((2 * up).rounded())
                 p.mouth = modeT > 1.7 && modeT < 2.5 ? .open : .closed
             } else if family == .rodent || species.hoofed {
                 // the same for the short-legged and the hoofed ones: up off the floor, a stretch, and down into a sit
                 p.bob = 0; p.mouth = .closed
-                if modeT < 0.45 { p.stance = .curl; p.eyes = modeT > 0.2 ? .half : .closed; p.nightcap = world.isNight }
+                if modeT < 0.45 { p.stance = .curl; p.eyes = modeT > 0.2 ? .half : .closed; p.nightcap = wokeCapped }
                 else if modeT < 0.95 { p.stance = .lie; p.eyes = .open }
                 else {
                     p.stance = .stretch; p.low = Int((3 * (1 - ease(0.95, 1.25) + ease(3.45, 3.8))).rounded())
@@ -2987,7 +2991,7 @@ final class Pet {
                 // eyes open, head up, onto its feet, down into a long stretch with a yawn, up again
                 // and its rump sinks into a sit
                 p.bob = 0; p.mouth = .closed; p.tailUp = modeT > 1.1 && modeT < 3.4
-                if modeT < 0.4 { p.stance = .curl; p.eyes = modeT > 0.15 ? .half : .closed; p.nightcap = world.isNight }
+                if modeT < 0.4 { p.stance = .curl; p.eyes = modeT > 0.15 ? .half : .closed; p.nightcap = wokeCapped }
                 else if modeT < 0.95 { p.stance = .lie; p.eyes = .wide }
                 else {
                     p.stance = .stretch; p.low = Int((3 * (1 - ease(0.95, 1.25))).rounded())
@@ -3685,17 +3689,17 @@ final class Pet {
         if species == .giraffe {
             // it nods off with its head up, then curls up in a ball once it's fast asleep
             if mode == .yawning { dozing = true } else if mode == .sleeping || mode == .catnap { dozing = modeT < 15 }
-            else if mode == .waking { dozing = modeT > 0.35 }
+            else if mode == .waking { dozing = dozing || modeT > 0.35 }        // (woken with its head still up, it doesn't lie down first)
             pose.doze = dozing
             if dozing && pose.stance == .curl && modeT.truncatingRemainder(dividingBy: 5) > 3 { pose.headDY = 1 }        // its head sinks, then comes up again
             pose.stretch += Int((neck + aloft).rounded()) - Int(aloft.rounded());      // (its head holds still while its body goes down)
             pose.headDX += facing * Int(neckLean.rounded())
             moveJaw(&pose)
         }
-        if let k = blanketUp { pose.bed = outfit.cover; pose.tucked = k }
+        if let bed = bedPose { pose.bed = bed; pose.tucked = bedding.up ?? 0 }
         var c = Canvas(cw, chh)
         let a = drawPet(&c, species, pose, cx: cx)
-        if let bed = pose.bed, !pose.doze { drawBed(&c, species, bed, cx: cx, up: pose.tucked, bob: pose.bob) }
+        if let bed = bedding.cloth, let up = bedding.up, !pose.doze { drawBed(&c, species, bed, cx: cx, up: up, bob: pose.bob) }
         drawBlower(&c, species, a, length: pose.blower)
         let loose = drawHabit(&c, species, pose, a, cx: cx)
         noteHabit(pose, loose, a)

@@ -572,7 +572,7 @@ private func drawGoose(_ c: inout Canvas, _ pose: Pose, cx: Int) -> Anchors {
         case .sky: skyward = true; p.mouth = .open
         }
     }
-    let tucked = sitting && p.rest == nil && p.prop == .none && p.eyes == .closed && p.headDX <= 0 && p.headDY >= 10       // asleep
+    let tucked = sitting && p.rest == nil && p.prop == .none && [.closed, .half].contains(p.eyes) && p.headDX <= 0 && p.headDY >= 10       // asleep
     let body = tucked ? (p.bed != nil && p.tucked > 0.75 ? gooseInBed : gooseAsleep) : sitting ? gooseSitting : gooseStanding
     let legLen = sitting ? 0 : st == .squash ? 1 : 3
     let bb = airborne ? g - 5 : g - legLen

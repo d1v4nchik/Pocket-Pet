@@ -3,6 +3,32 @@
 
 import Cocoa
 
+/// Where its blanket is, frame by frame. It floats down once it's asleep, stays, and slips off again before it gets up.
+/// Woken halfway, the blanket lifts away from wherever it was, so nothing ever pops on or off.
+struct Bedding {
+    private(set) var cloth: Blanket?
+    private var down = 0.0, off = 0.0
+    /// For `drawBed`: 0...1 floating down, below 0 slipping off, nil when there's none.
+    var up: Double? { cloth == nil ? nil : off > 0 ? -off : down }
+    var moving: Bool { cloth != nil && (off > 0 || down < 1) }
+
+    /// `want` is the blanket it should be under now; `lying` whether it's still down in its sleeping pose.
+    mutating func step(_ dt: Double, want: Blanket?, lying: Bool) {
+        guard lying else { self = Bedding(); return }
+        let dt = min(dt, 0.06)                                               // asleep it moves on 4 times a second: no jump to start with
+        if off > 0 || want == nil && down >= 1 {
+            off += dt / 0.5
+            if off >= 1 { self = Bedding() }
+        } else if let w = want {
+            cloth = w
+            down = min(1, down + dt / 1.3)
+        } else if cloth != nil {
+            down -= dt / 0.6
+            if down <= 0 { self = Bedding() }
+        }
+    }
+}
+
 private typealias Line = [(Int, Int)]
 
 private struct Throw {
@@ -120,8 +146,8 @@ func drawBed(_ c: inout Canvas, _ sp: Species, _ cloth: Blanket, cx: Int, up: Do
     // all of it, before the head goes over it
     var whole = [Bool](repeating: false, count: 64 * 52), tops = [Int](repeating: 99, count: 64)
     for x in 0..<64 { for y in 0..<52 where lies(x, y) { whole[y * 64 + x] = true; tops[x] = min(tops[x], y) } }
+    let settled = tops, crest = tops.min() ?? 0                              // (the pattern keeps still while it breathes)
     if bob > 0 { for x in 0..<64 where tops[x] < 44 { whole[tops[x] * 64 + x] = false; tops[x] += 1 } }
-    let settled = tops
     var hems = [Int](repeating: b.hem, count: 64)
     if up != 1 {
         let used = (0..<64).filter { tops[$0] < 99 }
@@ -151,7 +177,7 @@ func drawBed(_ c: inout Canvas, _ sp: Species, _ cloth: Blanket, cx: Int, up: Do
     for x in 0..<64 where tops[x] < 99 {
         let t = tops[x]
         for y in t...max(t, hems[x]) where covers(x, y) {
-            var col = cloth.weave(x + 60, y - (settled[x] - high) / 3 + settled[x] - t + 60)           // the pattern bends a little with the back
+            var col = cloth.weave(x + 60, y - (settled[x] - crest) / 3 + (up == 1 ? 0 : settled[x] - t) + 60)           // the pattern bends a little with the back
             if y == t && y < hems[x] - 1 { col = light }
             if folds.contains(where: { $0 == (x, y) }) { col = dark }
             // its border: cream down the front edge and along the hem
@@ -179,8 +205,8 @@ func drawBed(_ c: inout Canvas, _ sp: Species, _ cloth: Blanket, cx: Int, up: Do
     for y in 0..<c.h { for x in 0..<c.w where m.get(x, y) == 0 && c.get(x, y) == Col.seam.rawValue {
         if m.get(x - 1, y) != 0 || m.get(x + 1, y) != 0 || m.get(x, y - 1) != 0 || m.get(x, y + 1) != 0 { c.set(x, y, .outline) }
     } }
-    // nothing of the back sticks out above the cloth
-    for x in 0..<64 where tops[x] < 99 && covers(x, tops[x]) && sp != .goose {
+    // nothing of the back sticks out above the cloth (slipping off, it uncovers it)
+    if up >= 0 { for x in 0..<64 where tops[x] < 99 && covers(x, tops[x]) && sp != .goose {
         for y in 0..<tops[x] where !over(x, y) && c.get(x + dx, y + dy) != 0 { c.px[(y + dy) * c.w + x + dx] = 0 }
-    }
+    } }
 }
