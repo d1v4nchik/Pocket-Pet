@@ -345,8 +345,8 @@ enum Species: String, CaseIterable, Identifiable, Codable {
             return [.body: 0xffa04a, .bodyShade: 0xe0823a, .mark: 0xdd7a2c, .belly: 0xfff1d8, .nose: 0xff9db4, .inner: 0xff9db4,
                     .outline: 0x80330c, .whisker: 0x80330c]
         case .siamese:
-            return [.body: 0xf6eee2, .bodyShade: 0xe0d4c4, .mark: 0x6f5c58, .mark2: 0x9c7d6e, .belly: 0xfffaf2, .eye: 0x3a2620,
-                    .nose: 0x4a3029, .inner: 0xf6b9cb, .blush: 0xf6b9cb, .outline: 0x5a3324, .whisker: 0x5a3324]
+            return [.body: 0xf6eee2, .bodyShade: 0xe0d4c4, .mark: 0x6f5c58, .markShade: 0x7d5546, .mark2: 0x9c7d6e, .belly: 0xfffaf2, .eye: 0x3a2620,
+                    .nose: 0x4a3029, .inner: 0xf6b9cb, .blush: 0xf6b9cb, .ring: 0x2b2738, .outline: 0x5a3324, .whisker: 0x5a3324]
         case .tuxedo:       // a grey tabby with a cream blaze, chest and toes
             return [.body: 0x7e7168, .bodyShade: 0x6c6058, .mark: 0x5d5047, .belly: 0xd8d1b5, .eye: 0x392c24,
                     .nose: 0xe0889a, .inner: 0xd8d1b5, .mouth: 0xc9677a, .tongue: 0xe0889a, .outline: 0x3d2413, .whisker: 0x3d2413]
@@ -4631,7 +4631,8 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
         drawSideNeck(&c, p.outfit.neck, a); p.outfit.neck = .none   // its body runs off to the side: round that neck
     }
     if quad && !a.profile && a.eyes.count == 2 && a.eyes[1].0 - a.eyes[0].0 == 5 && p.outfit.glasses != .none {   // made for its narrow face
-        quadGlasses(&c, p, a); p.outfit.glasses = .none
+        if sp.quad.coat == .points && p.outfit.glasses == .round { siameseGlasses(&c, p, a) } else { quadGlasses(&c, p, a) }
+        p.outfit.glasses = .none
     }
     if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
     if sp == .rat && a.profile { p.outfit.neck = .none }           // drawn to fit already
@@ -4666,6 +4667,29 @@ private func bowDown(_ c: inout Canvas, _ a: Anchors, from x0: Int, to x1: Int, 
     b.headTop += down(a.headX); b.eyes = a.eyes.map { ($0.0, $0.1 + down(a.headX)) }
     if a.neck.0 >= 0 { b.neck.1 += down(a.neck.0) }
     return b
+}
+
+/// The Siamese's glasses: a small oval round each of its eyes, with its nose peeking out under the bridge. The frame is
+/// drawn in a colour of its own (`ring`), not a prop's, so the line round its head stays brown beside it.
+private func siameseGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
+    let hx = a.eyes[0].0 - 1, y0 = a.eyes[0].1 - 1
+    for (r, row) in [".FFF..", "FgggF.", "FgggF.", ".FFF.."].enumerated() {
+        for (i, ch) in row.enumerated() where ch != "." {
+            for x in [hx - 1 + i, hx + 9 - i] {
+                if ch == "F" { c.set(x, y0 + r, .ring) } else if c.get(x, y0 + r) != Col.eye.rawValue { c.set(x, y0 + r, .glass) }
+            }
+        }
+    }
+    switch p.eyes {
+    case .closed, .happy:
+        // shut: the lid comes all the way down, fur where the eye was and its line along the bottom. With clear glass
+        // under the line instead, it looked up
+        for x in [hx, hx + 6] { c.hline(x, x + 2, y0 + 1, .body); c.hline(x, x + 2, y0 + 2, .markShade) }
+    case .up:
+        for x in [hx, hx + 6] { c.rect(x, y0 + 1, 3, 2, .glass) }
+        c.hline(hx + 1, hx + 2, y0 + 1, .eye); c.hline(hx + 6, hx + 7, y0 + 1, .eye)
+    default: break
+    }
 }
 
 /// Cats', dogs' and the fox's glasses on their face-on head (`quadHead`): each lens mirrors the other round the middle of the face and
