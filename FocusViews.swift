@@ -60,13 +60,12 @@ private struct FocusPaper: ViewModifier {
         content
             .foregroundStyle(theme.ink, theme.ink.opacity(0.6))
             .tint(theme.accent)
-            .background(shape.fill(theme.paper.opacity(solid || plainGlass ? 0.97 : 0.62)))
+            .background(shape.fill(theme.paper).opacity(solid || plainGlass ? 0.97 : 0.62).animation(.easeOut(duration: 0.18), value: solid))
             .background { if !plainGlass { PopoverMaterial(cornerRadius: corner) } }
             .overlay(alignment: .top) { if let p = picture, p.rise == 0 { art(p.image).frame(maxHeight: .infinity, alignment: .top).clipShape(shape) } }
             .overlay(shape.strokeBorder(theme.ink.opacity(0.1), lineWidth: 0.75))
             .overlay(alignment: .top) { if let p = picture, p.rise > 0 { art(p.image).offset(y: -2 * CGFloat(p.rise)) } }
             .shadow(color: .black.opacity(plainGlass ? 0 : 0.2), radius: 9, y: 4)
-            .animation(.easeOut(duration: 0.18), value: solid)
     }
     private var picture: (image: NSImage, rise: Int)? {
         guard let art = theme.art, let look = Look.today else { return nil }
@@ -110,8 +109,7 @@ struct FocusPillView: View {
     @ObservedObject var hub: FocusHub
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let theme = FocusTheme(dark: scheme == .dark), clock = hub.clock, long = clock.shown(Date()) >= 3600 || clock.kind == .flow
-        let width: CGFloat = long ? 144 : 124
+        let theme = FocusTheme(dark: scheme == .dark), clock = hub.clock, width: CGFloat = hub.wide ? 144 : 124
         HStack(spacing: 7) {
             Image(nsImage: hub.badge.image).interpolation(.none)
             FocusTime(clock: clock).font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
@@ -129,7 +127,7 @@ struct FocusPillView: View {
             Divider()
             Button("Stop") { hub.stop() }
         }
-        .help(hub.book.tasks.first { $0.id == hub.book.current }?.text ?? "Drag it anywhere. Right-click for more")
+        .help(hub.book.tasks.first { $0.id == hub.book.current }?.text ?? "Right-click for more")
     }
 }
 
@@ -143,8 +141,19 @@ struct FocusTasksView: View {
     @State private var editing: UUID?               // a task or a step
     @State private var draft = ""
     @State private var stepFor: UUID?
+    @State private var dragged: UUID?               // the task on its way to another place in the list
+    @State private var dragBy: CGFloat = 0
+    @State private var drop: Drop?
+    @State private var places = Places()
     @FocusState private var typing: Field?
-    private enum Field: Hashable { case task, category, edit, step }
+    private enum Field: Hashable { case task, category, step, edit(UUID) }
+    private struct Drop: Equatable { let above: UUID?, y: CGFloat }
+    /// Where each task is in the list. Not something to redraw for.
+    private final class Places { var at: [UUID: CGRect] = [:] }
+    private struct PlaceKey: PreferenceKey {
+        static let defaultValue: [UUID: CGRect] = [:]
+        static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) { value.merge(nextValue()) { $1 } }
+    }
     private let width: CGFloat = 286
     private var book: StudyBook { hub.book }
     private var solid: Bool { hub.pointed || typing != nil }
@@ -155,9 +164,22 @@ struct FocusTasksView: View {
             if hub.folded { strip(theme) } else { sheet(theme) }
         }
         .font(.system(size: 13, weight: .medium, design: .rounded))
+        .onChange(of: hub.left) { _ in done() }
+        .onChange(of: typing) { [typing] now in
+            // clicking elsewhere keeps what you typed
+            if case .edit = typing, now != typing { keep() }
+        }
     }
 
-    private func fold(_ on: Bool) { typing = nil; hub.folded = on }
+    private func fold(_ on: Bool) { done(); hub.folded = on }
+    /// Typing is over: a new name is kept, an empty field goes away.
+    private func done() {
+        keep(); typing = nil
+        if (newCategory ?? "").isEmpty { newCategory = nil }
+        if draft.isEmpty { stepFor = nil }
+    }
+    /// The cursor into a field that has just appeared; the window needs the keyboard for that first.
+    private func type(in f: Field) { hub.typeInTasks(); DispatchQueue.main.async { typing = f } }
 
     /// Folded: the task you're on and the time, or how far today's list is.
     private func strip(_ theme: FocusTheme) -> some View {
@@ -188,21 +210,27 @@ struct FocusTasksView: View {
         let list = book.list(hub.category, Date())
         return VStack(alignment: .leading, spacing: 0) {
             header(theme)
-            if newCategory != nil { categoryField(theme) }
-            if list.count > 9 {
-                ScrollView { rows(list, theme) }.frame(height: 330).scrollIndicators(.never)
-            } else { rows(list, theme) }
-            HStack(spacing: 9) {
-                Image(systemName: "plus").font(.system(size: 12, weight: .medium)).frame(width: 17).opacity(0.45)
-                TextField("New task", text: $new).textFieldStyle(.plain).focused($typing, equals: .task)
-                    .onSubmit { let t = new; new = ""; hub.change { b, _ in b.add(t, category: hub.category) }; typing = .task }
+            VStack(alignment: .leading, spacing: 0) {
+                if newCategory != nil { categoryField(theme) }
+                if list.count > 9 {
+                    ScrollView { rows(list, theme) }.frame(height: 330).scrollIndicators(.never)
+                } else { rows(list, theme) }
+                HStack(spacing: 9) {
+                    Image(systemName: "plus").font(.system(size: 12, weight: .medium)).frame(width: 17).opacity(0.45)
+                    TextField("New task", text: $new).textFieldStyle(.plain).focused($typing, equals: .task)
+                        .onSubmit { let t = new; new = ""; hub.change { b, _ in b.add(t, category: hub.category) }; typing = .task }
+                }
+                .frame(minHeight: 30).padding(.horizontal, 14)
             }
-            .frame(minHeight: 30).padding(.horizontal, 14)
+            .background(GeometryReader { g in
+                Color.clear.onAppear { hub.listArea = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { hub.listArea = $0 }
+            })
             foot(theme)
         }
         .padding(.top, theme.art == nil ? 8 : 20).padding(.bottom, 13)
         .frame(width: width)
         .contentShape(Rectangle())
+        .onTapGesture { done() }
         .modifier(FocusPaper(theme: theme, solid: solid, width: width))
     }
 
@@ -212,7 +240,7 @@ struct FocusTasksView: View {
                 Button("Today") { hub.category = nil }
                 ForEach(book.categories) { c in Button(c.name) { hub.category = c.id } }
                 Divider()
-                Button("New category") { newCategory = ""; typing = .category }
+                Button("New category") { newCategory = "" }
                 Menu("New goal") {
                     Section("Focus every week") { ForEach([2, 5, 8, 10, 15, 20], id: \.self) { n in Button("\(n) hours") { addGoal(.hours, n) } } }
                     Section("Finish") { ForEach([3, 5, 10, 20], id: \.self) { n in Button("\(n) tasks") { addGoal(.tasks, n) } } }
@@ -231,14 +259,18 @@ struct FocusTasksView: View {
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .help("Categories and goals")
             Spacer()
-            if hub.pointed {
-                FocusIcon(symbol: "chevron.up", help: "Fold (or double-click up here)", size: 10) { fold(true) }
-                FocusIcon(symbol: "xmark", help: "Close. Open it again from the Focus tab", size: 10) { hub.openTasks(false) }
-            } else {
+            // both always there, so nothing moves when the cursor comes over
+            ZStack(alignment: .trailing) {
                 Text(count).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(.secondary).monospacedDigit()
+                    .padding(.trailing, 6).opacity(hub.pointed ? 0 : 1)
+                HStack(spacing: 2) {
+                    FocusIcon(symbol: "chevron.up", help: "Fold (or double-click up here)", size: 10) { fold(true) }
+                    FocusIcon(symbol: "xmark", help: "Close. Open it again from the Focus tab", size: 10) { hub.openTasks(false) }
+                }
+                .opacity(hub.pointed ? 1 : 0).allowsHitTesting(hub.pointed)
             }
         }
-        .frame(height: 34).padding(.leading, 14).padding(.trailing, hub.pointed ? 8 : 14)
+        .frame(height: 34).padding(.leading, 14).padding(.trailing, 8)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { fold(true) }
     }
@@ -255,7 +287,7 @@ struct FocusTasksView: View {
                     hub.change { b, _ in if let id = b.addCategory(name) { hub.category = id } }
                 }
                 .onExitCommand { newCategory = nil; typing = nil }
-                .onAppear { typing = .category }
+                .onAppear { type(in: .category) }
         }
         .frame(height: 30).padding(.horizontal, 14)
     }
@@ -263,42 +295,71 @@ struct FocusTasksView: View {
     private func rows(_ list: [StudyTask], _ theme: FocusTheme) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(list) { t in
-                row(t, theme)
-                if !t.done {
-                    ForEach(t.steps) { s in step(t, s, theme) }
-                    if stepFor == t.id { stepField(t) }
+                VStack(alignment: .leading, spacing: 0) {
+                    row(t, theme)
+                    if !t.done {
+                        ForEach(t.steps) { s in step(t, s, theme) }
+                        if stepFor == t.id { stepField(t) }
+                    }
                 }
+                .background(GeometryReader { g in Color.clear.preference(key: PlaceKey.self, value: [t.id: g.frame(in: .named("tasks"))]) })
+                .contentShape(Rectangle())
+                // solid while it's dragged, or its text runs into the task under it
+                .background { if dragged == t.id { RoundedRectangle(cornerRadius: 8).fill(theme.paper).shadow(color: .black.opacity(0.25), radius: 4, y: 1).padding(.horizontal, 6) } }
+                .offset(y: dragged == t.id ? dragBy : 0).zIndex(dragged == t.id ? 1 : 0)
+                .gesture(editing == nil ? DragGesture(minimumDistance: 4, coordinateSpace: .named("tasks"))
+                    .onChanged { g in dragged = t.id; dragBy = g.translation.height; drop = spot(for: t, in: list, at: g.location.y) }
+                    .onEnded { _ in
+                        let to = drop
+                        dragged = nil; dragBy = 0; drop = nil
+                        if let to { hub.change { b, _ in b.reorder(t.id, before: to.above) } }
+                    } : nil)
             }
         }
+        .coordinateSpace(name: "tasks")
+        .onPreferenceChange(PlaceKey.self) { [places] in places.at = $0 }
+        .overlay(alignment: .top) {
+            if let drop { Capsule().fill(theme.accent).frame(height: 2).padding(.horizontal, 14).offset(y: drop.y - 1).allowsHitTesting(false) }
+        }
+    }
+
+    /// Where a task you're dragging would go: above the first one whose middle is under the cursor. Nil when it's there already.
+    private func spot(for t: StudyTask, in list: [StudyTask], at y: CGFloat) -> Drop? {
+        let others = list.filter { $0.id != t.id }, from = list.firstIndex { $0.id == t.id } ?? 0
+        let to = others.firstIndex { (places.at[$0.id]?.midY ?? 0) > y } ?? others.count
+        guard to != from else { return nil }
+        return Drop(above: to < others.count ? others[to].id : nil,
+                    y: to < others.count ? places.at[others[to].id]?.minY ?? 0 : others.last.flatMap { places.at[$0.id]?.maxY } ?? 0)
     }
 
     private func row(_ t: StudyTask, _ theme: FocusTheme) -> some View {
         let now = book.current == t.id
         return HStack(spacing: 9) {
             tick(t.done, theme.color(category(t.category)), 17, t.text) { hub.change { $0.toggle(t.id, $1) } }
-            if editing == t.id { editor { text in hub.change { b, _ in b.rename(t.id, text) } } }
+            if editing == t.id { editor(t.id) }
             else {
                 Text(t.text).fontWeight(now ? .heavy : .medium).lineLimit(2)
                     .strikethrough(t.done).opacity(t.done ? 0.5 : 1)
                     .onTapGesture { if !t.done { edit(t.id, t.text) } }
             }
             Spacer(minLength: 4)
+            if !t.done {        // always there, so the text keeps its lines when the cursor comes over
+                let on = now && hub.clock.running && !hub.clock.resting
+                FocusIcon(symbol: on ? "pause.fill" : "play.fill", help: on ? "Pause" : "Focus on this", size: 9) { hub.work(on: t) }
+                    .opacity(hub.pointed ? 1 : 0).allowsHitTesting(hub.pointed)
+            }
             if now && hub.clock.active && !hub.clock.resting {
                 FocusTime(clock: hub.clock).fontWeight(.heavy).monospacedDigit().foregroundStyle(theme.accent)
             } else if let d = t.due, !t.done {
                 Text(due(d)).font(.system(size: 11.5, weight: .bold, design: .rounded))
                     .foregroundStyle(late(d) ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.secondary))
             }
-            if hub.pointed && !t.done {
-                let on = now && hub.clock.running && !hub.clock.resting
-                FocusIcon(symbol: on ? "pause.fill" : "play.fill", help: on ? "Pause" : "Focus on this", size: 9) { hub.work(on: t) }
-            }
         }
-        .frame(minHeight: 29).padding(.leading, 14).padding(.trailing, hub.pointed && !t.done ? 9 : 14)
+        .frame(minHeight: 29).padding(.leading, 14).padding(.trailing, 14)
         .contentShape(Rectangle())
         .contextMenu {
             if !t.done {
-                Button("Add a subtask") { stepFor = t.id }
+                Button("Add a subtask") { keep(); draft = ""; stepFor = t.id }
                 Menu("Due") {
                     ForEach(days, id: \.self) { d in Button(due(d)) { hub.change { b, _ in b.setDue(t.id, d) } } }
                     if t.due != nil { Divider(); Button("No date") { hub.change { b, _ in b.setDue(t.id, nil) } } }
@@ -320,7 +381,7 @@ struct FocusTasksView: View {
     private func step(_ t: StudyTask, _ s: StudyTask.Step, _ theme: FocusTheme) -> some View {
         HStack(spacing: 9) {
             tick(s.done, theme.color(category(t.category)), 15, s.text) { hub.change { b, _ in b.toggleStep(t.id, s.id) } }
-            if editing == s.id { editor { text in hub.change { b, _ in b.renameStep(t.id, s.id, text) } } }
+            if editing == s.id { editor(s.id) }
             else {
                 Text(s.text).font(.system(size: 12.5, weight: .medium, design: .rounded)).lineLimit(2)
                     .strikethrough(s.done).opacity(s.done ? 0.5 : 1)
@@ -343,20 +404,28 @@ struct FocusTasksView: View {
                     if text.isEmpty { stepFor = nil; typing = nil } else { hub.change { b, _ in b.addStep(t.id, text) }; typing = .step }
                 }
                 .onExitCommand { stepFor = nil; draft = ""; typing = nil }
-                .onAppear { draft = ""; editing = nil; typing = .step }
+                .onAppear { type(in: .step) }
         }
         .font(.system(size: 12.5, weight: .medium, design: .rounded))
         .frame(height: 26).padding(.leading, 38).padding(.trailing, 14)
     }
 
-    private func edit(_ id: UUID, _ text: String) { stepFor = nil; draft = text; editing = id }
+    private func edit(_ id: UUID, _ text: String) { keep(); stepFor = nil; draft = text; editing = id }
+    /// Saves the name being typed, whichever task or subtask it's for.
+    private func keep() {
+        guard let id = editing else { return }
+        editing = nil
+        let text = draft
+        draft = ""
+        if book.tasks.contains(where: { $0.id == id }) { hub.change { b, _ in b.rename(id, text) } }
+        else if let t = book.tasks.first(where: { $0.steps.contains { $0.id == id } }) { hub.change { b, _ in b.renameStep(t.id, id, text) } }
+    }
     /// The text itself as a field; Return or a click elsewhere keeps what you typed, Escape doesn't.
-    private func editor(_ keep: @escaping (String) -> Void) -> some View {
-        TextField("", text: $draft).textFieldStyle(.plain).focused($typing, equals: .edit)
-            .onAppear { typing = .edit }
-            .onSubmit { typing = nil }
-            .onExitCommand { editing = nil; typing = nil }
-            .onChange(of: typing) { f in if f != .edit && editing != nil { editing = nil; keep(draft) } }
+    private func editor(_ id: UUID) -> some View {
+        TextField("", text: $draft).textFieldStyle(.plain).focused($typing, equals: .edit(id))
+            .onAppear { type(in: .edit(id)) }
+            .onSubmit { done() }
+            .onExitCommand { editing = nil; draft = ""; typing = nil }
     }
 
     private func tick(_ on: Bool, _ color: Color, _ size: CGFloat, _ name: String, _ action: @escaping () -> Void) -> some View {
@@ -465,6 +534,7 @@ extension RootView {
                     length("Break", clock.rest, 1) { v in hub.change { b, now in b.set(now) { $0.setRest(v) } } }
                     length("Long break", clock.longRest, 5) { v in hub.change { b, now in b.set(now) { $0.setLongRest(v) } } }
                 }
+                .frame(height: 46)          // as high as the other timer's row, so the menu keeps its size
             } else {
                 HStack(spacing: 7) {
                     if clock.active && !clock.resting { Button("Take a break") { hub.skip() }.buttonStyle(Pill()) }
@@ -473,7 +543,7 @@ extension RootView {
                     control("minus", 10) { hub.change { b, now in b.set(now) { $0.setShare(clock.share + 1) } } }.help("Shorter breaks")
                     control("plus", 10) { hub.change { b, now in b.set(now) { $0.setShare(clock.share - 1) } } }.help("Longer breaks")
                 }
-                .frame(height: 30)
+                .frame(height: 46)
             }
             let today = book.seconds(on: now, nil, now), goal = Double(book.dayGoal * 60)
             card {
@@ -502,7 +572,7 @@ extension RootView {
 
     private func kind(_ name: String, _ k: StudyClock.Kind, _ help: String, _ hub: FocusHub) -> some View {
         let on = hub.clock.kind == k
-        return Button { smoothly { hub.change { $0.choose(k, $1) } } } label: {
+        return Button { hub.change { $0.choose(k, $1) } } label: {
             Text(name).font(.system(size: 12, weight: on ? .semibold : .regular))
                 .foregroundStyle(on ? AnyShapeStyle(look?.onAccent ?? Color.white) : AnyShapeStyle(.secondary))
                 .frame(maxWidth: .infinity).frame(height: 24)

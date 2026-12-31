@@ -1,5 +1,5 @@
 // The Focus tab's timer and tasks while the app runs: keeps the book (StudyBook), wakes up once when a round or a break
-// ends, and holds the two things on screen: the small timer, only while it's on, and the tasks window.
+// ends, and holds the two things on screen: the small timer on your pet, only while it's on, and the tasks window.
 
 import SwiftUI
 
@@ -8,12 +8,19 @@ final class FocusHub: ObservableObject {
     @Published private(set) var book: StudyBook
     @Published var category: UUID?                      // the one the tasks window shows; nil: all of them
     @Published var folded: Bool { didSet { if live { world.defaults.set(folded, forKey: "focusFolded") } } }
-    @Published var petsToo: Bool { didSet { if live { world.defaults.set(petsToo, forKey: "focusPets") }; petsRead() } }
+    @Published var petsToo: Bool { didSet { if live { world.defaults.set(petsToo, forKey: "focusPets") }; reading = false; petsRead() } }
     @Published var pointed = false                      // the cursor is on the tasks window
+    @Published private(set) var left = 0                // goes up when you click into another app: typing in the tasks ends
+    var listArea = CGRect.null                          // where the tasks are in their window: dragging there moves a task, not the window
     private var live = false                            // the app is running, not just drawing a picture of itself
     private var alarm: Timer?
-    private lazy var pill = FocusPanel(name: "focusTimer") { [unowned self] in AnyView(FocusPillView(hub: self)) }
-    private lazy var tasks = FocusPanel(name: "focusTasks", hover: { [weak self] in self?.pointed = $0 }) { [unowned self] in AnyView(FocusTasksView(hub: self)) }
+    private var reading = false                         // the pets were sat down for the round that's on
+    private let pill = FloatingCard()
+    private var pillWide: Bool?                         // the width it's up in; nil: it's not up
+    private var pillAt = CGPoint.zero, pillMoved = 0.0, pillMoving = false
+    private(set) lazy var tasks = FocusPanel(name: "focusTasks", hover: { [weak self] on in if self?.pointed != on { self?.pointed = on } },
+                                        left: { [weak self] in self?.left += 1 },
+                                        grip: { [weak self] at in self.map { $0.folded || !$0.listArea.contains(at) } ?? true }) { [unowned self] in AnyView(FocusTasksView(hub: self)) }
 
     var clock: StudyClock { book.clock }
 
@@ -99,14 +106,18 @@ final class FocusHub: ObservableObject {
 
     // MARK: Pets
 
-    /// Pets sit down with a book while you focus and get up for the break. Reading you asked for yourself is left alone.
+    /// Pets sit down with a book when a round starts and get up for the break; a pause doesn't get them up. Reading you
+    /// asked for yourself is left alone, and so is a pet you got up yourself, until the next round.
     private func petsRead() {
         guard live else { return }
-        let ours = world.defaults.bool(forKey: "focusReading"), focusing = clock.running && !clock.resting
-        if petsToo && focusing && !ours && !world.pets.contains(where: \.studying) {
+        let focusing = petsToo && clock.active && !clock.resting && !clock.waiting
+        guard focusing != reading || (!focusing && world.defaults.bool(forKey: "focusReading")) else { return }
+        reading = focusing
+        if focusing {
+            guard !world.pet.studying else { return }
             world.defaults.set(true, forKey: "focusReading")
             if world.together { world.toggleStudy() } else { world.study(world.pet, true) }
-        } else if ours && !(petsToo && focusing) {
+        } else if world.defaults.bool(forKey: "focusReading") {
             world.defaults.set(false, forKey: "focusReading")
             if world.together { if world.studying { world.toggleStudy() } }
             else { for p in world.pets where p.studying { world.study(p, false) } }
@@ -115,12 +126,38 @@ final class FocusHub: ObservableObject {
 
     // MARK: On screen
 
-    /// The timer is there once you start and goes when you stop; neither window shows while you share your screen.
+    /// The timer sits on your pet once you start and goes when you stop; neither window shows while you share your screen.
     func show() {
         guard live else { return }
-        if clock.active && !world.sharing { pill.show() } else { pill.hide() }
+        if clock.active && !world.sharing && !world.hidden {
+            if pillWide != wide {
+                pillWide = wide
+                let (tip, below) = world.pet.headTip()
+                pillAt = tip
+                pill.show(FocusPillView(hub: self), tip: tip, below: below, until: .infinity)
+            }
+        } else if pillWide != nil { pillWide = nil; pill.hide() }
         if world.defaults.bool(forKey: "focusTasksOpen") && !world.sharing { tasks.show() } else { tasks.hide() }
     }
+    /// The timer needs room for hours.
+    var wide: Bool { (clock.length ?? .infinity) >= 3600 }
+
+    /// Every frame: the timer goes along when the pet walks, flies or is dragged. A nod over its book or a turned page
+    /// doesn't move it, or the timer would tremble while you work.
+    func follow() {
+        guard pillWide != nil else { return }
+        let (tip, below) = world.pet.headTip()
+        if !pillMoving && hypot(tip.x - pillAt.x, tip.y - pillAt.y) > 8 { pillMoving = true }
+        guard pillMoving else { return }
+        if hypot(tip.x - pillAt.x, tip.y - pillAt.y) >= 1 { pillAt = tip; pillMoved = world.t; pill.follow(tip: tip, below: below) }
+        else if world.t - pillMoved > 0.4 { pillMoving = false }
+    }
+    /// How much higher speech and cards go so they don't cover the timer.
+    var lift: CGFloat { pillWide == nil ? 0 : 48 }
+
+    /// The tasks window takes the keyboard, for a field you didn't click yourself.
+    func typeInTasks() { tasks.takeKeys() }
+
     var tasksOpen: Bool { world.defaults.bool(forKey: "focusTasksOpen") }
     func openTasks(_ on: Bool = true) {
         world.defaults.set(on, forKey: "focusTasksOpen")
@@ -139,12 +176,17 @@ final class FocusHub: ObservableObject {
 final class FocusPanel {
     static let margin: CGFloat = 20             // room for the shadow and the snow
     private let name: String
-    private let hover: ((Bool) -> Void)?
+    private let hover: (Bool) -> Void, left: () -> Void
+    private let grip: (CGPoint) -> Bool         // whether dragging from there (counted from the top left) moves the window
     private let make: () -> AnyView
-    private var panel: NSPanel?
-    private var moved: NSObjectProtocol?
+    private(set) var panel: NSPanel?
+    private var watching: [NSObjectProtocol] = []
+    private var home: CGPoint?                  // the top left corner, where you left it
+    private var fitting = false                 // it's moved by us, not by you
 
-    init(name: String, hover: ((Bool) -> Void)? = nil, _ make: @escaping () -> AnyView) { self.name = name; self.hover = hover; self.make = make }
+    init(name: String, hover: @escaping (Bool) -> Void, left: @escaping () -> Void, grip: @escaping (CGPoint) -> Bool, _ make: @escaping () -> AnyView) {
+        self.name = name; self.hover = hover; self.left = left; self.grip = grip; self.make = make
+    }
 
     func show() {
         guard panel == nil else { return }
@@ -155,59 +197,86 @@ final class FocusPanel {
         p.hasShadow = false
         p.level = .floating
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        p.isMovableByWindowBackground = true
+        p.grip = grip
         p.isReleasedWhenClosed = false
         panel = p
+        home = (UserDefaults.standard.array(forKey: name + "At") as? [Double]).map { CGPoint(x: $0[0], y: $0[1]) }
+        // held by its top left corner, so nothing jumps in the moment before the window has its new size
         let host = Host(rootView: AnyView(make()
             .padding(Self.margin)
             .fixedSize()
-            .background(GeometryReader { g in Color.clear.onAppear { [weak self] in self?.fit(g.size) }.onChange(of: g.size) { [weak self] s in self?.fit(s) } })))
+            .background(GeometryReader { g in
+                Color.clear.onAppear { [weak self] in self?.resize(g.size) }.onChange(of: g.size) { [weak self] s in self?.resize(s) }
+            })
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)))
         host.sizingOptions = []                 // the size is set below, so the top left corner stays where you put it
         host.onHover = hover
         p.contentView = host
-        fit(host.fittingSize, first: true)
+        fit(host.fittingSize)
         p.orderFrontRegardless()
-        moved = NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: p, queue: .main) { [weak self] _ in
-            self?.keepPlace()
-        }
+        let nc = NotificationCenter.default
+        watching = [nc.addObserver(forName: NSWindow.didMoveNotification, object: p, queue: nil) { [weak self] _ in self?.keepPlace() },
+                    nc.addObserver(forName: NSWindow.didResignKeyNotification, object: p, queue: nil) { [weak self] _ in self?.left() }]
     }
 
     /// Closed windows are let go, so nothing is drawn for them.
     func hide() {
         guard let p = panel else { return }
-        if let moved { NotificationCenter.default.removeObserver(moved) }
-        moved = nil
+        watching.forEach { NotificationCenter.default.removeObserver($0) }
+        watching = []
         panel = nil
-        hover?(false)
+        hover(false)
         p.orderOut(nil)
-        p.contentView = nil
+        DispatchQueue.main.async { p.contentView = nil }        // its own close button may still be in the middle of its click
     }
 
+    func takeKeys() { panel?.makeKey() }
+
     private func keepPlace() {
-        guard let f = panel?.frame else { return }
+        guard !fitting, let f = panel?.frame else { return }
+        home = CGPoint(x: f.minX, y: f.maxY)
         UserDefaults.standard.set([Double(f.minX), Double(f.maxY)], forKey: name + "At")
     }
 
-    private func fit(_ size: CGSize, first: Bool = false) {
+    /// Not in the middle of laying the content out, which is when its size is known.
+    private func resize(_ size: CGSize) { DispatchQueue.main.async { [weak self] in self?.fit(size) } }
+
+    private func fit(_ size: CGSize) {
         guard let p = panel, size.width > 1, size.height > 1 else { return }
-        var top = CGPoint(x: p.frame.minX, y: p.frame.maxY)
+        let w = size.width.rounded(.up), h = size.height.rounded(.up), m = Self.margin
         let main = NSScreen.main?.visibleFrame ?? .zero
-        if first {
-            // where you left it; the first time the timer goes top right, and the tasks under it
-            let at = UserDefaults.standard.array(forKey: name + "At") as? [Double]
-            top = at.map { CGPoint(x: $0[0], y: $0[1]) }
-                ?? CGPoint(x: main.maxX - size.width, y: main.maxY - (name == "focusTimer" ? 0 : 60))
-        }
-        var f = NSRect(x: top.x, y: top.y - size.height, width: size.width, height: size.height)
-        // a screen that's gone, or a list that grew past the edge: back into view
-        let mid = CGPoint(x: f.midX, y: f.maxY - Self.margin - 5)
-        let area = (NSScreen.screens.first { $0.frame.contains(mid) })?.visibleFrame ?? main, m = Self.margin
-        f.origin.x = min(max(f.minX, area.minX - m), max(area.minX - m, area.maxX - f.width + m))
-        f.origin.y = max(min(f.minY, area.maxY - f.height + m), min(area.minY - m, area.maxY - f.height + m))
+        let top = home ?? CGPoint(x: main.maxX - w, y: main.maxY - 60)         // the first time: top right
+        home = top                              // and it stays there when it folds, or when another screen becomes the main one
+        // a screen that's gone, or a list that grew past the edge: back into view, and back home when it fits again
+        let mid = CGPoint(x: top.x + w / 2, y: top.y - m - 5)
+        let area = (NSScreen.screens.first { $0.frame.contains(mid) })?.visibleFrame ?? main
+        let x = min(max(top.x, area.minX - m), max(area.minX - m, area.maxX - w + m))
+        let y = max(min(top.y - h, area.maxY - h + m), min(area.minY - m, area.maxY - h + m))
+        let f = NSRect(x: x.rounded(), y: y.rounded(), width: w, height: h)
+        guard f != p.frame else { return }
+        fitting = true
         p.setFrame(f, display: true)
+        fitting = false
     }
 
-    private final class Window: NSPanel { override var canBecomeKey: Bool { true } }
+    private final class Window: NSPanel {
+        var grip: ((CGPoint) -> Bool)?
+        override var canBecomeKey: Bool { true }
+
+        /// Pressed where the window can be dragged, a click waits to see if the mouse moves: then the window goes along,
+        /// even from its title or a button. If it doesn't, it's a click like any other.
+        override func sendEvent(_ e: NSEvent) {
+            let at = e.locationInWindow
+            guard e.type == .leftMouseDown, !e.modifierFlags.contains(.control), grip?(CGPoint(x: at.x, y: frame.height - at.y)) == true else { return super.sendEvent(e) }
+            while let next = NSApp.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: .distantFuture, inMode: .eventTracking, dequeue: true) {
+                if next.type == .leftMouseUp {
+                    NSApp.postEvent(next, atStart: true)
+                    return super.sendEvent(e)
+                }
+                if hypot(next.locationInWindow.x - at.x, next.locationInWindow.y - at.y) > 3 { return performDrag(with: e) }
+            }
+        }
+    }
     private final class Host: NSHostingView<AnyView> {
         var onHover: ((Bool) -> Void)?
         private var area: NSTrackingArea?
@@ -216,12 +285,20 @@ final class FocusPanel {
             super.updateTrackingAreas()
             if let area { removeTrackingArea(area) }
             guard onHover != nil else { return }
-            let a = NSTrackingArea(rect: bounds.insetBy(dx: FocusPanel.margin, dy: FocusPanel.margin), options: [.mouseEnteredAndExited, .activeAlways], owner: self)
+            // the window changes size under the cursor, so it's told whether the cursor is on it already; otherwise
+            // macOS never says when it leaves
+            var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways]
+            if isPointed { options.insert(.assumeInside) }
+            let a = NSTrackingArea(rect: paper, options: options, owner: self)
             addTrackingArea(a)
             area = a
+            look()
         }
-        override func mouseEntered(with event: NSEvent) { if event.trackingArea === area { onHover?(true) } else { super.mouseEntered(with: event) } }
-        override func mouseExited(with event: NSEvent) { if event.trackingArea === area { onHover?(false) } else { super.mouseExited(with: event) } }
+        private var paper: NSRect { bounds.insetBy(dx: FocusPanel.margin, dy: FocusPanel.margin) }
+        private var isPointed: Bool { window.map { paper.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false }
+        private func look() { DispatchQueue.main.async { [weak self] in if let self, self.window != nil { self.onHover?(self.isPointed) } } }
+        override func mouseEntered(with event: NSEvent) { if event.trackingArea === area { look() } else { super.mouseEntered(with: event) } }
+        override func mouseExited(with event: NSEvent) { if event.trackingArea === area { look() } else { super.mouseExited(with: event) } }
     }
 }
 
@@ -258,7 +335,7 @@ extension PixelArt {
     }
 
     /// The timer and the folded strip have their text right under the edge, so there the art stays within 6 rows.
-    private static func low(_ w: Int) -> Bool { w < 120 }
+    private static func low(_ w: Int) -> Bool { w < 135 }
 
     /// Lunar New Year: a plum branch lying along the top.
     static func plumBranch(_ w: Int) -> PixelArt {

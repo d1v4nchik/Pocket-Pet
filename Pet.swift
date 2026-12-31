@@ -3790,6 +3790,12 @@ final class Pet {
     /// Where speech and cards come from, in screen space so they're never sideways or inside the pet:
     /// just above it, or just below it when it hangs from the top (or a wall leaves no room above).
     func bubbleTip() -> (CGPoint, Bool) {
+        let (tip, below) = headTip(), lift = self === world.pet ? world.focus.lift : 0      // over the focus timer, when that's up
+        return (CGPoint(x: tip.x, y: tip.y + (below ? -lift : lift)), below)
+    }
+
+    /// Right above its head (or under it), where the focus timer sits.
+    func headTip() -> (CGPoint, Bool) {
         let h = cellToScreen(Double(head.x) + 0.5, Double(head.y))
         guard let r = hitRectScreen() else { return (h, false) }
         let x = clamp(h.x, r.minX + 6, max(r.minX + 6, r.maxX - 6))

@@ -717,6 +717,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
             let (tip, below) = pet.bubbleTip()
             for c in cards where c.visible { c.follow(tip: tip, below: below) }
         }
+        focus.follow()
         if t > 8 && t - dt <= 8 { offerAccessibility() }          // a little after launch, once
         if t > 6 && t - dt <= 6 && defaults.bool(forKey: "movedToHomeApplications") {
             // the last update couldn't change the old copy's folder, so it went to ~/Applications: say where
@@ -2049,6 +2050,7 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
 
     func toggleHidden(quietly: Bool = false) {
         hidden.toggle()
+        focus.show()
         // a gray paw means "hidden, click me to bring it back"
         statusItem?.button?.appearsDisabled = hidden
         statusItem?.button?.toolTip = hidden ? "\(pet.name) is hidden. Click to bring them back" : pet.name
