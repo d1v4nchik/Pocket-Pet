@@ -442,7 +442,7 @@ struct FocusTasksView: View {
         .accessibilityLabel(name).accessibilityValue(on ? "Done" : "Not done")
     }
 
-    /// Your goals here, and today's focus as one thin line.
+    /// The goals you set, each with its name. Today's focus is in the menu.
     @ViewBuilder
     private func foot(_ theme: FocusTheme) -> some View {
         let now = Date(), goals = book.goals.filter { hub.category == nil || $0.category == hub.category }
@@ -461,13 +461,8 @@ struct FocusTasksView: View {
                 .contentShape(Rectangle())
                 .contextMenu { Button("Delete goal", role: .destructive) { hub.change { b, _ in b.removeGoal(g.id) } } }
             }
-            if hub.category == nil {
-                let s = book.seconds(on: now, nil, now)
-                FocusBar(part: s / Double(book.dayGoal * 60), color: theme.accent, back: theme.faint)
-                    .help("\(StudyBook.text(s)) of \(StudyBook.text(Double(book.dayGoal * 60))) today")
-            }
         }
-        .padding(.horizontal, 14).padding(.top, goals.isEmpty && hub.category != nil ? 0 : 10)
+        .padding(.horizontal, 14).padding(.top, goals.isEmpty ? 0 : 10)
     }
     private func name(_ g: StudyGoal) -> String {
         if !g.name.isEmpty { return g.name }
