@@ -2464,7 +2464,7 @@ private let macawMap: [Character: Col] = ["O": .body, "D": .bodyShade, "R": .mar
 /// this afterwards. Each has a line of its own to stand out from all those feathers.
 private func drawParrotNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ hy: Int) {
     switch n {
-    case .none, .ribbon: break
+    case .none, .ribbon, .blueScarf, .yellowScarf, .locket, .tie, .medal, .sailor: break   // not drawn here yet
     case .scarf:
         pinOn(&c, hx + 2, hy + 9, ["RR.......R", "RRRRRRRRRR", ".DRRRRRRRD"], ["R": .scarf, "D": .berryDark])
         pinOn(&c, hx + 8, hy + 11, ["RRR", "SSS", "RRR", "SSS"], ["R": .scarf, "S": .scarfStripe], strap: .scarf)
@@ -4510,7 +4510,7 @@ private func drawCurledNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ ht: I
         }
     }
     switch n {
-    case .none, .ribbon: break
+    case .none, .ribbon, .blueScarf, .yellowScarf, .locket, .tie, .medal, .sailor: break   // not drawn here yet
     case .scarf:
         wrap(3, .scarf, .berryDark)
         pinOn(&c, hx - 1, y + 1, ["RRR", "SSS", "RRR"], ["R": .scarf, "S": .scarfStripe], strap: .scarf)
