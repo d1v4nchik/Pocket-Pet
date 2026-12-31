@@ -219,6 +219,10 @@ private func giraffeNeckwear(_ c: inout Canvas, _ n: Neckwear, _ x: Int, _ y: In
     case .bell:
         c.hline(x, x + 2, y + 1, .collar)
         pinOn(&c, x + 1, y + 2, sideBell, bellMap, strap: .collar)
+    case .locket, .tie, .medal, .sailor:
+        let k = n.pendant
+        c.hline(x, x + 2, y + 1, k.strap)
+        pinOn(&c, x + 3 - k.small[0].count / 2, y + 2, k.small, k.map, strap: k.strap)
     case .bandana:                                     // its point at the front of its chest
         c.hline(x, x + 2, y, .bandana)
         pinOn(&c, x, y + 1, ["BBWB", "BBBB", ".BWB", "..B."], ["B": .bandana, "W": .white], strap: .bandana)
