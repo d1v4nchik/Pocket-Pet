@@ -90,8 +90,10 @@ final class SnowDay {
 
     private struct Fleck { var x: Double, up: Double, vx: Double, vy: Double, life: Double, big: Bool }
     static let high = 58, sizes = [8.0, 6, 5]
-    /// How long it lies there once they're done, and how long it takes to melt.
+    /// How long it's there from the moment it falls, and how long it then takes to melt.
     static let stays = 600.0, melting = 50.0
+    private var leaves = 0.0                                         // by the real clock: the app's own nearly stops while the pets are hidden or the Mac sleeps
+    private static var clock: Double { Date().timeIntervalSinceReferenceDate }
     private var melts = SnowDay.melting                              // quicker when it's cleared away by hand
     static let playFor = 15.0                                        // before the first ball
 
@@ -150,7 +152,7 @@ final class SnowDay {
         guard Self.possible(w) else { return }
         if on, stage != .melt, cell(x) > 0, cell(x) < Double(wide) {
             worn = worn.map { _ in 0 }; dirty = true
-            if stage == .rest { stageT = 0 }
+            leaves = Self.clock + Self.stays
             return
         }
         stop()
@@ -172,7 +174,7 @@ final class SnowDay {
         }
         worn = [Double](repeating: 0, count: wide)
         back = SnowPicture(wide, Self.high); front = SnowPicture(wide, 22)
-        melts = Self.melting
+        melts = Self.melting; leaves = Self.clock + Self.stays
         stage = .play; t = 0; stageT = 0; bits = 0; balls = []; ball = nil; seats = [:]; dirty = true; flecks = []
         flying = nil; tossed = nil; worker = nil; lastWorker = nil
         for p in w.pets where p.species == .turtle { _ = seat(p) }        // slow: it gets the patch nearest to it
@@ -214,6 +216,9 @@ final class SnowDay {
         if t > nextLook {                                              // the Dock came or went, the switch was turned off
             nextLook = t + 1
             guard w.seasonalLooks else { stop(); return }
+            if stage != .melt && Self.clock > leaves {                 // time's up, whatever they had got to; nobody looking: gone at once
+                if shown { tossed = nil; flying = nil; if let r = ball?.r { ball?.up = r }; next(.melt); return } else { stop(); return }
+            }
             let fl = w.floorY(point(start), floor)
             if abs(fl - floor) > 1 {
                 floor = fl
@@ -223,11 +228,11 @@ final class SnowDay {
         let here = w.pets.filter { $0.mode == .snow }
         switch now {
         case .play:
-            if stageT > Self.playFor && !here.isEmpty { next(.roll(0)) } else if t > Self.stays { next(.rest) }
+            if stageT > Self.playFor && !here.isEmpty { next(.roll(0)) }
         case .roll(let n): roll(n, here, dt)
         case .dress: dress(here, dt)
         case .admire: if stageT > 7 { next(.rest) }
-        case .rest: if stageT > Self.stays { next(.melt) }
+        case .rest: break
         case .melt:
             dirty = true
             windows.forEach { $0.panel.alphaValue = CGFloat(clamp((melts - stageT) / min(5, melts * 0.4), 0, 1)) }
@@ -571,6 +576,17 @@ extension Species {
 }
 
 extension Pet {
+    /// Puff in the snow: its nose down in it, pushed slowly along and back. Nothing to eat there, so no biting or chewing.
+    func snowNosePose(_ p: inout Pose, _ k: Double, blink: Bool) {
+        var z = Graze(0, left: 9)
+        z.down = Int((6 * smooth(k / 0.6)).rounded())
+        z.along = z.down < 4 ? 0 : Int((1.5 - 1.5 * cos((k - 0.6) * 1.6)).rounded())
+        p.stance = .stand; p.graze = z; p.mouth = .closed; p.bob = 0
+        p.eyes = blink ? .closed : .happy
+    }
+}
+
+extension Pet {
     /// Snow on the floor and free to go: over it comes. True: it's busy with that now.
     func snowTime(_ dt: Double) -> Bool {
         let snow = world.snow
@@ -784,7 +800,7 @@ extension Pet {
         case .taste:                                                   // catching flakes on its long tongue
             let c = k.truncatingRemainder(dividingBy: 1.4)
             p.eyes = .up; p.stretch = 3; if c < 0.8 { p.arm = .lick; p.mouth = .tongue } else { p.eyes = .happy }
-        case .nuzzle: grazePose(&p, blink: blink)
+        case .nuzzle: snowNosePose(&p, snowing.t, blink: blink)
         case .snowball: p.stance = moving ? .walk : .stand; p.headDX = 2; p.headDY = 5 + Int(k / 0.25) % 2
         case .push:
             if snowing.t2 > 0 {                                        // under it with its nose, then up

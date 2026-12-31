@@ -97,11 +97,12 @@ extension Pet {
     /// Puff is eating grass right now (on its own or in a scene with a friend).
     var grazing: Bool {
         species == .sheep && act == .graze && (mode == .idle || mode == .social && social == .act)
-            && grounded && world.gravity && edge == 0 && stillness < 2
+            && grounded && world.gravity && edge == 0 && stillness < 2 && !world.snow.on
     }
 
     /// Head down in the grass, tearing and chewing, up now and then to finish a mouthful.
     func grazePose(_ p: inout Pose, blink: Bool) {
+        if world.snow.on { p.stance = .stand; p.mouth = .closed; p.eyes = blink ? .closed : .happy; return }      // the grass is under the snow: just stands there
         let z = Graze(actT, left: mode == .idle ? actDur - actT : 9)
         p.stance = .stand; p.graze = z; p.mouth = .closed; p.bob = 0
         p.eyes = z.tug || blink ? .closed : z.blade > 0 ? .happy : .open

@@ -1489,7 +1489,7 @@ final class Pet {
         case .sheep:
             switch act {
             case .lie: now(.cud, 12, 24)
-            case .stretch, .gaze: now(.graze, 5, 10)
+            case .stretch, .gaze: if !world.snow.on { now(.graze, 5, 10) }     // no grass while there's snow
             case .hop: actDur = rnd(1.6, 2.4)
             default: break
             }
