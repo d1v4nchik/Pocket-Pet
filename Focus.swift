@@ -12,6 +12,8 @@ final class FocusHub: ObservableObject {
     @Published var folded: Bool { didSet { if live { world.defaults.set(folded, forKey: "focusFolded") } } }
     @Published var petsToo: Bool { didSet { if live { world.defaults.set(petsToo, forKey: "focusPets") }; reading = false; petsRead() } }
     @Published var paint: FocusPaint { didSet { if live { world.defaults.set(paint.rawValue, forKey: "focusWidgetColor") }; tellWidget(Date()) } }
+    /// The season its widget keeps all year; nil: it goes with the time of year.
+    @Published var scenery: Season? { didSet { if live { world.defaults.set(scenery?.rawValue, forKey: "focusWidgetSeason") }; tellWidget(Date()) } }
     @Published var pointed = false                      // the cursor is on the tasks window
     @Published private(set) var pointedTask: UUID?      // and on this task
     var rowAreas: [UUID: CGRect] = [:]                  // where each task's own row is in the window
@@ -35,6 +37,7 @@ final class FocusHub: ObservableObject {
         let d = world.defaults
         book = d.data(forKey: "focusBook").flatMap { try? JSONDecoder().decode(StudyBook.self, from: $0) } ?? StudyBook()
         folded = d.bool(forKey: "focusFolded")
+        scenery = d.string(forKey: "focusWidgetSeason").flatMap(Season.init)
         paint = d.string(forKey: "focusWidgetColor").flatMap(FocusPaint.init) ?? .app
         petsToo = d.object(forKey: "focusPets") as? Bool ?? true
     }
@@ -146,8 +149,41 @@ final class FocusHub: ObservableObject {
         if let p = posing ?? world.pet.map({ ($0.species, $0.outfit.today) }) {
             g.pet = picture("\(p.species) \(p.outfit)") { readingPicture(p.species, p.outfit, makePalette(p.species.colors)) }
         }
+        if let s = scenery ?? (Look.wanted ? Season.menuLook : nil), let look = Look.all[s] {
+            g.season = .init(light: side(s, look, false), dark: side(s, look, true))
+        }
         shown = Looks(world)
         return g
+    }
+
+    /// A season's look for its widget. The art is a little wider than a widget and held to the right, as those differ by Mac.
+    private func side(_ s: Season, _ look: Look, _ dark: Bool) -> FocusGlance.Scene.Side {
+        let year = Look.newYearsYear(Date())
+        func art(_ wide: Bool) -> FocusGlance.Scene.Art {
+            var room = 0
+            func part(_ foot: Bool) -> String? {
+                let what = "\(s) \(s == .newYear ? year : 0) \(dark) \(wide) \(foot)"
+                let name = picture(what, room: { room = $0 }) {
+                    var a = (foot ? look.foot : look.top)(wide ? 182 : 159, dark)
+                    if wide && foot {
+                        // out from behind your pet
+                        if s == .summer { a = .beach(182, .of(dark), boat: 62) }
+                        if s == .hanukkah { a = .menorah(182, .of(dark), plate: 58) }
+                    }
+                    if !wide {
+                        // how the art falls in the little square: these three have something cut in half otherwise
+                        let end = foot ? [.lunarNewYear: 151, .hanukkah: 156][s] ?? 159 : 159
+                        a = a.part(end - 90, 90, less: foot && s == .hanukkah ? 4 : 0)
+                        if foot && s == .newYear { for y in 0..<min(24, a.h) { for x in 0..<15 { a.clear(x, y) } } }
+                    }
+                    return (a.image.cgImage(forProposedRect: nil, context: nil, hints: nil), foot ? a.room(wide) : 0)
+                }
+                return name
+            }
+            let top = part(false), foot = part(true)
+            return .init(top: top, foot: foot, room: room)
+        }
+        return .init(sky: look.sky(dark).map { .init(color: $0.0 << 8 | 255, at: Double($0.1)) }, ink: FocusTheme.rgba(look.ink, dark), small: art(false), wide: art(true))
     }
 
     /// Another pet than yours, for a picture.
@@ -155,7 +191,7 @@ final class FocusHub: ObservableObject {
 
     /// What else the widget shows besides the book, to notice when it changes.
     private struct Looks: Equatable {
-        let pet: Species?, outfit: Outfit?, menu: Season?
+        let pet: Species?, outfit: Outfit?, menu: Season?, year = Look.newYearsYear(Date())
         init(_ w: World) { pet = w.pet?.species; outfit = w.pet?.outfit.today; menu = Look.wanted ? Season.menuLook : nil }
     }
     private var shown: Looks?
@@ -163,16 +199,19 @@ final class FocusHub: ObservableObject {
     func looked() { if live && shown != Looks(world) { tellWidget(Date()) } }
 
     /// The pictures drawn so far, by what's on them.
-    private var pictures: [String: (name: String, image: CGImage)] = [:]
+    private var pictures: [String: (name: String, image: CGImage, room: Int)] = [:]
     func picture(named n: String) -> CGImage? { pictures.values.first { $0.name == n }?.image }
     /// The name of a picture, drawn the first time it's asked for. It's made from the picture itself, so a new one never
     /// goes by the name of one the widget already has.
-    private func picture(_ what: String, _ draw: () -> CGImage?) -> String? {
-        if let p = pictures[what] { return p.name }
-        guard let i = draw(), let bytes = i.dataProvider?.data as Data? else { return nil }
+    private func picture(_ what: String, _ draw: () -> CGImage?) -> String? { picture(what, room: { _ in }) { (draw(), 0) } }
+    private func picture(_ what: String, room: (Int) -> Void, _ draw: () -> (CGImage?, Int)) -> String? {
+        if let p = pictures[what] { room(p.room); return p.name }
+        let (image, free) = draw()
+        room(free)
+        guard let i = image, let bytes = i.dataProvider?.data as Data? else { return nil }
         let sum = bytes.reduce(14695981039346656037 as UInt64) { ($0 ^ UInt64($1)) &* 1099511628211 } ^ UInt64(i.width)
         let name = Self.prefix + String(sum, radix: 36) + ".png"
-        pictures[what] = (name, i)
+        pictures[what] = (name, i, free)
         return name
     }
     private static let prefix = "focus-widget-"
@@ -504,5 +543,17 @@ extension PixelArt {
         }
         for x in 0..<w { a.set(x, 0, thread) }
         return a
+    }
+}
+
+private extension PixelArt {
+    /// The points a line under the time has in the season widget before it meets this art, which is along its foot.
+    func room(_ wide: Bool) -> Int {
+        let width = wide ? 344 : 164, x = wide ? 142 : 16, line = wide ? 84...104 : 79...99, most = width - x - 16
+        for p in stride(from: x, to: x + most, by: 2) {
+            let column = w - (width - p) / 2
+            if (0..<h).contains(where: { line.contains(164 - 2 * (h - $0)) && column >= 0 && px[$0 * w + column] != nil }) { return max(0, p - x - 4) }
+        }
+        return most
     }
 }

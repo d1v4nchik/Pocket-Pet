@@ -64,7 +64,7 @@ extension PixelArt {
     }
 
     /// A table with the menorah on the right, and a dreidel and a plate of doughnuts on the left.
-    static func menorah(_ w: Int, _ p: LampPaint) -> PixelArt {
+    static func menorah(_ w: Int, _ p: LampPaint, plate: Int = 30) -> PixelArt {
         let h = 39, table = h - 10, left = w - 159, x0 = w - 34
         var a = PixelArt(w, h)
         for x in 0..<w {
@@ -89,11 +89,11 @@ extension PixelArt {
             a.box(x - 1, y - 5, 3, 5) { i, _ in i == 0 ? c.light : i == 1 ? c.color : c.dark }
             a.stamp(["..o..", ".oyo.", ".oyo."], x - 2, y - 8, ["o": 0xff9a2e, "y": 0xffe27a])
         }
-        for (x, y) in [(33, 7), (45, 7), (39, 14)] {
+        for (x, y) in [(plate + 3, 7), (plate + 15, 7), (plate + 9, 14)] {
             a.stamp(["...ppppp...", ".ppppppppp.", "ppsprrppspp", "ppppprppppp", "bppbpppbppb", "bbbbbbbbbbb", ".BBBBBBBBB.", "..bbbbbbb.."], left + x, table - y - 1,
                     ["p": 0xfffaf6, "s": 0xffd9cb, "r": 0xe0425e, "b": 0xc9833f, "B": 0xe8ab62])
         }
-        a.box(left + 30, table, 29, 1) { _, _ in p.tall.dark }
+        a.box(left + plate, table, 29, 1) { _, _ in p.tall.dark }
         a.stamp(["....k....", "....k....", ".bbbbbbb.", ".bBBBBBb.", ".bBwwwBb.", ".bBwBwBb.", ".bBwBwBb.", ".bBBBBBb.", "..bbbbb..", "...bbb...", "....b...."], left + 13, table - 10,
                 ["k": g.dark, "b": 0x3f73d8, "B": 0x6f9af0, "w": 0xffffff])
         return a

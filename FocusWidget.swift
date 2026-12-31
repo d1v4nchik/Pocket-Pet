@@ -5,13 +5,14 @@ import SwiftUI
 import WidgetKit
 
 @main struct FocusWidgets: WidgetBundle {
-    var body: some Widget { FocusWidget(); RingWidget(); PetWidget(); TasksWidget() }
+    var body: some Widget { FocusWidget(); RingWidget(); PetWidget(); TasksWidget(); SeasonWidget() }
 }
 
 struct FocusWidget: Widget { var body: some WidgetConfiguration { widget(.focus) } }
 struct RingWidget: Widget { var body: some WidgetConfiguration { widget(.ring) } }
 struct PetWidget: Widget { var body: some WidgetConfiguration { widget(.pet).contentMarginsDisabled() } }
 struct TasksWidget: Widget { var body: some WidgetConfiguration { widget(.tasks) } }
+struct SeasonWidget: Widget { var body: some WidgetConfiguration { widget(.season).contentMarginsDisabled() } }
 
 private func widget(_ d: FocusDesign) -> some WidgetConfiguration {
     StaticConfiguration(kind: d.rawValue, provider: Provider(design: d)) { FocusEntryView(design: d, entry: $0) }
@@ -50,10 +51,9 @@ private struct FocusEntryView: View {
     let entry: FocusEntry
     @Environment(\.widgetFamily) private var family
     @Environment(\.widgetRenderingMode) private var mode
-    @Environment(\.colorScheme) private var scheme
     var body: some View {
         FocusGlanceView(design: design, glance: entry.glance, now: entry.date, wide: family == .systemMedium, plain: mode != .fullColor)
-            .containerBackground(FocusGlanceView.color((scheme == .dark ? entry.glance.dark : entry.glance.light).paper), for: .widget)
+            .containerBackground(for: .widget) { FocusBackground(design: design, glance: entry.glance, wide: family == .systemMedium) }
             .widgetURL(URL(string: FocusGlance.scheme + "://focus"))
     }
 }

@@ -110,6 +110,15 @@ struct PixelArt {
         px[y * w + x] = c
     }
 
+    mutating func clear(_ x: Int, _ y: Int) { if x >= 0, y >= 0, x < w, y < h { px[y * w + x] = nil } }
+
+    /// `n` columns of it, from column `x`, without its last few rows.
+    func part(_ x: Int, _ n: Int, less rows: Int = 0) -> PixelArt {
+        var a = PixelArt(n, h - rows)
+        for y in 0..<a.h { for i in 0..<n where x + i >= 0 && x + i < w { if let c = px[y * w + x + i] { a.set(i, y, c) } } }
+        return a
+    }
+
     /// The same numbers every time for a seed, so a picture always comes out the same.
     struct Dice {
         var s: Int

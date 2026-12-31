@@ -7,18 +7,19 @@ import SwiftUI
 
 /// The widgets you can add, each a small and a medium one.
 enum FocusDesign: String, CaseIterable {
-    case focus, ring, pet, tasks
-    var title: String { ["Focus", "Ring", "With your pet", "Tasks"][Self.allCases.firstIndex(of: self)!] }
+    case focus, ring, pet, tasks, season
+    var title: String { ["Focus", "Ring", "With your pet", "Tasks", "Season"][Self.allCases.firstIndex(of: self)!] }
     var about: String {
         switch self {
         case .focus: return "Your timer and today's tasks"
         case .ring: return "A ring that empties as the time runs"
         case .pet: return "Your timer, with your pet reading along"
         case .tasks: return "What's left today"
+        case .season: return "Your timer in a scene that changes with the time of year"
         }
     }
     /// Its art goes up to the edges, so it keeps its own margins.
-    var full: Bool { self == .pet }
+    var full: Bool { self == .pet || self == .season }
 }
 
 /// What color they are, picked in Settings.
@@ -66,9 +67,20 @@ struct FocusGlance: Codable, Equatable {
     var light = Colors(paper: 0xf6f6f8ff, ink: 0x000000d9, accent: 0x007affff, faint: 0x0000001f)
     var dark = Colors(paper: 0x2a2a2eff, ink: 0xffffffd9, accent: 0x0a84ffff, faint: 0xffffff1f)
     var pet: String?                                // the picture of your pet reading, next to the file
+    var season: Scene?                              // nil: none is on, so it's plain paper
+
+    /// A season's sky and art, for light and dark mode.
+    struct Scene: Codable, Equatable {
+        struct Stop: Codable, Equatable { var color: UInt32, at: Double }
+        /// The art of one size: the names of its pictures, two points for a pixel, held to the right side. `room` is how
+        /// many points a line under the time has before it runs into the art.
+        struct Art: Codable, Equatable { var top: String?; var foot: String?; var room: Int }
+        struct Side: Codable, Equatable { var sky: [Stop], ink: UInt32, small, wide: Art }
+        var light, dark: Side
+    }
 
     /// The files of all the pictures in it.
-    var pictures: [String] { [pet].compactMap { $0 } }
+    var pictures: [String] { ([pet] + [season?.light, season?.dark].flatMap { s in [s?.small, s?.wide].flatMap { [$0?.top, $0?.foot] } }).compactMap { $0 } }
 
     static let scheme = "pocketpet"
     static let folder = "Library/Application Support/PocketPet"         // in your home folder; build.sh lets the widget read it
@@ -127,6 +139,29 @@ struct FocusPixels: View {
     }
 }
 
+/// What's behind the widget: its paper, or the season's sky and art.
+struct FocusBackground: View {
+    var design = FocusDesign.focus
+    let glance: FocusGlance
+    let wide: Bool
+    var picture: (String) -> CGImage? = FocusGlance.picture
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        if design == .season, let s = scheme == .dark ? glance.season?.dark : glance.season?.light {
+            let art = wide ? s.wide : s.small
+            LinearGradient(stops: s.sky.map { .init(color: FocusGlanceView.color($0.color), location: $0.at) }, startPoint: .top, endPoint: .bottom)
+                .overlay(alignment: .topTrailing) { pixels(art.top) }
+                .overlay(alignment: .bottomTrailing) { pixels(art.foot) }
+                .clipped()
+        } else {
+            FocusGlanceView.color((scheme == .dark ? glance.dark : glance.light).paper)
+        }
+    }
+    @ViewBuilder private func pixels(_ name: String?) -> some View {
+        if let i = name.flatMap(picture) { FocusPixels(image: i, scale: 2) }
+    }
+}
+
 /// The widget. The system counts the seconds by itself, so nothing runs for it.
 struct FocusGlanceView: View {
     static let margin: CGFloat = 16
@@ -142,7 +177,8 @@ struct FocusGlanceView: View {
     private var over: Bool { glance.running && glance.ends.map { now >= $0 } ?? false }
     private var today: Bool { Calendar.current.isDate(now, inSameDayAs: glance.day) }
     private var colors: FocusGlance.Colors { scheme == .dark ? glance.dark : glance.light }
-    private var ink: Color { plain ? .primary : Self.color(colors.ink) }
+    private var scene: FocusGlance.Scene.Side? { design != .season ? nil : scheme == .dark ? glance.season?.dark : glance.season?.light }
+    private var ink: Color { plain ? .primary : Self.color(scene?.ink ?? colors.ink) }
     private var accent: Color { plain ? .primary : Self.color(colors.accent) }
     private var faint: Color { plain ? .primary.opacity(0.2) : Self.color(colors.faint) }
 
@@ -157,6 +193,7 @@ struct FocusGlanceView: View {
             case .ring: halves { ring } _: { VStack(alignment: .leading, spacing: 0) { list(7); Spacer(minLength: 0); total } }
             case .pet: petAndTime
             case .tasks: halves { tasks } _: { summary }
+            case .season: seasonal
             }
         }
         .foregroundStyle(ink)
@@ -232,6 +269,23 @@ struct FocusGlanceView: View {
         }
     }
 
+    /// Only the time and what it's for, clear of the art. The art is in FocusBackground.
+    private var seasonal: some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
+            if wide, let i = glance.pet.flatMap(picture) {
+                FocusPixels(image: i, scale: FocusPixels.fit(i, 3, 118, 124)).padding(.leading, 18).padding(.bottom, 8)
+            }
+            VStack(alignment: .leading, spacing: wide ? 4 : 3) {
+                clock(wide ? 34 : 32, .heavy).frame(height: wide ? 34 : 32)
+                Text(brief).font(.system(size: 12, weight: .bold, design: .rounded)).minimumScaleFactor(0.85).opacity(0.75)
+                    .frame(maxWidth: plain ? nil : scene.map { CGFloat((wide ? $0.wide : $0.small).room) }, alignment: .leading)
+            }
+            .padding(.leading, wide ? 142 : Self.margin).padding(.trailing, Self.margin).padding(.top, wide ? 48 : 46)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
     private var timer: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -261,6 +315,13 @@ struct FocusGlanceView: View {
         }
     }
 
+    /// The same in fewer words, where the art leaves little room.
+    private var brief: String {
+        guard !plain, let room = wide ? scene?.wide.room : scene?.small.room, room < (wide ? 150 : 132) else { return caption }
+        if over { return resting ? (room < 60 ? "Done" : "Break's over") : room < 60 ? "Break" : "Break time" }
+        if !glance.active { return room < 60 ? "Ready" : "Press Start" }
+        return caption == "Ready when you are" ? "Ready?" : caption
+    }
     private var caption: String {
         if over { return resting ? "Your break is over" : "Time for a break" }
         if !glance.active { return "Press Start in Pocket Pet" }

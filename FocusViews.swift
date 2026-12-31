@@ -61,15 +61,15 @@ struct FocusTheme {
 
     /// The same colors as plain numbers, for the widget.
     var colors: FocusGlance.Colors {
-        func number(_ c: Color) -> UInt32 {
-            var n: UInt32 = 0
-            NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
-                guard let c = NSColor(c).usingColorSpace(.sRGB) else { return }
-                for v in [c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent] { n = n << 8 | UInt32((min(max(v, 0), 1) * 255).rounded()) }
-            }
-            return n
+        .init(paper: Self.rgba(paper, dark), ink: Self.rgba(ink, dark), accent: Self.rgba(accent, dark), faint: Self.rgba(faint, dark))
+    }
+    static func rgba(_ c: Color, _ dark: Bool) -> UInt32 {
+        var n: UInt32 = 0
+        NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            guard let c = NSColor(c).usingColorSpace(.sRGB) else { return }
+            for v in [c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent] { n = n << 8 | UInt32((min(max(v, 0), 1) * 255).rounded()) }
         }
-        return .init(paper: number(paper), ink: number(ink), accent: number(accent), faint: number(faint))
+        return n
     }
 }
 
@@ -837,7 +837,7 @@ extension RootView {
     /// The Mac widget: how it looks now, and its color.
     private func widgetSection(_ hub: FocusHub) -> some View {
         Section {
-            HStack(spacing: 14) { ForEach([FocusDesign.focus, .ring, .pet], id: \.self) { FocusWidgetTile(hub: hub, design: $0, scale: 0.8) } }
+            HStack(spacing: 12) { ForEach([FocusDesign.focus, .ring, .pet, .season], id: \.self) { FocusWidgetTile(hub: hub, design: $0, scale: 0.62) } }
                 .frame(maxWidth: .infinity).padding(.vertical, 4)
             HStack(spacing: 9) {
                 Text("Color")
@@ -855,6 +855,11 @@ extension RootView {
                     .buttonStyle(.plain).help(p.title).accessibilityLabel(p.title).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
+            Picker("Season widget", selection: Binding(get: { hub.scenery }, set: { hub.scenery = $0; m.refresh() })) {
+                Text("Follows the time of year").tag(Season?.none)
+                Divider()
+                ForEach(Season.allCases.filter { Look.all[$0] != nil }, id: \.self) { Text($0.title).tag(Season?.some($0)) }
+            }
         } header: { Text("Mac widget") } footer: {
             caption("To add it, right-click the desktop, choose Edit Widgets and search for Pocket Pet.")
         }
@@ -869,12 +874,13 @@ struct FocusWidgetTile: View {
     var at: Date?
     var wide = false, plain = false
     var scale: CGFloat = 1
-    @Environment(\.colorScheme) private var scheme
     var body: some View {
         let now = at ?? Date(), g = glance ?? hub.glance(now), w: CGFloat = wide ? 344 : 164
         FocusGlanceView(design: design, glance: g, now: now, wide: wide, plain: plain, picture: { hub.picture(named: $0) })
             .padding(design.full ? 0 : FocusGlanceView.margin).frame(width: w, height: 164)
-            .background(plain ? Color.gray.opacity(0.3) : FocusGlanceView.color((scheme == .dark ? g.dark : g.light).paper))
+            .background {
+                if plain { Color.gray.opacity(0.3) } else { FocusBackground(design: design, glance: g, wide: wide) { hub.picture(named: $0) } }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .scaleEffect(scale).frame(width: w * scale, height: 164 * scale)
     }

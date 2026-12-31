@@ -46,7 +46,7 @@ extension PixelArt {
     }
 
     /// The sea with a little sailboat, and sand with a palm tree on the right.
-    static func beach(_ w: Int, _ p: BeachPaint) -> PixelArt {
+    static func beach(_ w: Int, _ p: BeachPaint, boat: Int = 34) -> PixelArt {
         let h = 38, left = w - 159
         var a = PixelArt(w, h)
         for x in 0..<w {
@@ -55,7 +55,7 @@ extension PixelArt {
                 a.set(x, y, y == h - 19 ? p.crest : wave ? p.foam : p.sea)
             }
         }
-        a.stamp(["....w....", "...ww....", "..www....", ".wwwwr...", ".wwwwrr..", "wwwwwrrr.", "bbbbbbbbb", ".bBBBBBb."], left + 34, h - 25,
+        a.stamp(["....w....", "...ww....", "..www....", ".wwwwr...", ".wwwwrr..", "wwwwwrrr.", "bbbbbbbbb", ".bBBBBBb."], left + boat, h - 25,
                 ["w": 0xfffaf0, "r": 0xff8d80, "b": 0xa8623a, "B": 0xd08a52])
         a.hill(p.sand, base: 6, [(142, 34, 7), (20, 30, 1)])
         let x = w - 21

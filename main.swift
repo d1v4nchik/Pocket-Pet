@@ -803,7 +803,7 @@ if let i = args.firstIndex(of: "--focus-shot"), i + 1 < args.count {
 }
 if let i = args.firstIndex(of: "--widget-shot"), i + 1 < args.count {
     // the Mac widgets in both sizes, with made-up tasks (nothing is saved): one design in everything the timer can be doing,
-    // `colors` for every color, or `pets` for every pet: `PocketPet --widget-shot out.png [ring|pet|tasks|colors|pets] [dark] [--season winter|none]`
+    // `colors` for every color, `seasons` for every season, or `pets` for every pet: `PocketPet --widget-shot out.png [ring|pet|tasks|season|colors|seasons|pets] [dark] [--season winter|none]`
     _ = NSApplication.shared
     MainActor.assumeIsolated {
         let w = World(), now = Date(), dark = args.contains("dark")
@@ -816,6 +816,15 @@ if let i = args.firstIndex(of: "--widget-shot"), i + 1 < args.count {
         var all: [Shot] = []
         if args.contains("colors") {
             for p in FocusPaint.allCases { for d in FocusDesign.allCases { let h = hub { $0.paint = p }; all.append(("\(p.title), \(d.title)", h, d, glance(h), now, false)) } }
+        } else if args.contains("seasons") {
+            for s in Season.allCases where Look.all[s] != nil {
+                for long in [false, true] {
+                    let h = hub { h in h.scenery = s; if long { h.change { b, now in b.rename(b.tasks[0].id, "Biology worksheet about cells, pages 12 to 19"); b.stop(now); b.set(now) { $0.setFocus(90) }; b.play(now.addingTimeInterval(-60)) } } }
+                    let g = glance(h)
+                    print(s, long, "room", g.season!.light.small.room, g.season!.dark.small.room, "wide", g.season!.light.wide.room, g.season!.dark.wide.room)
+                    all.append((s.title, h, .season, g, now, false))
+                }
+            }
         } else if args.contains("pets") {
             for sp in Species.allCases {
                 for o in [Outfit(), Outfit(hat: .witch, glasses: .round, neck: .scarf)] {
