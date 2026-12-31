@@ -233,7 +233,7 @@ private func giraffeNeckwear(_ c: inout Canvas, _ n: Neckwear, _ x: Int, _ y: In
 
 /// Its hat. The usual ones fit; its flower goes by its ear with a line round it, so it shows on its coat, and the cowboy
 /// and straw hats have a brim out past its narrow head. With its neck or its back behind it, a hat gets a line there too.
-func giraffeHat(_ c: inout Canvas, _ hat: Hat, _ a: Anchors, phones: Bool) {
+func giraffeHat(_ c: inout Canvas, _ hat: Hat, _ a: Anchors, phones: Bool, asleep: Bool) {
     if hat == .flower {
         pinOn(&c, a.headX - 6, a.headTop - (phones ? 5 : 2), [".W.W.", "WWWWW", ".WYW.", "WWWWW", ".W.W."], ["W": .petal, "Y": .popYellow])
         return
@@ -242,7 +242,11 @@ func giraffeHat(_ c: inout Canvas, _ hat: Hat, _ a: Anchors, phones: Bool) {
     switch hat {
     case .cowboy: c.sprite(a.headX - 5, a.headTop - 4, ["...CC.CC...", "...CCCCC...", "C..DDDDD..C", "CCCCCCCCCCC"], ["C": .cowboy, "D": .cowboyDark])
     case .straw: c.sprite(a.headX - 5, a.headTop - 4, ["....SsS....", "...SSSsS...", "...RRRRR...", "SsSSsSSsSSs"], ["S": .bread, "s": .crust, "R": .heart])
-    default: var q = Pose(); q.outfit.hat = hat; drawExtras(&c, q, a)
+    default:
+        // up and about, always the same place on its head: centred on what's under it, it slid along its neck when its head came down
+        var q = Pose(), b = a; q.outfit.hat = hat
+        if !asleep { b.hatFit = false; b.hatDX = 2 }
+        drawExtras(&c, q, b)
     }
     let worn = c
     func on(_ x: Int, _ y: Int) -> Bool { x >= 0 && x < c.w && y >= 0 && y < c.h && worn.px[y * c.w + x] != bare[y * c.w + x] }

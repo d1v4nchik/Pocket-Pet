@@ -4978,7 +4978,7 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
         let music = p.phones
         a = drawGiraffe(&c, p, cx: cx); p.phones = false        // it wears its own, over its ear
         if p.outfit.glasses == .round { p.outfit.glasses = .none }   // drawn round its eye already
-        if !p.nightcap && ![.none, .bow].contains(p.outfit.hat) { giraffeHat(&c, p.outfit.hat, a, phones: music); p.outfit.hat = .none }
+        if !p.nightcap && ![.none, .bow].contains(p.outfit.hat) { giraffeHat(&c, p.outfit.hat, a, phones: music, asleep: p.stance == .curl && !p.doze); p.outfit.hat = .none }
         if p.stance == .curl {
             // curled up asleep: drawn facing its tail, nightcap and all, then turned round
             p.outfit.neck = .none; p.outfit.glasses = .none
