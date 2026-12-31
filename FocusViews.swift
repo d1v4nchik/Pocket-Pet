@@ -876,10 +876,11 @@ extension RootView {
                     .buttonStyle(.plain).help(p.title).accessibilityLabel(p.title).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            Picker("Season widget", selection: Binding(get: { hub.scenery }, set: { hub.scenery = $0; m.refresh() })) {
-                Text("Follows the time of year").tag(Season?.none)
-                Divider()
-                ForEach(Season.allCases.filter { Look.all[$0] != nil }, id: \.self) { Text($0.title).tag(Season?.some($0)) }
+            HStack {
+                let follow = Binding(get: { hub.follows }, set: { hub.follows = $0; m.refresh() })
+                Text("Season widget follows the time of year").onTapGesture { follow.wrappedValue.toggle() }
+                Spacer()
+                Toggle("Season widget follows the time of year", isOn: follow).toggleStyle(.checkbox).labelsHidden()
             }
         } header: { Text("Mac widget") } footer: {
             caption("To add it, right-click the desktop, choose Edit Widgets and search for Pocket Pet.")

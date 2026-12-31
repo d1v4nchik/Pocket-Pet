@@ -12,8 +12,9 @@ final class FocusHub: ObservableObject {
     @Published var folded: Bool { didSet { if live { world.defaults.set(folded, forKey: "focusFolded") } } }
     @Published var petsToo: Bool { didSet { if live { world.defaults.set(petsToo, forKey: "focusPets") }; reading = false; petsRead() } }
     @Published var paint: FocusPaint { didSet { if live { world.defaults.set(paint.rawValue, forKey: "focusWidgetColor") }; tellWidget(Date()) } }
-    /// The season its widget keeps all year; nil: it goes with the time of year.
-    @Published var scenery: Season? { didSet { if live { world.defaults.set(scenery?.rawValue, forKey: "focusWidgetSeason") }; tellWidget(Date()) } }
+    /// Whether the season widget goes with the time of year; if not, it's plain.
+    @Published var follows: Bool { didSet { if live { world.defaults.set(follows, forKey: "focusWidgetFollows") }; tellWidget(Date()) } }
+    var scenery: Season?                                // a season to try, for a picture
     @Published var pointed = false                      // the cursor is on the tasks window
     @Published private(set) var pointedTask: UUID?      // and on this task
     var rowAreas: [UUID: CGRect] = [:]                  // where each task's own row is in the window
@@ -37,7 +38,7 @@ final class FocusHub: ObservableObject {
         let d = world.defaults
         book = d.data(forKey: "focusBook").flatMap { try? JSONDecoder().decode(StudyBook.self, from: $0) } ?? StudyBook()
         folded = d.bool(forKey: "focusFolded")
-        scenery = d.string(forKey: "focusWidgetSeason").flatMap(Season.init)
+        follows = d.object(forKey: "focusWidgetFollows") as? Bool ?? true
         paint = d.string(forKey: "focusWidgetColor").flatMap(FocusPaint.init) ?? .app
         petsToo = d.object(forKey: "focusPets") as? Bool ?? true
     }
@@ -149,10 +150,10 @@ final class FocusHub: ObservableObject {
         if let p = posing ?? world.pet.map({ ($0.species, $0.outfit.today) }) {
             g.pet = picture("\(p.species) \(p.outfit)") { readingPicture(p.species, p.outfit, makePalette(p.species.colors)) }
         }
-        if let s = scenery ?? (Look.wanted ? Season.menuLook : nil), let look = Look.all[s] {
+        if let s = scenery ?? (follows && Look.wanted ? Season.menuLook : nil), let look = Look.all[s] {
             g.season = .init(light: side(s, look, false), dark: side(s, look, true))
         }
-        shown = Looks(world)
+        shown = Looks(world, follows)
         return g
     }
 
@@ -192,11 +193,11 @@ final class FocusHub: ObservableObject {
     /// What else the widget shows besides the book, to notice when it changes.
     private struct Looks: Equatable {
         let pet: Species?, outfit: Outfit?, menu: Season?, year = Look.newYearsYear(Date())
-        init(_ w: World) { pet = w.pet?.species; outfit = w.pet?.outfit.today; menu = Look.wanted ? Season.menuLook : nil }
+        init(_ w: World, _ follows: Bool) { pet = w.pet?.species; outfit = w.pet?.outfit.today; menu = follows && Look.wanted ? Season.menuLook : nil }
     }
     private var shown: Looks?
     /// Called when anything is saved, which is also every half a minute: another pet, outfit or season goes to the widget.
-    func looked() { if live && shown != Looks(world) { tellWidget(Date()) } }
+    func looked() { if live && shown != Looks(world, follows) { tellWidget(Date()) } }
 
     /// The pictures drawn so far, by what's on them.
     private var pictures: [String: (name: String, image: CGImage, room: Int)] = [:]
