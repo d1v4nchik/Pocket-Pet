@@ -4700,11 +4700,11 @@ private func bowDown(_ c: inout Canvas, _ a: Anchors, from x0: Int, to x1: Int, 
     return b
 }
 
-/// The Siamese's glasses: a small oval round each of its eyes, with its nose peeking out under the bridge. The frame is
+/// The Siamese's glasses: a tall oval round each of its eyes, with its nose peeking out under the bridge. The frame is
 /// drawn in a colour of its own (`ring`), not a prop's, so the line round its head stays brown beside it.
 private func siameseGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     let hx = a.eyes[0].0 - 1, y0 = a.eyes[0].1 - 1
-    for (r, row) in [".FFF..", "FgggF.", "FgggF.", ".FFF.."].enumerated() {
+    for (r, row) in [".FFF..", "FgggF.", "FgggF.", "FgggF.", ".FFF.."].enumerated() {
         for (i, ch) in row.enumerated() where ch != "." {
             for x in [hx - 1 + i, hx + 9 - i] {
                 if ch == "F" { c.set(x, y0 + r, .ring) } else if c.get(x, y0 + r) != Col.eye.rawValue { c.set(x, y0 + r, .glass) }
@@ -4713,12 +4713,15 @@ private func siameseGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     }
     switch p.eyes {
     case .closed, .happy:
-        // shut: the lid comes all the way down, fur where the eye was and its line along the bottom. With clear glass
-        // under the line instead, it looked up
-        for x in [hx, hx + 6] { c.hline(x, x + 2, y0 + 1, .body); c.hline(x, x + 2, y0 + 2, .markShade) }
+        // shut: fur behind the whole lens, and its lid a soft brown line across the middle, clear of the frame
+        for x in [hx, hx + 6] { c.rect(x, y0 + 1, 3, 3, .body); c.hline(x, x + 2, y0 + 2, .markShade) }
     case .up:
-        for x in [hx, hx + 6] { c.rect(x, y0 + 1, 3, 2, .glass) }
+        for x in [hx, hx + 6] { c.rect(x, y0 + 1, 3, 3, .glass) }
         c.hline(hx + 1, hx + 2, y0 + 1, .eye); c.hline(hx + 6, hx + 7, y0 + 1, .eye)
+    case .open:
+        for x in [hx + 1, hx + 7] { c.set(x, y0 + 3, .eye) }       // down to the frame: with clear glass under it, it looks up
+    case .wide:
+        for x in [hx + 1, hx + 6] { c.rect(x, y0 + 1, 2, 3, .eye) }
     default: break
     }
 }
