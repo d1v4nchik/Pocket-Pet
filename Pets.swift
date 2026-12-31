@@ -345,8 +345,8 @@ enum Species: String, CaseIterable, Identifiable, Codable {
             return [.body: 0xffa04a, .bodyShade: 0xe0823a, .mark: 0xdd7a2c, .belly: 0xfff1d8, .nose: 0xff9db4, .inner: 0xff9db4,
                     .outline: 0x80330c, .whisker: 0x80330c]
         case .siamese:
-            return [.body: 0xf6eee2, .bodyShade: 0xe0d4c4, .mark: 0x6f5c58, .belly: 0xfffaf2, .eye: 0x5fa0e6,
-                    .nose: 0x5a4846, .inner: 0x8f7a76, .outline: 0x5a3324, .whisker: 0x5a3324]
+            return [.body: 0xf6eee2, .bodyShade: 0xe0d4c4, .mark: 0x6f5c58, .mark2: 0x9c7d6e, .belly: 0xfffaf2, .eye: 0x3a2620,
+                    .nose: 0x4a3029, .inner: 0xf6b9cb, .blush: 0xf6b9cb, .outline: 0x5a3324, .whisker: 0x5a3324]
         case .tuxedo:       // a grey tabby with a cream blaze, chest and toes
             return [.body: 0x7e7168, .bodyShade: 0x6c6058, .mark: 0x5d5047, .belly: 0xd8d1b5, .eye: 0x392c24,
                     .nose: 0xe0889a, .inner: 0xd8d1b5, .mouth: 0xc9677a, .tongue: 0xe0889a, .outline: 0x3d2413, .whisker: 0x3d2413]
@@ -719,6 +719,91 @@ private func ringedTail(_ c: inout Canvas, _ pts: [(Double, Double)], _ w: Int, 
     } }
 }
 
+/// The Siamese's face: a round brown patch between two small dark eyes, pink cheeks and fluffy sides. The grid starts two
+/// cells left of the head and three above it (its ears).
+private let siameseFace = [
+    "..MM.....MM.",
+    "..MPM...MPM.",
+    "..MPPM.MPPM.",
+    ".#WWWWWWWWW#",
+    "#WWWWTTTWWWW#",
+    ".#WWTTTTTWW#.",
+    "#WWWTTNTTWWW#",
+    "#WWWTTTTTWWW#",
+    "#PPWTTTTTWPP#",
+    ".#WWWTTTWWW#.",
+]
+
+private func siameseHead(_ c: inout Canvas, _ hx: Int, _ ht: Int, _ p: Pose, ears: Bool) {
+    for (r, row) in siameseFace.enumerated() where ears || r > 2 {
+        for (i, ch) in row.enumerated() {
+            let col: Col
+            switch ch {
+            case "#":                                  // only over its body: out in the open the outline comes by itself
+                if c.get(hx - 2 + i, ht - 3 + r) != 0 { c.set(hx - 2 + i, ht - 3 + r, .outline) }
+                continue
+            case "M": col = .mark
+            case "W": col = .body
+            case "T": col = .mark2
+            case "N": col = .nose
+            case "P": col = r < 3 ? .inner : .blush
+            default: continue
+            }
+            c.set(hx - 2 + i, ht - 3 + r, col)
+        }
+    }
+    let y = ht + 3
+    /// The patch steps back beside a wider eye, so it sits on cream fur.
+    func clear(_ rows: ClosedRange<Int>) { for yy in rows { for x in [hx + 2, hx + 6] { c.set(x, yy, .body) } } }
+    func both(_ cells: [(Int, Int)]) { for (dx, dy) in cells { c.set(hx + dx, y + dy, .eye); c.set(hx + 8 - dx, y + dy, .eye) } }
+    switch p.eyes {
+    case .open: both([(1, 0), (1, 1)])
+    case .half: both([(1, 1)])
+    case .up: both([(1, -1), (1, 0)])
+    case .wide: both([(1, -1), (1, 0), (1, 1)])
+    case .closed, .happy: clear(y...(y + 1)); both([(1, 0), (2, 0)])
+    case .angry: clear(y...(y + 1)); both([(1, 0), (2, 1)])
+    case .sad: clear(y...(y + 1)); both([(2, 0), (1, 1)])
+    case .dizzy: clear((y - 1)...(y + 1)); both([(0, -1), (2, -1), (1, 0), (0, 1), (2, 1)])
+    }
+    switch p.mouth {
+    case .closed: break
+    case .open: c.hline(hx + 3, hx + 5, ht + 5, .mouth); c.set(hx + 4, ht + 6, .mouth)
+    case .tongue: c.set(hx + 3, ht + 5, .mouth); c.set(hx + 5, ht + 5, .mouth); c.set(hx + 4, ht + 6, .tongue)
+    }
+}
+
+/// How a cat eats off the floor: crouched on folded back legs with a round back and its tail on the ground, its head down
+/// over its front paws. `hx` is its head's; the floor is row `g`.
+private func siameseEating(_ c: inout Canvas, hx: Int, g: Int) {
+    let tail = [
+        ".MM......",
+        "MMMM.....",
+        "MMMMMM...",
+        ".MMMMMMM.",
+        "..MMMMMMM",
+    ]
+    let body = [
+        "....WWWWWWW..........",
+        "..WWWWWWWWWWW........",
+        ".WWWWWWWWWWWWWW......",
+        ".WWWWWWWWWWWWWWWW....",
+        "WWWWWWWWWWWWWWWWWWW..",
+        "WWWSSSSWWWWWWWWWWWWWW",
+        "WWSWWWWSWWWWWWWWWWWWW",
+        "WWWWWWWWSWWWWWWWWWWWW",
+        "WWWWWWWWSWWWWWWSWWWWW",
+        "WWWWWWWWS....WWSWWWW.",
+        ".WWMMMMM.....MMMMMMM.",
+    ]
+    func each(_ rows: [String], _ x: Int, _ y: Int, _ f: (Int, Int, Character) -> Void) {
+        for (r, row) in rows.enumerated() { for (i, ch) in row.enumerated() where ch != "." { f(x + i, y + r, ch) } }
+    }
+    each(tail, hx - 23, g - 4) { x, y, _ in c.set(x, y, .mark) }
+    each(body, hx - 16, g - 10) { x, y, _ in for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] where c.get(x + dx, y + dy) != 0 { c.set(x + dx, y + dy, .outline) } }
+    each(body, hx - 16, g - 10) { x, y, ch in c.set(x, y, ch == "M" ? .mark : ch == "S" ? .bodyShade : .body) }
+}
+
 /// Front-facing head, 9 wide. hx/ht = top-left of the head itself; ears sit above, floppy ears at the sides.
 private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ p: Pose) {
     let q = sp.quad
@@ -759,6 +844,7 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
             }
         }
     }
+    if q.coat == .points { return siameseHead(&c, hx, ht, p, ears: !p.earsFlat && !p.outfit.hat.wide) }
     let shape: [(Int, Int)] = dog || q.coat == .redPanda        // a red panda's big round head
         ? [(1, 7), (0, 8), (0, 8), (0, 8), (0, 8), (0, 8), (1, 7), (2, 6)]
         : [(1, 7), (0, 8), (0, 8), (0, 8), (0, 8), (1, 7), (2, 6)]
@@ -768,8 +854,7 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
     case .tabby:
         for x in [hx + 3, hx + 5] { c.set(x, ht, .mark); c.set(x, ht + 1, .mark) }
         c.set(hx, ht + 3, .mark); c.set(hx + 8, ht + 3, .mark)
-    case .points:
-        c.ellipse(Double(hx) + 4, Double(ht) + 3.6, 3.2, 2.4, .mark)
+    case .points: break                                       // siameseHead
     case .tabbyWhite:
         // like the reference cat: forehead stripes, a cream blaze down the nose, whiskers out to the sides
         for x in [hx + 3, hx + 5] { c.set(x, ht, .mark); c.set(x, ht + 1, .mark) }
@@ -829,7 +914,7 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
         for (dx, dy) in [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)] { c.set(L - 1 + dx, ey - 1 + dy, .eye); c.set(R - 1 + dx, ey - 1 + dy, .eye) }
     }
     let fox = q.coat == .fox
-    if q.coat != .points && q.coat != .redPanda { c.rect(hx + 2, ht + 4, 5, fox ? 3 : 2, .belly) }
+    if q.coat != .redPanda { c.rect(hx + 2, ht + 4, 5, fox ? 3 : 2, .belly) }
     c.set(hx + 4, ht + 4, .nose)
     if dog && !fox { c.set(hx + 3, ht + 4, .nose); c.set(hx + 5, ht + 4, .nose) }
     let my = ht + 5
@@ -847,8 +932,8 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
     if p.blush || (flat && p.eyes == .wide) { c.set(hx + 1, ht + 4, .blush); c.set(hx + 7, ht + 4, .blush) }
 }
 
-private func quadAnchors(_ hx: Int, _ ht: Int) -> Anchors {
-    Anchors(headX: hx + 4, headTop: ht, headW: 9, eyes: [(hx + 1, ht + 2), (hx + 6, ht + 2)], profile: false, neck: (hx + 4, ht + 7))
+private func quadAnchors(_ hx: Int, _ ht: Int, eyes: Int = 2) -> Anchors {
+    Anchors(headX: hx + 4, headTop: ht, headW: 9, eyes: [(hx + 1, ht + eyes), (hx + 6, ht + eyes)], profile: false, neck: (hx + 4, ht + 7))
 }
 
 /// Coat markings on a side-view body spanning x0...x1, rows r0...rb.
@@ -982,6 +1067,15 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
     var shoulder: (Int, Int)?
 
     switch p.stance {
+    case .eat where q.coat == .points:
+        hx = cx + q.half - 3 + p.headDX
+        ht = g - 7 + p.headDY
+        siameseEating(&c, hx: hx - p.headDX, g: g)
+        if p.outfit.neck != .none {
+            ht -= 3                                             // its chin a little off the floor, so there's room for it
+            drawEatingNeck(&c, p.outfit.neck, hx, ht, wide: false, flop: false)
+        }
+
     case .stand, .walk, .crouch, .squash, .eat:
         let crouch = p.stance == .crouch
         let legH = crouch ? 1 : (p.stance == .squash ? max(1, q.legH - 2) : q.legH)
@@ -1200,6 +1294,7 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         let elbow = min(g - 1, Int(bottom(x1 - 3).rounded())), out = Int((5 * into).rounded())
         c.thick(x1 - 2, elbow, x1 - 2 + out, g - 1, 2, legCol(q, far: true))
         c.thick(x1 - 4, elbow, x1 - 4 + out, g - 1, 2, legCol(q, far: false))
+        if into > 0.7 && sp.family == .cat { c.rect(x1 - 4 + out, g - 2, 3, 1, legCol(q, far: false)) }       // chest and leg meet, with no dark gap under its chin
         c.rect(x1 - 4 + out, g - 1, 2, 2, legCol(q, far: false)); c.hline(x1 - 4 + out, x1 - 1 + out, g, sk)
         for x in x0...x1 {
             let edge = x == x0 ? 2 : x == x0 + 1 || x == x1 ? 1 : 0
@@ -1270,7 +1365,7 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
             c.set(to.0, to.1, sk == .body ? .belly : q.coat == .redPanda ? .markShade : sk)
         }
     }
-    return q.coat == .redPanda ? redPandaAnchors(hx, ht) : quadAnchors(hx, ht)
+    return q.coat == .redPanda ? redPandaAnchors(hx, ht) : quadAnchors(hx, ht, eyes: q.coat == .points ? 3 : 2)
 }
 
 /// Seen from the front: gliding down with an umbrella, or held up.
@@ -1315,7 +1410,7 @@ private func drawQuadFront(_ c: inout Canvas, _ sp: Species, _ q: QuadSpec, _ p:
     c.hline(rp.0, rp.0 + 1, rp.1, sk == .body ? .belly : sk)
     let anchors: Anchors
     if q.coat == .redPanda { redPandaHead(&c, hx, ht, p); anchors = redPandaAnchors(hx, ht) }
-    else { quadHead(&c, sp, hx, ht, p); anchors = quadAnchors(hx, ht) }
+    else { quadHead(&c, sp, hx, ht, p); anchors = quadAnchors(hx, ht, eyes: q.coat == .points ? 3 : 2) }
     if p.stance == .front {
         // the paw flat against the screen, in front of everything, pink toe beans showing
         let fur: Col = q.coat == .redPanda ? .mark : (sk == .body ? .belly : sk)
@@ -1519,7 +1614,7 @@ private func drawGlassPress(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int
     let oval = [(0, 0), (-1, 1), (0, 1), (1, 1), (-1, 2), (0, 2), (1, 2), (0, 3)]
     let settled = p.glassIn >= 1
     let blink = settled && p.glassT.truncatingRemainder(dividingBy: 2.6) > 2.42
-    for (ex, ey) in [(11, 8), (18, 11)] {
+    for (ex, ey) in sp.quad.coat == .points ? [] : [(11, 8), (18, 11)] {
         if blink {
             for (dx, dy) in oval { small.px[(ey + dy) * nw + ex + dx] = ex < 15 && ex + dx <= 10 ? patch : fur }
             for y in ey...(ey + 3) { for x in (ex - 1)...(ex + 2) where [line, shine, Col.eye.rawValue].contains(small.get(x, y)) {
@@ -1531,6 +1626,7 @@ private func drawGlassPress(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int
             small.set(ex, ey + 1, .eyeHi)             // the shine inside the eye, so it shows on white fur too
         }
     }
+    if sp.quad.coat == .points { siameseGlassFace(&small, blink: blink) }
     // it moves: rises into view (and sinks away at the end), breathes, presses one paw then the other on the glass;
     // a high five pushes the right paw up to meet you with a little squish
     let g = c.h - 2
@@ -1547,12 +1643,24 @@ private func drawGlassPress(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int
             let v = small.px[y * nw + x]
             guard v != 0 else { continue }
             // (Maple's chin and mouth reach into the corner, so only its paw itself lifts)
-            let rightPaw = sp.quad.coat == .redPanda ? x >= 18 && y >= 16 : x >= 15 && y >= 15, leftPaw = x <= 6 && y >= 11
+            let rightPaw = sp.quad.coat == .redPanda ? x >= 18 && y >= 16 : sp.quad.coat == .points ? x >= 16 && y >= 16 : x >= 15 && y >= 15, leftPaw = x <= 6 && y >= 11
+            if sp.quad.coat == .points && rightPaw && rightLift > 1 && v == Col.body.rawValue && y - rightLift < 16 { continue }      // its paw comes up in front of its face, the fur beside it doesn't
             let ty = oy + y + drop + breathe + squish - (rightPaw ? rightLift : leftPaw ? leftLift : 0)
             if ty <= g && ty >= 0 { c.px[ty * c.w + ox + x] = v }
         }
     }
     return Anchors(headX: ox + 12, headTop: oy + 4 + drop, headW: 11, eyes: [(ox + 11, oy + 9 + drop), (ox + 18, oy + 12 + drop)], profile: false, neck: (ox + 12, oy + 18 + drop))
+}
+
+/// The Siamese up against the glass: the same face as when it's small, a round brown patch between two even dark eyes, with
+/// its head tipped.
+private func siameseGlassFace(_ s: inout Canvas, blink: Bool) {
+    let old = [Col.outline, .eyeHi, .eye].map(\.rawValue)
+    for y in 7...15 { for x in 8...20 where old.contains(s.get(x, y)) && (y < 14 || x < 20) { s.set(x, y, .body) } }
+    s.sprite(12, 10, [".TTTT.", "TTTTTT", "TTNNTT", "TTTTTT", ".TTTT."], ["T": .mark2, "N": .nose])
+    for (x, y) in [(10, 8), (18, 11)] { s.rect(x, blink ? y + 2 : y, 2, blink ? 1 : 3, .eye) }
+    s.rect(8, 12, 2, 2, .blush)
+    for (x, y) in [(18, 15), (19, 15), (19, 14)] where s.get(x, y) == Col.body.rawValue { s.set(x, y, .blush) }
 }
 
 /// Maple up against the glass, painted on the shrunk picture so every cell stays crisp: dark legs and paws with dark
@@ -1605,7 +1713,7 @@ private func drawGlassPressFull(_ c: inout Canvas, _ sp: Species, cx: Int) -> An
             case "V":
                 switch coat {
                 case .calico: col = eyePatch(x, y) || corner(x, y) ? .mark2 : .mark       // black and orange patches
-                case .points: col = eyePatch(x, y) ? .mark : .body                         // the dark mask
+                case .points: col = .body                                                 // its brown patch is drawn on later
                 case .tabby, .tabbyWhite, .fox: col = eyePatch(x, y) ? .body : .belly       // a cream or white chest
                 default: col = eyePatch(x, y) ? .body : .mark                              // dalmatian spots (not over the eye)
                 }
