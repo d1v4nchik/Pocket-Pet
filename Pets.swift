@@ -30,7 +30,7 @@ enum Glasses: String, Codable, CaseIterable {
     init(from decoder: Decoder) throws { self = Glasses(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none }
 }
 enum Neckwear: String, Codable, CaseIterable {
-    case none, scarf, bowtie, bell, bandana, ribbon, locket, tie, medal, sailor, blueScarf, yellowScarf
+    case none, scarf, bowtie, bell, bandana, ribbon, locket, tie, medal, sailor, blueScarf, yellowScarf, orangeScarf, candyScarf
     init(from decoder: Decoder) throws { self = Neckwear(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none }
 }
 
@@ -2482,7 +2482,7 @@ private let macawMap: [Character: Col] = ["O": .body, "D": .bodyShade, "R": .mar
 /// this afterwards. Each has a line of its own to stand out from all those feathers.
 private func drawParrotNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ hy: Int) {
     switch n {
-    case .none, .ribbon, .blueScarf, .yellowScarf: break
+    case .none, .ribbon, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf: break
     case .locket, .tie, .medal, .sailor:
         let k = n.pendant
         pinOn(&c, hx + 2, hy + 9, ["CC.......C", ".CCCCCCCCC"], ["C": k.strap])
@@ -2781,7 +2781,7 @@ private func sharkTopOutfit(_ o: Outfit, _ put: (Int, Int, Col) -> Void) {
     case .round: for y in (top + 1)...(bot - 1) { put(ex + 1, y, .frame) }; for y in eyes { put(ex, y - 1, .frame); put(ex, y + 1, .frame) }
     }
     switch o.neck {
-    case .none, .ribbon, .blueScarf, .yellowScarf: break
+    case .none, .ribbon, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf: break
     case .scarf:
         for y in top...bot { put(nx, y, .scarf); put(nx + 1, y, y % 2 == 0 ? .scarfStripe : .scarf) }
         for x in (nx - 4)...(nx - 1) { put(x, bot + 1, .scarf) }                    // the end trailing behind
@@ -4369,11 +4369,46 @@ extension Neckwear {
         }
     }
     /// The usual one it's drawn as, before `dye`.
-    var plain: Neckwear { self == .blueScarf || self == .yellowScarf ? .scarf : self }
+    var plain: Neckwear { [.blueScarf, .yellowScarf, .orangeScarf, .candyScarf].contains(self) ? .scarf : self }
 }
 
 extension Hat { var plain: Hat { self == .sunflower ? .flower : self == .pinkCowboy ? .cowboy : self } }
 extension Glasses { var plain: Glasses { switch self { case .gold: return .round; case .violet: return .hearts; case .threeD: return .shades; default: return self } } }
+
+/// The candy scarf: pale stripes, across the way it lies, and a pompom on the end that hangs down (where nothing's in front of it).
+private func candy(_ c: inout Canvas, _ was: Canvas, _ main: Col) {
+    let red = Col.scarf.rawValue, cream = Col.scarfStripe.rawValue
+    func wool(_ x: Int, _ y: Int) -> Bool { let v = was.get(x, y); return v == red || v == cream }
+    var left = c.w, top = c.h, last: (x: Int, y: Int)?
+    for y in 0..<c.h { for x in 0..<c.w where wool(x, y) {
+        left = min(left, x); top = min(top, y)
+        if was.get(x, y) == cream && last?.y != y { last = (x, y) }
+    } }
+    // the end: the columns of its lowest stripe, from just over its first one down
+    var end: (l: Int, r: Int, top: Int)?
+    if let s = last {
+        var r = s.x, y = s.y
+        while was.get(r + 1, s.y) == cream { r += 1 }
+        for yy in stride(from: s.y, through: top, by: -1) {
+            if (s.x...r).allSatisfy({ was.get($0, yy) == cream }) { y = yy } else if !(s.x...r).allSatisfy({ wool($0, yy) }) { break }
+        }
+        if r - s.x < 4 { end = (s.x, r, y - 1) }
+    }
+    func hangs(_ x: Int, _ y: Int) -> Bool { end.map { x >= $0.l && x <= $0.r && y >= $0.top } ?? false }
+    for y in top..<c.h { for x in left..<c.w where wool(x, y) {
+        c.set(x, y, (hangs(x, y) ? (y - top) % 2 == 1 : (x - left) / 2 % 2 == 1) ? .petal : main)
+    } }
+    guard let e = end else { return }
+    var low = e.top
+    while (e.l...e.r).contains(where: { wool($0, low + 1) || was.get($0, low + 1) == Col.berryDark.rawValue }) { low += 1 }
+    let x0 = (e.l + e.r) / 2 - 1, y0 = min(low, c.h - 4)
+    let soft: Set<UInt8> = Set([Col.clear, .body, .bodyShade, .belly, .mark, .mark2, .markShade, .wing, .wingDark, .speculum, .accent, .feet, .outline, .scarf, .scarfStripe, .berryDark].map { $0.rawValue })
+    guard (0..<9).allSatisfy({ soft.contains(was.get(x0 + $0 % 3, y0 + $0 / 3)) }) else { return }
+    for j in 0...3 { for i in -1...3 where (0...2).contains(i) || (0...2).contains(j) {
+        if (0...2).contains(i) && (0...2).contains(j) { c.set(x0 + i, y0 + j, i == 0 && j == 0 ? .page : .lensPink) }
+        else if c.get(x0 + i, y0 + j) != 0 && !wool(x0 + i, y0 + j) { c.set(x0 + i, y0 + j, .outline) }
+    } }
+}
 
 /// Things that are another one in other colours: drawn as the usual one, then dyed.
 private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
@@ -4388,10 +4423,15 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
         return n
     }
     switch o.neck {
-    case .blueScarf, .yellowScarf:
-        let blue = o.neck == .blueScarf
-        for y in 0..<c.h { for x in 0..<c.w where c.get(x, y) == Col.berryDark.rawValue && near(x, y, .scarf, 2) > 0 { c.set(x, y, blue ? .snowClothDark : .cheeseDark) } }
-        swap([.scarf: blue ? .bandana : .popYellow])
+    case .blueScarf, .yellowScarf, .orangeScarf, .candyScarf:
+        let (main, dark): (Col, Col) = o.neck == .blueScarf ? (.bandana, .snowClothDark) : o.neck == .yellowScarf ? (.popYellow, .cheeseDark) : o.neck == .orangeScarf ? (.bfA, .beakDark) : (.partyPink, .yarnDark)
+        for y in 0..<c.h { for x in 0..<c.w where c.get(x, y) == Col.berryDark.rawValue && near(x, y, .scarf, 2) > 0 { c.set(x, y, dark) } }
+        if o.neck == .orangeScarf {                 // one plain colour, a little lighter along the top
+            for y in 0..<c.h { for x in 0..<c.w where [Col.scarf.rawValue, Col.scarfStripe.rawValue].contains(was.get(x, y)) {
+                c.set(x, y, was.get(x, y - 1) == Col.scarf.rawValue || was.get(x, y - 1) == Col.scarfStripe.rawValue ? main : .witchBand)
+            } }
+        } else if o.neck == .candyScarf { candy(&c, was, main) }
+        swap([.scarf: main])
     default: break
     }
     let eyes = a.eyes.map(\.1), rows = max(0, (eyes.min() ?? 0) - 5)...max(0, (eyes.max() ?? 0) + 6)
@@ -4457,7 +4497,7 @@ private func drawSideNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
     }
     let room = floor - ny
     switch n {
-    case .none, .blueScarf, .yellowScarf: break
+    case .none, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf: break
     case .scarf:
         // wound round, fuller than its neck at the nape and the chest, one end hanging down over its shoulder
         band(0, from: nape, to: chest, .scarf); band(1, from: nape, to: chest + 1, .scarf, loose: true)
@@ -4496,7 +4536,7 @@ private func drawEatingNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ ht: I
         }
     }
     switch n {
-    case .none, .blueScarf, .yellowScarf: break
+    case .none, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf: break
     case .scarf:
         wrap(3, .scarf, .berryDark); c.rect(x0 - 2, y0 + 5, 3, 3, .scarf)
         pinOn(&c, x0 - 2, y0 + 7, ["RRR", "SSS", "RRR"], ["R": .scarf, "S": .scarfStripe], strap: .scarf)
@@ -4532,7 +4572,7 @@ private func drawCurledNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ ht: I
         }
     }
     switch n {
-    case .none, .ribbon, .blueScarf, .yellowScarf: break
+    case .none, .ribbon, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf: break
     case .locket, .tie, .medal, .sailor:
         let k = n.pendant
         wrap(1, k.strap, k.strap)
@@ -4578,7 +4618,7 @@ private func drawFrontNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors, prop:
     let mid = a.neck.0 - (a.evenNeck ? 1 : 0), even = a.evenNeck
     let room = floor - ny                                                 // lying with its chin on the floor: just the strap
     switch n {
-    case .none, .blueScarf, .yellowScarf: break
+    case .none, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf: break
     case .scarf:
         // wound round, a little fuller than the neck, darker underneath where it tucks under, one end hanging down
         for x in L...R { put(x, ny, .scarf); put(x, ny + 1, x == L || x == R ? .berryDark : .scarf) }
@@ -4615,7 +4655,7 @@ private func drawGooseNeck(_ c: inout Canvas, _ n: Neckwear, _ t: (x: Double, y:
     }
     let fx = Int((t.x - t.dy * t.r).rounded()), fy = Int((t.y + t.dx * t.r).rounded())          // its throat
     switch n {
-    case .none, .ribbon, .blueScarf, .yellowScarf: break
+    case .none, .ribbon, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf: break
     case .scarf:
         band(-1.6, -0.5, .berryDark); band(-0.5, 1.6, .scarf, wide: 0.6)
         let x = Int((t.x - t.dy * 0.8).rounded()) - 1, y = Int((t.y + t.dx * 0.8).rounded()) + 1
@@ -4654,7 +4694,7 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     }
     if !a.profile { drawFrontNeck(&c, neck, a, prop: p.prop); neck = .none }
     switch neck {
-    case .none, .blueScarf, .yellowScarf: break
+    case .none, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf: break
     case .scarf:
         // wound right round it, a little fuller than the neck, darker where it turns under, one end down its back
         c.hline(l, r, ny, .scarf)
@@ -5121,7 +5161,7 @@ private func quadGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
 private func drawTortoiseNeck(_ c: inout Canvas, _ n: Neckwear, _ top: (Int, Int)) {
     let (x, y) = top
     switch n {
-    case .none, .ribbon, .blueScarf, .yellowScarf: break
+    case .none, .ribbon, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf: break
     case .scarf:
         // wound twice round, with its end hanging down in front
         c.rect(x - 1, y, 4, 4, .scarf)

@@ -62,9 +62,13 @@ func closetPicture(_ o: Outfit) -> Canvas? {
         art = ([".PP.PP.PP.PP.", "PWPPPPFPWPPPP", "PPPPPP.PPPPPP", ".PPPP...PPPP.", "..PP.....PP.."], ["P": .note, "W": .page, "F": .witch])
     case (_, .threeD, _):
         art = (["WWWWWWWWWWWWW", "WRRRRWWWBBBBW", "WRRRRWWWBBBBW", "WRRRRW.WBBBBW", "WWWWW...WWWWW"], ["W": .page, "R": .popRed, "B": .partyBlue])
-    case (_, _, .blueScarf), (_, _, .yellowScarf):
+    case (_, _, .candyScarf):
+        art = (["..PPWWPPW..", ".PPWWPPWWP.", "PPP.....PPP", "PPWW...WWPP", ".PWWPPWWPP.", "..dddPPPP..", ".....WWWW..", ".....PPPP..", ".....HHH...", "....HWHHH..", ".....HHH..."],
+               ["P": .partyPink, "W": .petal, "d": .yarnDark, "H": .lensPink])
+    case (_, _, .blueScarf), (_, _, .yellowScarf), (_, _, .orangeScarf):
         art = (["..SSSSSSS..", ".SSSSSSSSS.", "SSS.....SSS", "SSSS...SSSS", ".SSSSSSSSS.", "..dddSSSS..", ".....SSSS..", ".....WWWW..", ".....SSSS..", ".....WWWW..", ".....S.SS.."],
-               o.neck == .blueScarf ? ["S": .bandana, "d": .snowClothDark, "W": .scarfStripe] : ["S": .popYellow, "d": .cheeseDark, "W": .scarfStripe])
+               o.neck == .blueScarf ? ["S": .bandana, "d": .snowClothDark, "W": .scarfStripe]
+               : o.neck == .yellowScarf ? ["S": .popYellow, "d": .cheeseDark, "W": .scarfStripe] : ["S": .bfA, "d": .beakDark, "W": .bfA])
     case (_, _, .locket):
         art = (["..GGGGGGG..", ".G.......G.", "G.........G", "G.........G", ".G.......G.", "..GGG.GGG..", "...HH.HH...", "..HWHHHHH..", "...HHHHH...", "....HHH....", ".....H....."], ["G": .gold, "H": .heart, "W": .page])
     case (_, _, .tie):
