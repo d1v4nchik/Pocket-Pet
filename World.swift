@@ -1724,6 +1724,14 @@ final class World: NSObject, NSPopoverDelegate, UNUserNotificationCenterDelegate
         items.append(Item(kind: .butterfly, x: bx, y: vf.minY + 160 * scale / 4, scale: scale, t: t, hidden: hidden))
     }
 
+    /// The menu's snowflake in winter: snow where this pet is, whichever pet it is. Pressed again: it melts away.
+    func letItSnow(for p: Pet) {
+        if snow.lying { snow.clear(); return }
+        lastPlay = t
+        showIfHidden()
+        snow.fall(at: p.x, self)
+    }
+
     func setGravity(_ on: Bool) {
         guard on != gravity else { return }
         gravity = on

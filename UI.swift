@@ -664,7 +664,12 @@ struct RootView: View {
             Spacer(minLength: 7)
             TileGroup {
                 Tile(img: world.itemImage(pet.family == .cat ? .yarn : .ball), help: "Throw a toy\(whose)", size: 31, grouped: true) { world.fromMenu { world.throwBall(for: pet) } }
-                Tile(img: world.itemImage(.butterfly), help: "Let a butterfly out", size: 31, grouped: true) { world.fromMenu { world.releaseButterfly() } }
+                if SnowDay.possible(world) {                               // winter: snow in the butterfly's place, which comes back by itself
+                    Tile(img: world.iconImage(.still), help: world.snow.lying ? "Clear the snow away" : "Let it snow",
+                         selected: world.snow.lying ? true : nil, size: 31, grouped: true) { world.fromMenu { world.letItSnow(for: pet) } }
+                } else {
+                    Tile(img: world.itemImage(.butterfly), help: "Let a butterfly out", size: 31, grouped: true) { world.fromMenu { world.releaseButterfly() } }
+                }
             }
             Spacer(minLength: 7)
             TileGroup {

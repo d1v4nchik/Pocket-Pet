@@ -92,6 +92,7 @@ final class SnowDay {
     static let high = 58, sizes = [8.0, 6, 5]
     /// How long it lies there once they're done, and how long it takes to melt.
     static let stays = 600.0, melting = 50.0
+    private var melts = SnowDay.melting                              // quicker when it's cleared away by hand
     static let playFor = 15.0                                        // before the first ball
 
     private(set) var stage: Stage?
@@ -122,7 +123,7 @@ final class SnowDay {
         guard on, shown, !still else { return 0 }
         switch stage {
         case .rest: return flecks.isEmpty ? 0 : 15
-        case .melt: return 3
+        case .melt: return melts < Self.melting ? 15 : 3
         default: return 15
         }
     }
@@ -132,9 +133,21 @@ final class SnowDay {
 
     // MARK: Starting and ending
 
+    /// Snow is for winter, with Seasonal looks on.
+    static func possible(_ w: World) -> Bool { w.seasonalLooks && (Season.winter.isOn || rehearsing) }
+    var lying: Bool { on && stage != .melt }
+
+    /// The menu's snowflake, pressed again: it all melts away in a few seconds.
+    func clear() {
+        guard lying else { return }
+        next(.melt); melts = 5
+        tossed = nil; flying = nil
+        if let r = ball?.r { ball?.up = r }
+    }
+
     /// Noodle's feet have touched down at `x`. Already snowy: a fresh layer, and it all stays longer.
     func fall(at x: CGFloat, _ w: World) {
-        guard w.seasonalLooks, Season.winter.isOn || Self.rehearsing else { return }
+        guard Self.possible(w) else { return }
         if on, stage != .melt, cell(x) > 0, cell(x) < Double(wide) {
             worn = worn.map { _ in 0 }; dirty = true
             if stage == .rest { stageT = 0 }
@@ -159,6 +172,7 @@ final class SnowDay {
         }
         worn = [Double](repeating: 0, count: wide)
         back = SnowPicture(wide, Self.high); front = SnowPicture(wide, 22)
+        melts = Self.melting
         stage = .play; t = 0; stageT = 0; bits = 0; balls = []; ball = nil; seats = [:]; dirty = true; flecks = []
         flying = nil; tossed = nil; worker = nil; lastWorker = nil
         for p in w.pets where p.species == .turtle { _ = seat(p) }        // slow: it gets the patch nearest to it
@@ -216,8 +230,8 @@ final class SnowDay {
         case .rest: if stageT > Self.stays { next(.melt) }
         case .melt:
             dirty = true
-            windows.forEach { $0.panel.alphaValue = CGFloat(min(1, (Self.melting - stageT) / 5)) }
-            if stageT > Self.melting { stop(); return }
+            windows.forEach { $0.panel.alphaValue = CGFloat(clamp((melts - stageT) / min(5, melts * 0.4), 0, 1)) }
+            if stageT > melts { stop(); return }
         }
         // everyone's off doing something else: it waits a while, then lies there as it is
         if busy && here.isEmpty && t > 20 { if stageT > 120 { ball = nil; next(.rest) } }
@@ -229,7 +243,7 @@ final class SnowDay {
         flecks.removeAll { $0.life <= 0 || $0.up < 1 }
         still = here.isEmpty && t > 27 && flecks.isEmpty && stage != .melt
         sinceDrawn += dt
-        if shown && (dirty || !still) && sinceDrawn > (stage == .melt ? 0.3 : 0.06) { sinceDrawn = 0; draw(here) }
+        if shown && (dirty || !still) && sinceDrawn > (stage == .melt && melts == Self.melting ? 0.3 : 0.06) { sinceDrawn = 0; draw(here) }
     }
 
     private func next(_ s: Stage) { stage = s; stageT = 0; dirty = true; if let worker { lastWorker = ObjectIdentifier(worker) }; worker = nil }
@@ -373,7 +387,7 @@ final class SnowDay {
     /// How deep it is at a column, right now.
     private func depth(_ i: Int) -> Double {
         let come = smooth((t - abs(Double(i) - start) / 26) / 4)
-        let stay = stage == .melt ? 1 - smooth(stageT / Self.melting * 1.1) : 1
+        let stay = stage == .melt ? 1 - smooth(stageT / melts * 1.1) : 1
         return max(0, full[i] * come - worn[i] * min(1, full[i] / 4)) * stay
     }
 
@@ -394,7 +408,10 @@ final class SnowDay {
         }
         heap(&back, deep, Ice.line)
         for p in here { if let b = p.snowing.toy(p, self) { b.draw(&back) } }
-        ball?.draw(&back)
+        if var b = ball {
+            if stage == .melt { let k = 1 - smooth(stageT / melts * 1.1); b.up *= k; b.r *= k }
+            b.draw(&back)
+        }
         snowman()
         if let b = tossed == nil ? nil : ball { b.draw(&back) }
         // in front of their feet, less than half as deep; and over whoever has its nose in it or is under it
@@ -430,7 +447,7 @@ final class SnowDay {
 
     private func snowman() {
         guard !balls.isEmpty else { return }
-        let k = stage == .melt ? 1 - 0.75 * smooth(stageT / Self.melting) : 1
+        let k = stage == .melt ? 1 - 0.75 * smooth(stageT / melts) : 1
         for (n, var b) in balls.enumerated() {
             let at = place(n, melted: k)
             b.up = at.up; b.r = Self.sizes[n] * k
@@ -599,7 +616,7 @@ extension Pet {
         moving = false; running = false
         snowing.t += dt
         if ambientInterrupt(skipMusic: true) { snowing.nextJoin = t + 4; snowing.here = false; return }
-        guard snow.on, snow.busy || snowing.solo > 0 else { leaveSnow(); return }
+        guard snow.lying, snow.busy || snowing.solo > 0 else { leaveSnow(); return }
         if snow.t < 18 { snowing.cap = min(0.7, snowing.cap + dt / 16) }
         if inPlace { snowing.here = true }
         // off to its patch first, a bit quicker than a stroll
