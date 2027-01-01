@@ -1333,7 +1333,12 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         }
         c.hline(cx - 8, cx - 5, g, sk)
         switch q.coat {
-        case .fox: c.rect(cx + 1, top + 2, 3, 6, .belly)
+        case .fox:
+            c.rect(cx + 1, top + 2, 3, 6, .belly)
+            if !wrap && p.knead == 0 {       // round dark paws, not flat strips along the floor
+                c.hline(cx - 8, cx + 4, g, .body); c.hline(cx + 2, cx + 4, g - 1, sk); c.hline(cx + 1, cx + 4, g, sk)
+                c.hline(cx - 7, cx - 5, g - 1, sk); c.hline(cx - 8, cx - 4, g, sk)
+            }
         case .redPanda:
             // black chest down to the front legs, rounded at the top
             c.paint(.body, .mark) { x, y in x >= cx + 1 && x <= cx + 5 && y >= top + (x <= cx + 1 ? 6 : 4) && y <= g - 5 }
@@ -1554,11 +1559,11 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         if p.prop == .calendar { drawCalendar(&c, x: cx + 3, y: g - 14) }
         if p.prop == .glass { drawGlass(&c, x: p.arm == .toMouth ? hx + 5 : cx + 4, y: p.arm == .toMouth ? ht + 4 : g - 13) }
         if q.coat == .fox, p.stance == .sit, p.prop == .laptop, p.arm == .tap || p.arm == .forward {
-            // typing: one whole front leg beside its chest, a line between them, its dark paw on the keys or just over them
+            // typing: a slim front leg reaching out from its side, its white chest whole, its dark paw on the keys or just over them
             let paw = g - (p.arm == .tap ? 2 : 3)
-            c.hline(cx + 4, cx + 5, g - 9, .body); c.hline(cx + 4, cx + 6, g - 8, .body); c.hline(cx + 4, cx + 7, g - 7, .body)
-            c.rect(cx + 5, g - 6, 1, 6, .outline)
-            c.rect(cx + 6, g - 6, 3, paw - g + 6, .body); c.hline(cx + 6, cx + 8, paw, sk)
+            for (i, x) in [5, 5, 6, 7, 8].enumerated() where g - 7 + i < paw { c.hline(cx + x, cx + [6, 7, 8, 9, 9][i], g - 7 + i, .body) }
+            c.hline(cx + 8, cx + 10, paw, sk)
+            if p.arm == .tap { c.set(cx + 6, g - 3, .outline) }       // no speck of daylight under it
         } else if let to {
             c.thick(sh.0, sh.1, to.0, to.1, 2, legCol(q, far: false))
             c.set(to.0, to.1, sk == .body ? .belly : q.coat == .redPanda ? .markShade : sk)
