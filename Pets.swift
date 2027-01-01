@@ -4463,10 +4463,11 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
         let card: Col = sp == .goose || sp == .rat ? .outline : .page          // (a white card wouldn't show on white)
         func solid(_ x: Int, _ y: Int) -> Bool { let v = was.get(x, y); return v != 0 && v != Col.outline.rawValue }
         swap([.frame: .body])
-        // seen side on there's one lens, right over its eye; the far one only peeks past the front, and the arm runs back to its
-        // ear along the way its head points: level, or up from its nose (the mouse, a grazing giraffe)
+        // seen side on there's only the near lens, over its eye (the far one is hidden behind its face), and the arm runs back to
+        // its ear: level, or up from its nose (the mouse, a grazing giraffe)
         let ex = a.eyes[0].0 - (sp == .goose || sp == .shark ? 1 : 0), ey = a.eyes[0].1, up = sp == .rat || sp == .giraffe && a.neck.1 < ey ? 1 : 0
-        let art: [String] = sp == .goose ? ["........", "...CRRB.", "...CRRB.", "....CC.."] : sp == .shark ? ["...CCCCC.", "...CRRRCB", "...CRRRCB", "...CCCCC."] : ["...CCCC.", "...CRRCB", "...CRRCB", "...CCCC."]
+        let art: [String] = sp == .goose ? ["........", "...RRRC.", "...RRRC.", "...CCC.."]
+            : sp == .shark ? ["...CCCCC", "...RRRRC", "...RRRRC", "...CCCCC"] : ["...CCCC.", "...RRRC.", "...RRRC.", "...CCCC."]
         for (j, row) in art.enumerated() { for (i, ch) in row.enumerated() where ch != "." && solid(ex - 4 + i, ey - 1 + j) {
             c.set(ex - 4 + i, ey - 1 + j, ch == "R" ? .popRed : ch == "B" ? .partyBlue : card)
         } }
