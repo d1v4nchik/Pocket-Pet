@@ -4422,6 +4422,20 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
         guard let l = cells.first?.x, let r = cells.last?.x, let t = cells.map(\.y).min(), let b = cells.map(\.y).max() else { break }
         swap([.collar: leather])
         let back = cells.filter { $0.x == l }.map(\.y)
+        if [.ginger, .siamese, .tuxedo, .calico].contains(sp) {      // a slim neck: one even row of studs with leather above and below
+            if back.count > 3 {                    // head down: round behind its cheek and under its chin
+                for y in back[0]...back[back.count - 1] { for x in l - 2...l - 1 { paint(x, y, x == l - 1 && (y - t) % 2 == 1 ? .page : leather) } }
+                break
+            }
+            func top(_ x: Int) -> Int { cells.first { $0.x >= max(x, l) }?.y ?? cells[cells.count - 1].y }
+            var from = l, to = r
+            while to - r < 4, room(to + 1, top(to) + 1) { to += 1 }              // out to the edge of its neck
+            if b == t { while l - from < 4, room(from - 1, t + 1) { from -= 1 } }
+            for x in from...to { for k in 0...2 {
+                paint(x, top(x) + k, k == 1 && x < to && (x - from) % 2 == 1 ? .page : leather)
+            } }
+            break
+        }
         if sp != .turtle, back.count > 3 {         // head down: the spikes stand out behind it, and the strap goes round a fluffy cheek
             for y in back[0]...back[back.count - 1] {
                 if !back.contains(y) { paint(l - 1, y, leather) } else if (y - t) % 3 == 1 { paint(l - 1, y, .page) }
