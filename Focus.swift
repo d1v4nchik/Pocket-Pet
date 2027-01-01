@@ -7,7 +7,7 @@ import WidgetKit
 
 /// What you press in one of the tasks window's fields that means something in a list: Tab or Command ], and back again; a
 /// paste, with what puts plain text in the field; and Command Z, with what that does in the field.
-enum FocusKey { case deeper, out, paste(String, (String) -> Void), undo(() -> Void) }
+enum FocusKey { case deeper, out, front, paste(String, (String) -> Void), undo(() -> Void) }
 
 final class FocusHub: ObservableObject {
     unowned let world: World
@@ -398,7 +398,10 @@ final class FocusPanel {
 
     func takeKeys() { panel?.makeKey() }
     /// A field that takes the keyboard selects all of its text; in the middle of typing the cursor goes on at the end.
-    func caretToEnd() { (panel?.firstResponder as? NSTextView)?.moveToEndOfDocument(nil) }
+    func caret(atStart: Bool) {
+        let f = panel?.firstResponder as? NSTextView
+        if atStart { f?.moveToBeginningOfDocument(nil) } else { f?.moveToEndOfDocument(nil) }
+    }
 
     private func keepPlace() {
         guard !fitting, let f = panel?.frame else { return }
@@ -467,6 +470,12 @@ final class FocusPanel {
         override func sendEvent(_ e: NSEvent) {
             if e.type == .keyDown, e.keyCode == 48, field != nil, e.modifierFlags.isDisjoint(with: [.command, .option, .control]) {
                 key?(e.modifierFlags.contains(.shift) ? .out : .deeper)
+                return
+            }
+            // Backspace with nothing before the cursor to delete; not while it's held down to delete a name
+            if e.type == .keyDown, e.keyCode == 51, !e.isARepeat, field?.selectedRange() == NSRange(location: 0, length: 0),
+               e.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) {
+                key?(.front)
                 return
             }
             let at = e.locationInWindow

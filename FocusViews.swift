@@ -176,6 +176,7 @@ struct FocusTasksView: View {
     @State private var draft = ""
     @State private var line: Line?                  // the empty line under one, for the next
     @State private var moved = false                // the field that opens is the one you were in, somewhere else
+    @State private var atStart = false              // and its cursor was at the start
     @State private var turn = 0                     // goes up with every field that opens in the list
     @State private var fresh = false                // something was just added at the bottom
     @State private var under: UUID?                 // the task that gets what's typed at the bottom as subtasks
@@ -228,8 +229,9 @@ struct FocusTasksView: View {
     private func type(in f: Field) {
         hub.typeInTasks()
         let more = !draft.isEmpty && f == .line(turn) || moved
-        moved = false
-        DispatchQueue.main.async { typing = f; if more { DispatchQueue.main.async { hub.tasks.caretToEnd() } } }
+        let start = atStart
+        moved = false; atStart = false
+        DispatchQueue.main.async { typing = f; if more { DispatchQueue.main.async { hub.tasks.caret(atStart: start) } } }
     }
 
     /// Folded: the task you're on and the time, or how far today's list is.
@@ -323,6 +325,10 @@ struct FocusTasksView: View {
         switch k {
         case .deeper: tab(true)
         case .out: tab(false)
+        case .front:
+            let was = turn
+            tab(false)
+            atStart = turn != was
         case .paste(let s, let plain): paste(s, plain)
         case .undo(let typed): 
             if hub.pasted.isEmpty { typed() } else {
