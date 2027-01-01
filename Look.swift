@@ -59,7 +59,9 @@ final class Look {
     /// The Seasonal looks switch in Settings.
     static var wanted = true
     /// What the menu, the cards and the settings window wear today; nil is the normal look.
-    static var today: Look? { wanted ? Season.menuLook.flatMap { all[$0] } : nil }
+    static var today: Look? { season.flatMap { all[$0] } }
+    /// The season that look is for.
+    static var season: Season? { wanted ? Season.menuLook : nil }
 
     // MARK: Helpers
 

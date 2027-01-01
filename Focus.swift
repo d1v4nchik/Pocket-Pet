@@ -22,6 +22,7 @@ final class FocusHub: ObservableObject {
     @Published var paint: FocusPaint { didSet { if live { world.defaults.set(paint.rawValue, forKey: "focusWidgetColor") }; tellWidget(Date()) } }
     /// Whether the season widget goes with the time of year; if not, it's plain.
     @Published var follows: Bool { didSet { if live { world.defaults.set(follows, forKey: "focusWidgetFollows") }; tellWidget(Date()) } }
+    @Published private(set) var worn = Look.season      // whose look the timer and the tasks have on; nil: the plain one
     var scenery: Season?                                // a season to try, for a picture
     @Published var pointed = false                      // the cursor is on the tasks window
     @Published private(set) var pointedDot: UUID?       // and on this category's dot
@@ -173,10 +174,10 @@ final class FocusHub: ObservableObject {
         if let p = posing ?? world.pet.map({ ($0.species, $0.outfit.today) }) {
             g.pet = picture("\(p.species) \(p.outfit)") { readingPicture(p.species, p.outfit, makePalette(p.species.colors)) }
         }
-        if let s = scenery ?? (follows && Look.wanted ? Season.menuLook : nil), let look = Look.all[s] {
+        if let s = scenery ?? (follows ? Look.season : nil), let look = Look.all[s] {
             g.season = .init(light: side(s, look, false), dark: side(s, look, true))
         }
-        shown = Looks(world, follows)
+        shown = Looks(world)
         return g
     }
 
@@ -216,11 +217,15 @@ final class FocusHub: ObservableObject {
     /// What else the widget shows besides the book, to notice when it changes.
     private struct Looks: Equatable {
         let pet: Species?, outfit: Outfit?, menu: Season?, year = Look.newYearsYear(Date())
-        init(_ w: World, _ follows: Bool) { pet = w.pet?.species; outfit = w.pet?.outfit.today; menu = follows && Look.wanted ? Season.menuLook : nil }
+        init(_ w: World) { pet = w.pet?.species; outfit = w.pet?.outfit.today; menu = Look.season }
     }
     private var shown: Looks?
-    /// Called when anything is saved, which is also every half a minute: another pet, outfit or season goes to the widget.
-    func looked() { if live && shown != Looks(world, follows) { tellWidget(Date()) } }
+    /// Called when anything is saved, which is also every half a minute: another pet, outfit or season goes to the widget,
+    /// and the windows that are open change with the season, or when seasonal looks go on or off.
+    func looked() {
+        if worn != Look.season { worn = Look.season }
+        if live && shown != Looks(world) { tellWidget(Date()) }
+    }
 
     /// The pictures drawn so far, by what's on them.
     private var pictures: [String: (name: String, image: CGImage, room: Int)] = [:]

@@ -10,12 +10,14 @@ struct FocusTheme {
     let art: ((_ width: Int) -> PixelArt)?
     let artName: String
     let dark: Bool
+    /// Round letters go with the seasons; without one it has the menu's.
+    static var face: Font.Design { Look.today == nil ? .default : .rounded }
     /// How much the tasks' paper covers at rest.
     var rest: Double { 0.84 }
 
     init(dark: Bool) {
         self.dark = dark
-        let season = Look.wanted ? Season.menuLook : nil
+        let season = Look.season
         if let look = Look.today {
             let sky = look.sky(dark)
             // Valentine's day sky is nearly white in the middle, which looks gray next to the lace
@@ -154,7 +156,7 @@ struct FocusPillView: View {
         let theme = FocusTheme(dark: scheme == .dark), clock = hub.clock, width: CGFloat = hub.wide ? 166 : 146
         HStack(spacing: 7) {
             Image(nsImage: hub.badge.image).interpolation(.none)
-            FocusTime(clock: clock).font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
+            FocusTime(clock: clock).font(.system(size: 14, weight: .semibold, design: FocusTheme.face).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             FocusIcon(symbol: clock.running ? "pause.fill" : "play.fill", help: clock.running ? "Pause" : clock.waiting ? "Start the next round" : "Carry on") { hub.playPause() }
                 .padding(.trailing, -5)
@@ -233,7 +235,7 @@ struct FocusTasksView: View {
         Group {
             if hub.folded { strip(theme) } else { sheet(theme) }
         }
-        .font(.system(size: 13, weight: .medium, design: .rounded))
+        .font(.system(size: 13, weight: .medium, design: FocusTheme.face))
         .onChange(of: hub.left) { _ in done() }
         .onChange(of: typing) { [typing] now in
             // clicking elsewhere keeps what you typed
@@ -308,7 +310,7 @@ struct FocusTasksView: View {
                 } else { rows(list, theme).zIndex(held.isEmpty ? 0 : 1) }
                 newField(list, theme)
                 if let note {
-                    Text(note).font(.system(size: 11.5, weight: .medium, design: .rounded)).foregroundStyle(.secondary).padding(.leading, 40).padding(.bottom, 4)
+                    Text(note).font(.system(size: 11.5, weight: .medium, design: FocusTheme.face)).foregroundStyle(.secondary).padding(.leading, 40).padding(.bottom, 4)
                         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.note = nil } }
                 }
             }
@@ -422,10 +424,10 @@ struct FocusTasksView: View {
 
     private func header(_ theme: FocusTheme) -> some View {
         HStack(spacing: 2) {
-            Text("Today").font(.system(size: 18, weight: .heavy, design: .rounded)).lineLimit(1)
+            Text("Today").font(.system(size: 18, weight: .heavy, design: FocusTheme.face)).lineLimit(1)
             Spacer()
             // always there, so nothing moves when the cursor comes over
-            Text(count).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(.secondary).monospacedDigit().fixedSize().padding(.trailing, 4)
+            Text(count).font(.system(size: 12, weight: .bold, design: FocusTheme.face)).foregroundStyle(.secondary).monospacedDigit().fixedSize().padding(.trailing, 4)
             HStack(spacing: 0) {
                 FocusCorner(hub: hub, symbol: "chevron.up", help: "Fold (or double-click up here)") { fold(true) }
                 FocusCorner(hub: hub, symbol: "xmark", help: "Close. Open it again from the Focus tab") { hub.openTasks(false) }
@@ -449,7 +451,7 @@ struct FocusTasksView: View {
                     Button { open(nil) } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
-                            if all.isEmpty { Text("Category").font(.system(size: 12, weight: .semibold, design: .rounded)) }
+                            if all.isEmpty { Text("Category").font(.system(size: 12, weight: .semibold, design: FocusTheme.face)) }
                         }
                         .frame(minWidth: 24).frame(height: 24).contentShape(Rectangle())
                     }
@@ -487,7 +489,7 @@ struct FocusTasksView: View {
                     Circle().fill(color).frame(width: 12, height: 12)
                         .overlay { if target == c.id { Circle().strokeBorder(theme.ink, lineWidth: 2).frame(width: 20, height: 20) } }
                         .frame(width: 24, height: 24)
-                    if on { Text(c.name).font(.system(size: 12, weight: .bold, design: .rounded)).lineLimit(1).frame(maxWidth: pillWidth(c) - 46, alignment: .leading) }
+                    if on { Text(c.name).font(.system(size: 12, weight: .bold, design: FocusTheme.face)).lineLimit(1).frame(maxWidth: pillWidth(c) - 46, alignment: .leading) }
                 }
                 .contentShape(Rectangle())
             }
@@ -527,7 +529,7 @@ struct FocusTasksView: View {
             let name = id == Self.add ? book.categories.isEmpty ? nil : "New category" : id == hub.category ? nil : category(id)?.name
             if let id, let name, let r = hub.dotAreas[id] {
                 let w = min(180, (name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .semibold)]).width.rounded(.up) + 18)
-                Text(name).font(.system(size: 11.5, weight: .semibold, design: .rounded)).lineLimit(1).foregroundStyle(theme.paper)
+                Text(name).font(.system(size: 11.5, weight: .semibold, design: FocusTheme.face)).lineLimit(1).foregroundStyle(theme.paper)
                     .padding(.horizontal, 7).frame(width: w, height: 20).background(Capsule().fill(theme.ink))
                     .offset(x: min(max(r.midX - o.x - w / 2, 8), g.size.width - w - 8), y: target == nil ? r.maxY - o.y + 2 : r.minY - o.y - 20)
             }
@@ -586,8 +588,8 @@ struct FocusTasksView: View {
                 FocusIcon(symbol: "plus", help: "More", size: 10) { if let more { card?.goal = more } }
                     .disabled(more == nil).opacity(more == nil ? 0.3 : 1)
             }
-            .font(.system(size: 12, weight: .medium, design: .rounded)).padding(.leading, 7)
-            if c.asking, let id = c.id { Text("Delete \(short(category(id)?.name ?? ""))? Its tasks stay.").font(.system(size: 12, weight: .bold, design: .rounded)).padding(.leading, 7) }
+            .font(.system(size: 12, weight: .medium, design: FocusTheme.face)).padding(.leading, 7)
+            if c.asking, let id = c.id { Text("Delete \(short(category(id)?.name ?? ""))? Its tasks stay.").font(.system(size: 12, weight: .bold, design: FocusTheme.face)).padding(.leading, 7) }
             HStack {
                 if c.asking, let id = c.id {
                     cardButton("Cancel", theme) { card?.asking = false }
@@ -613,7 +615,7 @@ struct FocusTasksView: View {
     }
     private func cardButton(_ name: String, _ theme: FocusTheme, strong: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(name).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(strong ? theme.onAccent : theme.ink.opacity(0.7))
+            Text(name).font(.system(size: 12, weight: .bold, design: FocusTheme.face)).foregroundStyle(strong ? theme.onAccent : theme.ink.opacity(0.7))
                 .padding(.horizontal, 10).frame(height: 24).background(Capsule().fill(strong ? theme.accent : .clear)).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -773,7 +775,7 @@ struct FocusTasksView: View {
             if now && hub.clock.active && !hub.clock.resting {
                 FocusTime(clock: hub.clock).fontWeight(.heavy).monospacedDigit().foregroundStyle(theme.accent).fixedSize()
             } else if let d = t.due, !t.done {
-                Text(due(d)).font(.system(size: 11.5, weight: .bold, design: .rounded)).fixedSize()
+                Text(due(d)).font(.system(size: 11.5, weight: .bold, design: FocusTheme.face)).fixedSize()
                     .foregroundStyle(late(d) ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.secondary))
             }
         }
@@ -805,7 +807,7 @@ struct FocusTasksView: View {
             tick(s.done, theme.color(category(t.category)), 15, s.text) { hub.change { b, _ in b.toggleStep(t.id, s.id) } }
             if editing == s.id { editor(s.id) }
             else {
-                Text(s.text).font(.system(size: 12.5, weight: .medium, design: .rounded)).lineLimit(2)
+                Text(s.text).font(.system(size: 12.5, weight: .medium, design: FocusTheme.face)).lineLimit(2)
                     .strikethrough(s.done).opacity(s.done ? 0.5 : 1)
                     .onTapGesture { edit(s.id, s.text) }
             }
@@ -836,7 +838,7 @@ struct FocusTasksView: View {
                 .onExitCommand { line = nil; draft = ""; typing = nil }
                 .onAppear { type(in: .line(turn)) }
         }
-        .font(.system(size: sub ? 12.5 : 13, weight: .medium, design: .rounded))
+        .font(.system(size: sub ? 12.5 : 13, weight: .medium, design: FocusTheme.face))
         .frame(height: sub ? 26 : 29).padding(.leading, sub ? 38 : 14).padding(.trailing, 14)
         .id(turn)
     }
@@ -903,7 +905,7 @@ struct FocusTasksView: View {
                     Spacer()
                     Text(far(g, now)).foregroundStyle(.secondary).monospacedDigit().fixedSize()
                 }
-                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                .font(.system(size: 11.5, weight: .semibold, design: FocusTheme.face))
                 .contentShape(Rectangle())
                 .contextMenu { Button("Delete goal", role: .destructive) { hub.change { b, _ in b.removeGoal(g.id) } } }
             }
@@ -967,7 +969,7 @@ extension RootView {
             .padding(2)
             .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(quiet))
             HStack(spacing: 7) {
-                FocusTime(clock: clock).font(.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit())
+                FocusTime(clock: clock).font(.system(size: 34, weight: .semibold, design: FocusTheme.face).monospacedDigit())
                 if clock.active { Image(nsImage: hub.badge.image).interpolation(.none).help(clock.resting ? "Break" : "Focus") }
                 Spacer()
                 if clock.active { Button("Stop") { hub.stop() }.buttonStyle(Pill()) }
