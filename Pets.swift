@@ -4471,18 +4471,21 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
             swap([.frame: .page])
             break
         }
-        let card: Col = sp == .goose || sp == .rat ? .outline : .page          // (a white card wouldn't show on white)
+        let dark = [.goose, .rat, .parrot].contains(sp), card: Col = dark ? .lens : .page       // (white wouldn't show on white, nor by the parrot's beak; the goose's head has no room for its top edge)
         func solid(_ x: Int, _ y: Int) -> Bool { let v = was.get(x, y); return v != 0 && v != Col.outline.rawValue }
         swap([.frame: .body])
         // seen side on there's only the near lens, over its eye (the far one is hidden behind its face), and the arm runs back to
         // its ear: level, or up from its nose (the mouse, a grazing giraffe)
-        let ex = a.eyes[0].0 - (sp == .goose || sp == .shark ? 1 : 0), ey = a.eyes[0].1, up = sp == .rat || sp == .giraffe && a.neck.1 < ey ? 1 : 0
-        let art: [String] = sp == .goose ? ["........", "...RRRC.", "...RRRC.", "...CCC.."]
-            : sp == .shark ? ["...CCCCC", "...RRRRC", "...RRRRC", "...CCCCC"] : ["...CCCC.", "...RRRC.", "...RRRC.", "...CCCC."]
-        for (j, row) in art.enumerated() { for (i, ch) in row.enumerated() where ch != "." && solid(ex - 4 + i, ey - 1 + j) {
-            c.set(ex - 4 + i, ey - 1 + j, ch == "R" ? .popRed : ch == "B" ? .partyBlue : card)
+        let ex = a.eyes[0].0 - (sp == .shark ? 1 : 0), ey = a.eyes[0].1, up = sp == .rat || sp == .giraffe && a.neck.1 < ey ? 1 : 0
+        let rows = sp == .shark ? ["CCCCC", "RRRRC", "RRRRC", "CCCCC"] : sp == .goose ? ["....", ".RRC", "CRRC", ".CCC"] : ["CCCC", "RRRC", "RRRC", "CCCC"]
+        for (j, row) in rows.enumerated() { for (i, ch) in row.enumerated() where ch != "." && (solid(ex - 1 + i, ey - 1 + j) || dark && was.get(ex - 1 + i, ey - 1 + j) != 0) {
+            c.set(ex - 1 + i, ey - 1 + j, ch == "R" ? .popRed : card)
         } }
-        for i in 1...4 { let y = ey - up * ((i + 1) / 2); if solid(ex - 1 - i, y) { c.set(ex - 1 - i, y, card) } }
+        for i in 1...4 {
+            let y = ey - up * ((i + 1) / 2)
+            guard solid(ex - 1 - i, y) else { break }         // no further than the edge of its head
+            c.set(ex - 1 - i, y, card)
+        }
     case .threeD:                                  // white card, one lens red, the other blue
         let mid = a.eyes.count == 2 ? (a.eyes[0].0 + a.eyes[1].0 + 1) / 2 : c.w
         for y in rows where y < c.h { for x in 0..<c.w where was.get(x, y) == Col.lens.rawValue {
