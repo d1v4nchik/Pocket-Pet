@@ -8,14 +8,20 @@ import WidgetKit
 /// What you press in one of the tasks window's fields that means something in a list: Tab or Command ], and back again; a
 /// paste, with what puts plain text in the field; and Command Z, with what that does in the field. And the mouse button
 /// anywhere in the window: down, and up once whatever was clicked knows.
-enum FocusKey { case deeper, out, front, paste(String, (String) -> Void), undo(() -> Void), down(CGPoint), up }
+enum FocusKey { case over, deeper, out, front, paste(String, (String) -> Void), undo(() -> Void), down(CGPoint), up }
 
 final class FocusHub: ObservableObject {
     unowned let world: World
     @Published private(set) var book: StudyBook
     @Published var category: UUID?                      // the one the tasks window shows; nil: all of them
     @Published var newIn: UUID?                         // the category a new task goes in while all of them show: the last one you picked
-    @Published var folded: Bool { didSet { if live { world.defaults.set(folded, forKey: "focusFolded") } } }
+    /// Whether the tasks window is folded: not something the whole list is drawn again for.
+    final class Folding: ObservableObject { @Published fileprivate(set) var on = false; fileprivate var turned = Date.distantPast }
+    let folding = Folding()
+    var folded: Bool {
+        get { folding.on }
+        set { folding.on = newValue; if live { world.defaults.set(newValue, forKey: "focusFolded") } }
+    }
     /// Whether you see what's behind the tasks window while you aren't using it.
     @Published var seeThrough: Bool { didSet { if live { world.defaults.set(seeThrough, forKey: "focusSeeThrough") }; world.ui.refresh() } }
     /// The button for that: you see what it does at once, and only after the cursor left it's solid under it again.
@@ -57,7 +63,7 @@ final class FocusHub: ObservableObject {
         self.world = world
         let d = world.defaults
         book = d.data(forKey: "focusBook").flatMap { try? JSONDecoder().decode(StudyBook.self, from: $0) } ?? StudyBook()
-        folded = d.bool(forKey: "focusFolded")
+        folding.on = d.bool(forKey: "focusFolded")
         seeThrough = d.object(forKey: "focusSeeThrough") as? Bool ?? true
         follows = d.object(forKey: "focusWidgetFollows") as? Bool ?? true
         paint = d.string(forKey: "focusWidgetColor").flatMap(FocusPaint.init) ?? .app
@@ -337,6 +343,22 @@ final class FocusHub: ObservableObject {
     }
     private func dot(at p: CGPoint) -> UUID? { folded ? nil : dotAreas.first { $0.value.contains(p) }?.key }
 
+    /// By hand. What's being typed is kept.
+    func fold(_ on: Bool) {
+        // the second half of a double-click lands on what has just come there
+        if NSApp.currentEvent.map({ $0.type == .leftMouseUp && $0.clickCount > 1 }) == true, Date().timeIntervalSince(folding.turned) < 0.25 { return }
+        folding.turned = Date()
+        keys.send(.over)
+        folded = on
+    }
+    var title: String { short(category(category)?.name ?? "Today") }
+    var count: String {
+        let l = book.list(category, Date())
+        return l.isEmpty ? "" : "\(l.filter(\.done).count) of \(l.count)"
+    }
+    func short(_ s: String) -> String { s.count > 15 ? s.prefix(14).trimmingCharacters(in: .whitespaces) + "…" : s }
+    func category(_ id: UUID?) -> StudyCategory? { id.flatMap { i in book.categories.first { $0.id == i } } }
+
     /// The tasks window takes the keyboard, for a field you didn't click yourself.
     func typeInTasks() { tasks.takeKeys() }
 
@@ -409,7 +431,7 @@ final class FocusPanel {
         guard let p = panel else { return }
         watching.forEach { NotificationCenter.default.removeObserver($0) }
         watching = []
-        panel = nil
+        panel = nil; ends = nil
         hover(nil)
         p.orderOut(nil)
         DispatchQueue.main.async { p.contentView = nil }        // its own close button may still be in the middle of its click
@@ -438,10 +460,47 @@ final class FocusPanel {
     }
 
     /// Not in the middle of laying the content out, which is when its size is known.
-    private func resize(_ size: CGSize) { DispatchQueue.main.async { [weak self] in self?.fit(size) } }
+    private func resize(_ size: CGSize) {
+        wanted = size
+        if ends == nil { DispatchQueue.main.async { [weak self] in if let self, self.ends == nil { self.fit(size) } } }
+    }
+    private var wanted: CGSize?
 
-    private func fit(_ size: CGSize) {
-        guard let p = panel, size.width > 1, size.height > 1 else { return }
+    private var ends: (open: NSRect, strip: NSRect)?            // while it folds: the frames it's between
+
+    /// Before it folds or unfolds: big enough for both, so nothing has to be resized on the way (clicks go through where
+    /// there's nothing). Says where in it each one goes; `again` if it was on its way already. Folding, the whole window is
+    /// as big as it is now.
+    func spread(open: CGSize?, strip: CGSize) -> (open: CGSize, strip: CGSize, again: Bool) {
+        guard let p = panel else { return (.zero, .zero, true) }
+        let again = ends != nil, m = 2 * Self.margin
+        func grown(_ s: CGSize) -> NSRect? { frame(CGSize(width: s.width + m, height: s.height + m)) }
+        let e = ends ?? (open.flatMap(grown) ?? p.frame, grown(strip) ?? p.frame)
+        ends = e
+        let both = e.open.union(e.strip)
+        move(p, both)
+        func at(_ f: NSRect) -> CGSize { CGSize(width: f.minX - both.minX, height: both.maxY - f.maxY) }
+        return (at(e.open), at(e.strip), again)
+    }
+    /// It's there: as big as what's in it again.
+    func settle(folded: Bool) {
+        guard let p = panel, let e = ends else { return }
+        ends = nil
+        let f = folded ? e.strip : e.open
+        // something may have come or gone in the list on the way
+        if let s = wanted, abs(s.height - f.height) > 2 || abs(s.width - f.width) > 2 { fit(s) } else { move(p, f) }
+    }
+
+    private func fit(_ size: CGSize) { if let p = panel, let f = frame(size) { move(p, f) } }
+    private func move(_ p: NSPanel, _ f: NSRect) {
+        guard f != p.frame else { return }
+        fitting = true
+        p.setFrame(f, display: true)
+        fitting = false
+    }
+
+    private func frame(_ size: CGSize) -> NSRect? {
+        guard size.width > 1, size.height > 1 else { return nil }
         let w = size.width.rounded(.up), h = size.height.rounded(.up), m = Self.margin
         let main = NSScreen.main?.visibleFrame ?? .zero
         let top = home ?? CGPoint(x: main.maxX - w, y: main.maxY - 60)         // the first time: top right
@@ -451,11 +510,7 @@ final class FocusPanel {
         let area = (NSScreen.screens.first { $0.frame.contains(mid) })?.visibleFrame ?? main
         let x = min(max(top.x, area.minX - m), max(area.minX - m, area.maxX - w + m))
         let y = max(min(top.y - h, area.maxY - h + m), min(area.minY - m, area.maxY - h + m))
-        let f = NSRect(x: x.rounded(), y: y.rounded(), width: w, height: h)
-        guard f != p.frame else { return }
-        fitting = true
-        p.setFrame(f, display: true)
-        fitting = false
+        return NSRect(x: x.rounded(), y: y.rounded(), width: w, height: h)
     }
 
     private final class Window: NSPanel {
