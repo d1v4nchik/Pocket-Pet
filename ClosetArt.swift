@@ -26,7 +26,7 @@ func closetPicture(_ o: Outfit) -> Canvas? {
     case (.cowboy, _, _):
         art = (["...CCC.CCC...", "...CCCCCCC...", "...CCCCCCC...", "...CCCCCCC...", "CC.DDDDDDD.CC", "CCCCCCCCCCCCC", ".CCCCCCCCCCC.", "...CCCCCCC..."], ["C": .cowboy, "D": .cowboyDark])
     case (.beret, _, _): art = (["......R.....", "...RRRRRRR..", ".RRlRRRRRRR.", "RRlRRRRRRRRR", "RRRRRRRRRRRR", "..dddddddd.."], ["R": .berry, "l": .berryLight, "d": .berryDark])
-    case (.blueBeret, _, _): art = (["......R.....", "...RRRRRRR..", ".RRlRRRRRRR.", "RRlRRRRRRRRR", "RRRRRRRRRRRR", "..dddddddd.."], ["R": .snowCloth, "l": .bandana, "d": .snowClothDark])
+    case (.blueBeret, _, _): art = (["......R.....", "...RRRRRRR..", ".RRlRRRRRRR.", "RRlRRRRRRRRR", "RRRRRRRRRRRR", "..dddddddd.."], ["R": .partyBlue, "l": .page, "d": .bandana])
     case (.ballcap, _, _): art = (["....BBBB....", "..BBBBBBB...", ".BBlBWWBBB..", ".BlBBWWBBB..", ".BBBBBBBBB..", ".ddddddddddd"], ["B": .snowCloth, "l": .snowClothLight, "W": .page, "d": .snowClothDark])
     case (.chef, _, _): art = (["..WWW.WWW..", ".WWWWWWWWW.", "WWWWWWWWWWW", "WWWSWWWSWWW", ".WWSWWWSWW.", "..WWWWWWW..", "..SSSSSSS.."], ["W": .white, "S": .hemShade])
     case (.garland, _, _): art = ([".P...Y...P.", "PyP.YoY.PyP", "GPGGGYGGGPG", ".GG.GGG.GG."], ["P": .bowPink, "y": .popYellow, "Y": .popYellow, "o": .witchBand, "G": .leaf])

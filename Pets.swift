@@ -4539,7 +4539,7 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
             if v == Col.popYellow.rawValue && near(x, y, .petal, 1) + near(x, y, .bowPink, 1) > 1 { c.set(x, y, .cookieDark) }
             if v == Col.petal.rawValue || v == Col.bowPink.rawValue && near(x, y, .popYellow, 3) > 0 { c.set(x, y, .popYellow) }
         } }
-    case .blueBeret: swap([.berry: .snowCloth, .berryLight: .bandana, .berryDark: .snowClothDark], rows: 0...(sp == .shark ? c.h : max(0, a.eyes.map(\.1).min() ?? 0)))     // (not a scarf's shade further down)
+    case .blueBeret: swap([.berry: .partyBlue, .berryLight: .page, .berryDark: .bandana], rows: 0...(sp == .shark ? c.h : max(0, a.eyes.map(\.1).min() ?? 0)))     // (not a scarf's shade further down)
     case .pinkCowboy: swap([.cowboy: .bowPink, .cowboyDark: .bowDark])
     default: break
     }
