@@ -30,7 +30,7 @@ enum Glasses: String, Codable, CaseIterable {
     init(from decoder: Decoder) throws { self = Glasses(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none }
 }
 enum Neckwear: String, Codable, CaseIterable {
-    case none, scarf, bowtie, bell, bandana, locket, tie, medal, sailor, blueScarf, yellowScarf, orangeScarf, candyScarf, spiked
+    case none, scarf, blueScarf, yellowScarf, orangeScarf, candyScarf, bandana, bowtie, bell, spiked, locket, tie, medal, sailor
     init(from decoder: Decoder) throws { self = Neckwear(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none }
 }
 
@@ -4362,7 +4362,7 @@ extension Neckwear {
 extension Hat { var plain: Hat { self == .sunflower ? .flower : self == .pinkCowboy ? .cowboy : self } }
 extension Glasses { var plain: Glasses { switch self { case .gold: return .round; case .violet: return .hearts; case .threeD: return .shades; default: return self } } }
 
-/// The candy scarf: pale stripes, across the way it lies, and a pompom on the end that hangs down (where nothing's in front of it).
+/// The candy scarf: pale stripes, across the way it lies.
 private func candy(_ c: inout Canvas, _ was: Canvas, _ main: Col) {
     let red = Col.scarf.rawValue, cream = Col.scarfStripe.rawValue
     func wool(_ x: Int, _ y: Int) -> Bool { let v = was.get(x, y); return v == red || v == cream }
@@ -4384,16 +4384,6 @@ private func candy(_ c: inout Canvas, _ was: Canvas, _ main: Col) {
     func hangs(_ x: Int, _ y: Int) -> Bool { end.map { x >= $0.l && x <= $0.r && y >= $0.top } ?? false }
     for y in top..<c.h { for x in left..<c.w where wool(x, y) {
         c.set(x, y, (hangs(x, y) ? (y - top) % 2 == 1 : (x - left) / 2 % 2 == 1) ? .petal : main)
-    } }
-    guard let e = end else { return }
-    var low = e.top
-    while (e.l...e.r).contains(where: { wool($0, low + 1) || was.get($0, low + 1) == Col.berryDark.rawValue }) { low += 1 }
-    let x0 = (e.l + e.r) / 2 - 1, y0 = min(low, c.h - 4)
-    let soft: Set<UInt8> = Set([Col.clear, .body, .bodyShade, .belly, .mark, .mark2, .markShade, .wing, .wingDark, .speculum, .accent, .feet, .outline, .scarf, .scarfStripe, .berryDark].map { $0.rawValue })
-    guard (0..<9).allSatisfy({ soft.contains(was.get(x0 + $0 % 3, y0 + $0 / 3)) }) else { return }
-    for j in 0...3 { for i in -1...3 where (0...2).contains(i) || (0...2).contains(j) {
-        if (0...2).contains(i) && (0...2).contains(j) { c.set(x0 + i, y0 + j, i == 0 && j == 0 ? .page : .lensPink) }
-        else if c.get(x0 + i, y0 + j) != 0 && !wool(x0 + i, y0 + j) { c.set(x0 + i, y0 + j, .outline) }
     } }
 }
 

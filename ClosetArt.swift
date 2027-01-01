@@ -64,8 +64,8 @@ func closetPicture(_ o: Outfit) -> Canvas? {
     case (_, .threeD, _):
         art = (["WWWWWWWWWWWWW", "WRRRRWWWBBBBW", "WRRRRWWWBBBBW", "WRRRRW.WBBBBW", "WWWWW...WWWWW"], ["W": .page, "R": .popRed, "B": .partyBlue])
     case (_, _, .candyScarf):
-        art = (["..PPWWPPW..", ".PPWWPPWWP.", "PPP.....PPP", "PPWW...WWPP", ".PWWPPWWPP.", "..dddPPPP..", ".....WWWW..", ".....PPPP..", ".....HHH...", "....HWHHH..", ".....HHH..."],
-               ["P": .partyPink, "W": .petal, "d": .yarnDark, "H": .lensPink])
+        art = (["..PPWWPPW..", ".PPWWPPWWP.", "PPP.....PPP", "PPWW...WWPP", ".PWWPPWWPP.", "..dddPPPP..", ".....WWWW..", ".....PPPP..", ".....WWWW..", ".....PPPP..", ".....W.WW.."],
+               ["P": .partyPink, "W": .petal, "d": .yarnDark])
     case (_, _, .blueScarf), (_, _, .yellowScarf), (_, _, .orangeScarf):
         art = (["..SSSSSSS..", ".SSSSSSSSS.", "SSS.....SSS", "SSSS...SSSS", ".SSSSSSSSS.", "..dddSSSS..", ".....SSSS..", ".....WWWW..", ".....SSSS..", ".....WWWW..", ".....S.SS.."],
                o.neck == .blueScarf ? ["S": .bandana, "d": .snowClothDark, "W": .scarfStripe]
