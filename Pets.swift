@@ -134,6 +134,7 @@ struct Anchors {
     var woolly = false         // Puff's big woolly head: it wears its own fitted outfits (PuffDress.swift)
     var throat: (x: Double, y: Double, dx: Double, dy: Double, r: Double)? = nil     // the goose: a spot about halfway up its neck, which way the neck runs there, how thick it is
     var wideHead = false       // Maple's big round head with its ears on top: hats, flowers and headphones sized to it
+    var browCrown = false      // a cat or the fox: the flower crown goes round its brow, its ears standing up behind it
 }
 
 // MARK: - Species
@@ -893,7 +894,7 @@ private func drawSleepingCat(_ c: inout Canvas, _ q: QuadSpec, _ p: Pose, cx: In
         for (x, y) in [(3, hill.count), (2, hill.count), (2, hill.count + 1)] { let (a, b) = at(x, y); c.set(a, b, .mark2) }
     }
 
-    let hx = cx - 1 + p.headDX, top = g - 9 + p.headDY, ears = !p.outfit.hat.wide
+    let hx = cx - 1 + p.headDX, top = g - 9 + p.headDY, ears = !p.outfit.hat.wide || p.outfit.hat == .garland
     if points {
         siameseHead(&c, hx + 1, top + 2, p, ears: ears)
     } else {
@@ -933,7 +934,7 @@ private func drawSleepingCat(_ c: inout Canvas, _ q: QuadSpec, _ p: Pose, cx: In
         c.set(hx + 1, top + 7, .blush); c.set(hx + 9, top + 7, .blush)
         if p.mouth != .closed { c.hline(hx + 4, hx + 6, top + 8, .mouth) }
     }
-    return Anchors(headX: hx + 5, headTop: top + 2, headW: 11, eyes: [(hx + 2, top + 4), (hx + 7, top + 4)], profile: false, neck: (hx + 5, g + 2))
+    return Anchors(headX: hx + 5, headTop: top + 2, headW: 11, eyes: [(hx + 2, top + 4), (hx + 7, top + 4)], profile: false, neck: (hx + 5, g + 2), browCrown: true)
 }
 
 /// How a cat eats off the floor: crouched on folded back legs with a round back and its tail on the ground, its head down
@@ -975,7 +976,7 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
     let leftEar: Col = q.coat == .calico ? .mark2 : earCol
     let rightEar: Col = q.coat == .calico ? .mark : earCol
     if q.ears == .cat {
-        if p.outfit.hat.wide && !p.earsFlat {
+        if p.outfit.hat.wide && (p.outfit.hat != .garland || q.coat == .redPanda) && !p.earsFlat {
             // under a wide hat the ears tip out to the sides, so the hat sits on the head instead of on the ears
             c.hline(hx - 1, hx, ht, leftEar); c.set(hx - 2, ht - 1, leftEar); c.set(hx - 1, ht - 1, leftEar)
             c.hline(hx + 8, hx + 9, ht, rightEar); c.set(hx + 10, ht - 1, rightEar); c.set(hx + 9, ht - 1, rightEar)
@@ -1007,7 +1008,7 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
             }
         }
     }
-    if q.coat == .points { return siameseHead(&c, hx, ht, p, ears: !p.earsFlat && !p.outfit.hat.wide) }
+    if q.coat == .points { return siameseHead(&c, hx, ht, p, ears: !p.earsFlat && (!p.outfit.hat.wide || p.outfit.hat == .garland)) }
     let shape: [(Int, Int)] = dog || q.coat == .redPanda        // a red panda's big round head
         ? [(1, 7), (0, 8), (0, 8), (0, 8), (0, 8), (0, 8), (1, 7), (2, 6)]
         : [(1, 7), (0, 8), (0, 8), (0, 8), (0, 8), (1, 7), (2, 6)]
@@ -1095,8 +1096,8 @@ private func quadHead(_ c: inout Canvas, _ sp: Species, _ hx: Int, _ ht: Int, _ 
     if p.blush || (flat && p.eyes == .wide) { c.set(hx + 1, ht + 4, .blush); c.set(hx + 7, ht + 4, .blush) }
 }
 
-private func quadAnchors(_ hx: Int, _ ht: Int, eyes: Int = 2) -> Anchors {
-    Anchors(headX: hx + 4, headTop: ht, headW: 9, eyes: [(hx + 1, ht + eyes), (hx + 6, ht + eyes)], profile: false, neck: (hx + 4, ht + 7))
+private func quadAnchors(_ hx: Int, _ ht: Int, eyes: Int = 2, brow: Bool = false) -> Anchors {
+    Anchors(headX: hx + 4, headTop: ht, headW: 9, eyes: [(hx + 1, ht + eyes), (hx + 6, ht + eyes)], profile: false, neck: (hx + 4, ht + 7), browCrown: brow)
 }
 
 /// Coat markings on a side-view body spanning x0...x1, rows r0...rb.
@@ -1549,7 +1550,7 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
             c.set(to.0, to.1, sk == .body ? .belly : q.coat == .redPanda ? .markShade : sk)
         }
     }
-    return q.coat == .redPanda ? redPandaAnchors(hx, ht) : quadAnchors(hx, ht, eyes: q.coat == .points ? 3 : 2)
+    return q.coat == .redPanda ? redPandaAnchors(hx, ht) : quadAnchors(hx, ht, eyes: q.coat == .points ? 3 : 2, brow: q.ears == .cat)
 }
 
 /// Seen from the front: gliding down with an umbrella, or held up.
@@ -1594,7 +1595,7 @@ private func drawQuadFront(_ c: inout Canvas, _ sp: Species, _ q: QuadSpec, _ p:
     c.hline(rp.0, rp.0 + 1, rp.1, sk == .body ? .belly : sk)
     let anchors: Anchors
     if q.coat == .redPanda { redPandaHead(&c, hx, ht, p); anchors = redPandaAnchors(hx, ht) }
-    else { quadHead(&c, sp, hx, ht, p); anchors = quadAnchors(hx, ht, eyes: q.coat == .points ? 3 : 2) }
+    else { quadHead(&c, sp, hx, ht, p); anchors = quadAnchors(hx, ht, eyes: q.coat == .points ? 3 : 2, brow: q.ears == .cat) }
     if p.stance == .front {
         // the paw flat against the screen, in front of everything, pink toe beans showing
         let fur: Col = q.coat == .redPanda ? .mark : (sk == .body ? .belly : sk)
@@ -1625,7 +1626,7 @@ private func drawSleepingFox(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         for ex in [ox + 2, ox + 7] { c.rect(ex, oy + 3, 2, 2, .eye); c.set(ex, oy + 3, .eyeHi) }
     }
     if p.blush { c.set(ox + 1, oy + 5, .blush); c.set(ox + 9, oy + 5, .blush) }
-    return Anchors(headX: ox + 5, headTop: oy + 2, headW: 9, eyes: [(ox + 2, oy + 4), (ox + 7, oy + 4)], profile: false, neck: (ox + 5, oy + 6))
+    return Anchors(headX: ox + 5, headTop: oy + 2, headW: 9, eyes: [(ox + 2, oy + 4), (ox + 7, oy + 4)], profile: false, neck: (ox + 5, oy + 6), browCrown: true)
 }
 
 /// Sitting facing you, after the reference picture: head tipped, both eyes open with a shine, a big white bib down to a
@@ -4859,6 +4860,14 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         return
     }
     if a.woolly && o.hat != .none { if p.hatPlay == nil { drawPuffHat(&c, o.hat, a) }; return }        // in play: drawHatInPlay
+    if o.hat == .garland && a.browCrown {
+        let on = [Col.eye, .eyeHi, .frame, .ring, .page, .white, .lens, .lensPink].map(\.rawValue)      // wide eyes and glasses reach up to it: they stay in front
+        let y0 = top - (c.get(hx - 3, top) == Col.frame.rawValue ? 2 : 1)      // big round ones: it sits a row higher
+        for (y, row) in [".P...Y...P.", "PyPGYoYGPyP", ".PGGGYGGGP."].enumerated() { for (x, ch) in row.enumerated() {
+            if let col = hatArt[.garland]?.1[ch], !on.contains(c.get(hx - 5 + x, y0 + y)) { c.set(hx - 5 + x, y0 + y, col) }
+        } }
+        return
+    }
     guard o.hat != .none, let (rows, map) = (a.profile ? hatArtProfile[o.hat] : nil) ?? (a.wideHead ? hatArtWide[o.hat] : nil) ?? hatArt[o.hat] else { return }
     let w = rows.map { $0.count }.max() ?? 0
     var x0: Int, y0: Int
