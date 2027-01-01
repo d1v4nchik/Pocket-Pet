@@ -372,7 +372,7 @@ enum Species: String, CaseIterable, Identifiable, Codable {
                     .nose: 0xe0889a, .inner: 0xd8d1b5, .mouth: 0xc9677a, .tongue: 0xe0889a, .outline: 0x3d2413, .whisker: 0x3d2413]
         case .fox:
             return [.body: 0xfd921e, .bodyShade: 0xe27c12, .mark: 0xfd921e, .mark2: 0x5b5257, .belly: 0xffffff,
-                    .markShade: 0x8e6768, .eye: 0x2b2738, .nose: 0x2b2738, .inner: 0xffffff,
+                    .markShade: 0x8e6768, .eye: 0x2b2738, .nose: 0x2b2738, .inner: 0xffffff, .ring: 0x8a4f2c,
                     .outline: 0x7a2606, .whisker: 0x7a2606]
         case .redPanda:     // cute Pinterest red pandas: soft salmon fur, white face markings, chocolate legs, arms and tummy, dark red ear insides
             return [.body: 0xd68468, .bodyShade: 0xbf6e55, .bodyLight: 0xe29a80, .belly: 0xfaf6f0, .bellyShade: 0xe8ddd2,
@@ -4505,7 +4505,7 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
     }
     let eyes = a.eyes.map(\.1), rows = max(0, (eyes.min() ?? 0) - 5)...max(0, (eyes.max() ?? 0) + 6)
     switch o.glasses {
-    case .gold: swap(sp == .siamese ? [.frame: .gold, .ring: .gold] : [.frame: .gold])
+    case .gold: swap(sp == .siamese || sp == .fox ? [.frame: .gold, .ring: .gold] : [.frame: .gold])
     case .violet: swap([.lensPink: .note], rows: rows)
     case .threeD where a.eyes.count == 1:          // side on: the card runs back over its cheek, the far lens peeks out in front
         var t = c.h, b = -1
@@ -5175,8 +5175,9 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
     if quad && sp != .sheep && [.stand, .walk, .crouch, .squash, .lie, .stretch, .leap, .fly].contains(p.stance) && p.prop == .none && p.outfit.neck != .none {
         drawSideNeck(&c, p.outfit.neck, a); p.outfit.neck = .none   // its body runs off to the side: round that neck
     }
+    var specs = false          // the fox has its round glasses on
     if quad && !a.profile && a.eyes.count == 2 && a.eyes[1].0 - a.eyes[0].0 == 5 && p.outfit.glasses != .none {   // made for its narrow face
-        if sp.quad.coat == .points && p.outfit.glasses == .round { siameseGlasses(&c, p, a) } else if sp == .fox && p.outfit.glasses == .round && p.stance != .curl { foxGlasses(&c, p, a) } else { quadGlasses(&c, p, a) }
+        if sp.quad.coat == .points && p.outfit.glasses == .round { siameseGlasses(&c, p, a) } else if sp == .fox && p.outfit.glasses == .round && p.stance != .curl { foxGlasses(&c, p, a); specs = true } else { quadGlasses(&c, p, a) }
         p.outfit.glasses = .none
     }
     if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
@@ -5190,6 +5191,7 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
     var worn = a
     worn.ownEars = sp != .bat
     drawExtras(&c, p, worn)
+    if specs && p.phones { for x in [a.eyes[0].0 - 2, a.eyes[1].0 + 3] { c.rect(x, a.eyes[0].1, 1, 2, .ring) } }       // its rims, in front of the cups
     if sp == .turtle && p.phones && (p.outfit.gear?.phones ?? .classic) == .classic { turtleUsualPhones(&c) }
     if p.peek != nil { finishPeekingFox(&c, cx: cx) }
     return a
@@ -5239,23 +5241,21 @@ private func siameseGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     }
 }
 
-/// The fox's round glasses: big clear lenses from under its brow down over its cheeks, its own round eyes in them. Its
-/// brow shows over the frame, so it never runs into its ears or its headphones, and its nose stays free.
+/// The fox's round glasses: a whole brown rim (`ring`, so its dark eyes stand out) round each of its own round eyes with
+/// clear glass beside it, a bridge between them, and its nose and white cheeks free under them.
 private func foxGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
-    let l = a.eyes[0].0 - 1, r = a.eyes[1].0 - 1, y = a.eyes[0].1
-    c.hline(l, r + 3, y - 2, .body); c.set(l + 4, y - 1, .body)
-    for x in [l, r] {
-        c.rect(x, y, 4, 3, .glass)
-        c.set(x == l ? x : x + 3, y - 1, .body)                                     // round at the corners
-        c.hline(x == l ? x + 1 : x, x == l ? x + 3 : x + 2, y - 1, .frame)
-        c.hline(x == l ? x : x + 1, x == l ? x + 2 : x + 3, y + 3, .frame)
+    let l = a.eyes[0].0 - 2, y = a.eyes[0].1
+    c.rect(l + 1, y - 1, 9, 3, .body)                                       // (looking up or wide, its eyes reach higher)
+    for x in [l, l + 6] {
+        c.rect(x, y, 5, 2, .ring); c.hline(x + 1, x + 3, y - 1, .ring); c.hline(x + 1, x + 3, y + 2, .ring)
+        c.rect(x + 1, y, 3, 2, .glass)
         switch p.eyes {
         case .closed, .happy, .half, .sad, .angry: c.hline(x + 1, x + 2, y + 1, .eye)
-        case .up: c.rect(x + 1, y, 2, 1, .eye)
-        default: c.rect(x + 1, y, 2, p.eyes == .wide || p.eyes == .dizzy ? 3 : 2, .eye); c.set(x + 1, y, .white)
+        case .up: c.hline(x + 1, x + 2, y, .eye)
+        default: c.rect(x + 1, y, 2, 2, .eye); c.set(x + 1, y, .white)
         }
     }
-    c.rect(l + 4, y, 1, 2, .frame)
+    c.set(l + 5, y, .ring)
 }
 
 /// Cats', dogs' and the fox's glasses on their face-on head (`quadHead`): each lens mirrors the other round the middle of the face and
