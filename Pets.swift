@@ -2146,6 +2146,7 @@ private func drawTurtle(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         for r in 0..<shell.count { for x in 0..<15 where x < shell[r].count { shell[r][x] = "." } }
         blit(shell, dy: 5 - (p.stance == .held ? 3 : 0))
         if ![.closed, .happy].contains(p.eyes) { c.set(at(15), oy + 13 + p.wiggle - (p.stance == .held ? 3 : 0), .eye); c.set(at(15), oy + 12 - (p.stance == .held ? 3 : 0), .eye) }
+        if p.stance == .umbrella, p.float == .parachute { let k = turtleKnot(cx: cx, g: g); c.hold = k; return headAnchors(0, 6) }
         if let since = p.balloons ?? (p.stance == .umbrella ? [-1, -1, -1] : nil) { let k = turtleKnot(cx: cx, g: g); drawBalloons(&c, x: k.x, y: k.y, sway: sin(p.phase), since: since, art: p.float?.art) }
         return headAnchors(0, 6)
     default:

@@ -1700,7 +1700,7 @@ final class Pet {
         } else if !umbrella && !tumbling && !quickDrop && modeT > 0.2 && vy < 0 && y - fl > 60 {
             umbrella = true
             takeFloater()
-            if species == .turtle { popAt = floating == .propeller ? [] : balloonPops.map { _ in .infinity } }
+            if species == .turtle { popAt = floating == .propeller || floating == .parachute ? [] : balloonPops.map { _ in .infinity } }
             world.synth.play(family == .rodent && floating == nil ? "whoosh" : "pop")       // the rat's tail starts whirling
         }
         if species == .sheep {

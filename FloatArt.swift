@@ -16,6 +16,29 @@ struct FloatArt {
 }
 
 let floatArt: [String: FloatArt] = [
+    "strawberry": FloatArt(
+        solid: [0x62b84c, 0x8a6238, 0x93d873, 0xa97d4c, 0xc22c48, 0xf2485e, 0xff8b98, 0xffe79a],
+        soft: [],
+        parts: [
+            FloatPart(x: -7, y: -15, rows: [
+                "......DB.......",
+                "...AAABBAAA....",
+                "..ACAAAAACAA...",
+                ".FFAFFAAFFAFFF.",
+                ".FGFFHFFFFHFFE.",
+                "FGGFFFFFHFFFFFE",
+                "FGFFHFFFFFFHFFE",
+                "FFFFFFFHFFFFFEE",
+                "FHFFFHFFFFHFFHE",
+                "EEE.EEEEEEE.EEE",
+                ".......A.......",
+                ".......A.......",
+                ".......A.......",
+                ".......A.......",
+                ".......A.......",
+                ".......A.......",
+            ]),
+        ]),
     "frog": FloatArt(
         solid: [0xffffff, 0x7fce62, 0x2b2738, 0xa5e383, 0xff9fb0, 0x3d6b35, 0x58a94a, 0x3f9447],
         soft: [],
@@ -1114,6 +1137,23 @@ struct FloatPic {
             }
         }
         cells = out
+    }
+
+    var mirrored: FloatPic { FloatPic(w, (0..<w * h).map { cells[$0 / w * w + w - 1 - $0 % w] }) }
+
+    /// With no more than `n` colours: the ones used least turn into the nearest one that stays.
+    func fewer(_ n: Int) -> FloatPic {
+        var count: [UInt32: Int] = [:]
+        for c in cells where c != 0 { count[c & 0xffffff, default: 0] += 1 }
+        guard count.count > n else { return self }
+        func far(_ a: UInt32, _ b: UInt32) -> Int { [16, 8, 0].reduce(0) { let d = Int(a >> $1 & 255) - Int(b >> $1 & 255); return $0 + d * d } }
+        while count.count > n {
+            let least = count.min { ($0.value, $0.key) < ($1.value, $1.key) }!
+            count[least.key] = nil
+            count[count.keys.min { (far($0, least.key), $0) < (far($1, least.key), $1) }!]! += least.value
+        }
+        let kept = count.keys.sorted()
+        return FloatPic(w, cells.map { c in c == 0 ? 0 : 0xff000000 | kept.min { far($0, c) < far($1, c) }! })
     }
 }
 

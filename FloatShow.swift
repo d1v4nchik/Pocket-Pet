@@ -489,6 +489,7 @@ struct SharkTrail {
                 if let pic = star(Int(dice(i, 34) * 3), big) { r.stamp(pic, p.x - sin(h) * side, p.y + cos(h) * side + u * (6 * dice(i, 35) - 3)) }
             }
         case .rainbow: ribbon(&r, t)
+        case .surf: surf(&r, t)
         case .heartTrail:
             shed(t, every: 0.34, life: 2.3, wide: 11) { k, x, y, u, a, _ in r.stamp(heartPics[k % 3 * 3 + [0, 1, 1, 2][k / 3]], x, y - u * 9, a) }
         case .blossoms:
@@ -497,6 +498,30 @@ struct SharkTrail {
                 r.stamp(pic, x, y + u * 6, a)
             }
         default: break
+        }
+    }
+
+    /// Two lines of foam that spread out behind it, with spray close to its tail.
+    private func surf(_ r: inout FloatRaster, _ t: Double) {
+        let step = 1.0 / 22, life = 1.85
+        for i in max(0, Int((t - life) / step))...max(0, Int(t / step)) {
+            let t0 = Double(i) * step, age = t - t0, u = age / life
+            guard u > 0, u < 1, t0 < landed ?? .infinity, let p = tail(t0) else { continue }
+            let h = headingThen(t0), fade = 1 - u * u
+            func spot(_ side: Double, _ back: Double = 0) -> (Double, Double) { (p.x - sin(h) * side - cos(h) * back, p.y + cos(h) * side - sin(h) * back) }
+            if i % 2 == 0, age < 1.3 { let q = spot(5 * (dice(i, 45) - 0.5)); r.fill(Int(q.0 * 4), Int(q.1 * 4), 4, 8, 0xbe9fe0ff, 1 - age / 1.3) }
+            for s in [-1, 1] {
+                let j = i * 7 + s, big = (2.5 - 1.1 * u) * pow(dice(j, 41), 0.8), n = Int(big)
+                let q = spot(Double(s) * (1.25 + 7.9 * age) + (2 + 3 * u) * (dice(j, 42) - 0.5), 3 * (dice(j, 43) - 0.5)), x = Int((q.0 * 4).rounded()), y = Int((q.1 * 4).rounded())
+                for a in -n...n {
+                    let half = Int((big * big - Double(a * a)).squareRoot())
+                    r.fill(x - half * 4, y + a * 4, (2 * half + 1) * 4, 4, dice(j, 44) > 0.35 ? 0xebffffff : 0xebc8efff, fade)
+                }
+            }
+            if i % 3 == 0, age < 0.87 {                                      // spray
+                let s = dice(i, 46) > 0.5 ? 1.0 : -1, q = spot(s * (2 + 20 * age)), dots = age > 0.45 ? 4 : 6
+                r.fill(Int(q.0 * 4), Int((q.1 - 15 * age + 22 * age * age) * 4), dots, dots, 0xffffffff)
+            }
         }
     }
 
@@ -773,6 +798,8 @@ struct NeckShow {
                 if let pic = star(p % 3, big * a) { r.stamp(pic, x, y) }
             }
         case .lights: lights(&r, front, t)
+        case .fireflies: fireflies(&r, front, t, o)
+        case .birds: birds(&r, front, t, o)
         case .heartSwirl:
             wind(front, t, gap: 13, speed: -10, spin: 2, 9, 12, fall: -1) { p, x, y, z, a in r.stamp(heartPics[p % 3 * 3 + min(2, p % 3 + (z < -0.3 ? 1 : 0))], x, y, a) }
         case .petals:
@@ -817,6 +844,49 @@ struct NeckShow {
             guard off < 1, (z > 0) == front else { continue }
             let wide = (r0 + (r1 - r0) * dice(p, 50)) * (0.4 + 0.6 * ease(d / 8)) + off * 8, there = min(1, d / 4, (long - d) / 6) * ease((t - 0.1) / 0.3)
             draw(p, Self.mid + cos(th) * wide, min(floor - 2, y0 + d + z * 2 + fall * (off * off * 16 + off * 3)), z, there * (1 - ease((off - 0.45) / 0.55)))
+        }
+    }
+
+    /// One every `gap` rows down its neck as that gets longer, each at a height of its own. `draw` gets which one, its height,
+    /// how much of it there is, and since its head came down past it, when it can leave.
+    private func along(_ t: Double, gap: Double, from: Double, _ draw: (Int, Double, Double, Double) -> Void) {
+        for i in 0...max(0, Int((neckLong - from) / gap)) {
+            let deep = from + Double(i) * gap
+            draw(i, Double(Self.top) + 10 + deep, ease((neckLong - deep) / 8 + 0.2), passed(deep).map { t - $0 } ?? 0)
+        }
+    }
+
+    /// Fireflies, each glowing up and going dark at its own pace.
+    private func fireflies(_ r: inout FloatRaster, _ front: Bool, _ t: Double, _ o: Double) {
+        along(t, gap: 6, from: 2) { i, y0, much, off in
+            let way = i % 2 == 0 ? -1.0 : 1, own = dice(i, 81), ph = Double(i) * 2.4, a = t * 1.75 * way + ph, z = cos(a)
+            guard (z > 0) == front, off < 1 else { return }
+            let x = Self.mid + sin(a) * (7 + 5 * own + off * 9) + 2 * sin(t * 3.5 + ph * 2), y = y0 + 2.2 * sin(t * 3.5 + ph) - off * 7
+            let shine = max(0, sin(t * (i % 2 == 0 ? 2.6 : 4.1) + own * 6.3)), a1 = o * much * (1 - ease((off - 0.4) / 0.6)), xx = Int((x * 4).rounded()), yy = Int((y * 4).rounded())
+            if shine > 0.05 {
+                for (far, glow) in [(18, 50.0), (12, 80), (7, 130)] {
+                    for j in stride(from: -far, through: far, by: 2) {
+                        let half = Int(Double(far * far - j * j).squareRoot()) / 2 * 2
+                        if half > 0 { r.fill(xx + 2 - half, yy + 2 + j, half * 2, 2, UInt32(glow * shine) << 24 | 0xffe97a, a1) }
+                    }
+                }
+            }
+            r.fill(xx, yy - 4, 6, 4, 0xff5a4636, a1)
+            r.fill(Int(t * 15 + ph) % 2 == 0 ? xx - 2 : xx + 4, yy - 8, 4, 4, 0xb0ffffff, a1)
+            r.fill(xx, yy, 6, 6, shine > 0.3 ? 0xfffffbd0 : 0xffe0b040, a1)
+        }
+    }
+
+    /// Little birds circling its neck both ways, and a tiny hummingbird after every two of them, its wings a blur. When its
+    /// head comes down past them they fly off.
+    private func birds(_ r: inout FloatRaster, _ front: Bool, _ t: Double, _ o: Double) {
+        let beat = [0, 1, 2, 1]
+        along(t, gap: 12, from: 3) { i, y0, much, off in
+            let tiny = i % 3 == 1, way = i % 2 == 0 ? -1.0 : 1, ph = Double(i) * 2.3, kind = tiny ? 5 : (i - (i + 1) / 3) % 5
+            let a = t * (tiny ? 2.4 : 1.75) * way + ph + (tiny ? 0.4 * sin(t * 5.2) : 0), z = cos(a), right = z * way > 0
+            guard off > 0.15 ? front : (z > 0) == front, off < 1.2 else { return }
+            let pic = birdPics[kind][beat[Int(t * (tiny ? 30 : 10) + Double(i)) % 4]], x = Self.mid + sin(a) * (tiny ? 10 : 12) + (right ? 1 : -1) * off * off * 16
+            r.stamp(right ? pic : pic.mirrored, x, y0 + (tiny ? 1.2 : 3) * sin(t * (tiny ? 5 : 3.5) + ph) - off * off * 14, o * much * (1 - ease((off - 0.4) / 0.6)))
         }
     }
 
@@ -1032,6 +1102,16 @@ private final class FloatView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// The same picture, somewhere else.
+    func move(_ r: FloatRaster, to p: CGPoint, scale s: CGFloat) {
+        guard let o = window?.frame.origin else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let high = CGFloat(r.h) * s
+        picture.frame = CGRect(x: p.x - o.x, y: p.y - high - o.y, width: CGFloat(r.w) * s, height: high)
+        CATransaction.commit()
+    }
+
     /// `at`: its top left corner on the screen.
     func show(_ r: FloatRaster, at p: CGPoint, scale s: CGFloat, opacity: Double) {
         CATransaction.begin()
@@ -1060,7 +1140,7 @@ final class FloatShow {
     private let neck: Bool, area: CGRect
     private var t = 0.0, since = 1.0, landed: Double?
     private var pads: PuffPads?
-    private var trail = SharkTrail(), ring = NeckShow(), seeds = DandelionSeeds(), raster: FloatRaster
+    private var trail = SharkTrail(), ring = NeckShow(), seeds = DandelionSeeds(), held: HeldShow?, raster: FloatRaster
     private var windows: [(panel: Panel, view: FloatView)] = []
     private var top = CGPoint.zero                                           // where the giraffe's head was, till its feet were down
 
@@ -1071,8 +1151,9 @@ final class FloatShow {
         self.kind = kind; self.neck = neck; self.area = area
         raster = neck ? FloatRaster(kind == .lights ? NeckShow.lightsWide : NeckShow.w, max(NeckShow.h, Int(area.height / s) + 1)) 
             : kind == .dandelion ? FloatRaster(DandelionSeeds.w, DandelionSeeds.h) : kind.isPad ? FloatRaster(PuffPads.w, PuffPads.h)
-            : FloatRaster(SharkTrail.w, SharkTrail.h)
+            : kind.isHeld ? { let h = HeldShow(kind); return FloatRaster(h.w, h.h) }() : FloatRaster(SharkTrail.w, SharkTrail.h)
         if kind.isPad, let art = kind.art { pads = PuffPads(kind, art) }
+        if kind.isHeld { held = HeldShow(kind) }
         for off in neck ? [-1, 1] : kind == .dandelion ? [1] : [-1] {                                   // behind the pets, and in front of them
             let panel = Panel(size: area.size), view = FloatView(frame: NSRect(origin: .zero, size: area.size))
             panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + off)
@@ -1120,6 +1201,26 @@ final class FloatShow {
         seeds.draw(&raster, wind: wind, lag: (calm - Double(flower.x)) / Double(s), t: t)
         windows[0].view.show(raster, at: CGPoint(x: flower.x - CGFloat(DandelionSeeds.mid.x) * s, y: flower.y + CGFloat(DandelionSeeds.mid.y) * s),
                              scale: s, opacity: 1)
+        return true
+    }
+
+    /// Something that moves by itself, held at `paw` on the screen; nil once it's let go of. False when it's gone.
+    func hold(_ paw: CGPoint?, _ s: CGFloat, _ dt: Double) -> Bool {
+        guard let held else { return false }
+        if let paw {
+            if t == 0 { calm = Double(paw.x); wind = paw.x > area.midX ? -1 : 1 }            // the kite's tail is on the roomy side
+            flower = paw
+            calm += (Double(paw.x) - calm) * min(1, dt * 5)
+        } else if landed == nil { landed = t }
+        t += dt; since += dt
+        let gone = landed.map { (t - $0) / held.leaves } ?? 0
+        guard gone < 1 else { return false }
+        let corner = CGPoint(x: flower.x - CGFloat(held.mid.x) * s, y: flower.y + CGFloat(held.mid.y + held.lift(gone)) * s)
+        guard since > 0.03 else { windows[0].view.move(raster, to: corner, scale: s); return true }
+        since = 0
+        raster.clear()
+        held.draw(&raster, t, lag: clamp((calm - Double(flower.x)) / Double(s), -3, 3), side: wind, gone: gone)
+        windows[0].view.show(raster, at: corner, scale: s, opacity: min(1, t / 0.12) * (1 - max(0, gone - 0.35) / 0.65))
         return true
     }
 
@@ -1181,6 +1282,13 @@ extension Pet {
             if world.hidden || floatShow?.blow(middle, s, dt) == false { endFloat() }
             return
         }
+        let holding = mode == .glide && umbrella && floating?.isHeld == true
+        if holding || floatShow?.kind.isHeld == true {
+            let paw = holding ? gripPoint() : nil
+            if floatShow == nil, paw != nil, !world.hidden { floatShow = FloatShow(floating!, neck: false, on: world.area(near: CGPoint(x: x, y: y)), s) }
+            if world.hidden || floatShow?.hold(paw, s, dt) == false { endFloat() }
+            return
+        }
         if species == .sheep {
             let hopping = mode == .glide && !quickDrop && edge == 0 && ledgeY != 0
             guard let kind = hopping ? floating : floatShow?.kind, kind.isPad, !world.hidden else { endFloat(); return }
@@ -1231,6 +1339,9 @@ extension Pet {
         } }
         return right < 0 ? nil : cellToScreen(Double(left + right + 1) / 2, Double(top) + Double(right - left + 1) / 2)
     }
+
+    /// Where its paw holds the string.
+    private func gripPoint() -> CGPoint? { canvas.hold.map { cellToScreen(localX($0.x) + 0.5, Double($0.y) + 0.5) } }
 
     /// The middle of the shark and the end of its tail, wherever its drawing has them now.
     private func sharkEnds() -> (CGPoint, CGPoint) {

@@ -6,7 +6,8 @@ import Cocoa
 extension Pose {
     /// What it floats down on: the umbrella, or what it picked (FloatDown.swift). `top` is the umbrella's tip.
     func drawFloat(_ c: inout Canvas, ux: Int, top: Int, handleTo: (Int, Int)) {
-        if let art = float?.art { art.draw(&c, x: handleTo.0, y: handleTo.1) }
+        if float?.isHeld == true { c.hold = handleTo }
+        else if let art = float?.art { art.draw(&c, x: handleTo.0, y: handleTo.1) }
         else if float == .lantern { drawLantern(&c, x: ux, bottom: top + 4, cordTo: handleTo) }
         else { drawUmbrella(&c, ux: ux, top: top, handleTo: handleTo) }
     }

@@ -154,6 +154,7 @@ let petShading: [UInt8: (UInt8, UInt8)] = [
 struct Canvas {
     let w: Int, h: Int
     var px: [UInt8]
+    var hold: (x: Int, y: Int)?                  // where a paw holds something that's drawn apart (FloatHeld.swift), before any mirroring
 
     init(_ w: Int, _ h: Int) {
         self.w = w; self.h = h

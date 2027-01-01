@@ -6,26 +6,27 @@ import Cocoa
 
 enum Floater: String, CaseIterable {
     // held in a paw
-    case frog, kitty, leaf, toadstool, dandelion, parasol
+    case frog, kitty, leaf, toadstool, strawberry, dandelion, parasol
+    case kite, hotAir, pinwheel, butterflies, rainCloud, jelly              // these move (FloatHeld.swift)
     case star, heart, clover, bunch, bunny, bunnyEars, bamboo, moon, crescent, kandil, ghost, tree, mint, lantern
-    // the tortoise's three balloons, or its cap
-    case propeller, fruit, flowers, planets, hearts, easterThree, spookyThree, christmasThree
+    // the tortoise's three balloons, its cap or its parachute
+    case propeller, parachute, fruit, flowers, planets, hearts, easterThree, spookyThree, christmasThree
     // what Puff hops down on
     case cottonCandy, mushroom, flower, bun, pillow, pumpkin, present
     // behind the shark
-    case bubbles, jellyfish, fishes, stars, rainbow, koi, bones, iceNeedles, heartTrail, blossoms
+    case bubbles, jellyfish, fishes, stars, rainbow, surf, koi, bones, iceNeedles, heartTrail, blossoms
     // round the giraffe's neck
-    case cloud, leaves, stardust, lights, snowCloud, smoke, dragon, heartSwirl, petals
+    case cloud, leaves, stardust, fireflies, birds, lights, snowCloud, smoke, dragon, heartSwirl, petals
 
     /// The everyday ones this pet can pick from, besides its usual one. The goose, the parrot and the bat just fly.
     static func everyday(_ sp: Species) -> [Floater] {
         switch sp {
         case .goose, .parrot, .bat: return []
-        case .turtle: return [.propeller, .fruit, .flowers, .planets]
+        case .turtle: return [.propeller, .parachute, .fruit, .flowers, .planets]
         case .sheep: return [.cottonCandy, .mushroom, .flower, .bun, .pillow]
-        case .shark: return [.bubbles, .jellyfish, .fishes, .stars, .rainbow, .blossoms]
-        case .giraffe: return [.cloud, .snowCloud, .leaves, .stardust] + (Season.wintry ? [.lights] : []) + [.petals]        // (the lights go away after winter, and come back by themselves)
-        default: return [.frog, .kitty, .leaf, .toadstool, .dandelion, .parasol]
+        case .shark: return [.bubbles, .jellyfish, .fishes, .stars, .rainbow, .surf, .blossoms]
+        case .giraffe: return [.cloud, .snowCloud, .leaves, .stardust, .fireflies, .birds] + (Season.wintry ? [.lights] : []) + [.petals]        // (the lights go away after winter, and come back by themselves)
+        default: return [.frog, .kitty, .leaf, .toadstool, .strawberry, .dandelion, .parasol, .kite, .hotAir, .pinwheel, .butterflies, .rainCloud, .jelly]
         }
     }
 
@@ -89,6 +90,9 @@ enum Floater: String, CaseIterable {
     var name: String {
         switch self {
         case .parasol: return "Princess parasol"
+        case .hotAir: return "Hot air balloon"
+        case .rainCloud: return "Rainbow rain"
+        case .jelly: return "Jellyfish"
         case .bunch: return "Balloons"
         case .bunny: return "Bunny balloon"
         case .bunnyEars: return "Bunny umbrella"
@@ -232,8 +236,9 @@ extension Floater {
             default: art.draw(&c, x: 32, y: 46)
             }
         } else if let pic = f?.icon {
-            // its own colours, in the places kept for them
+            // its own colours, in the places kept for them (shades that are nearly the same share one)
             var hexes: [UInt32] = []
+            let pic = pic.fewer(26)
             for y in 0..<pic.h { for x in 0..<pic.w {
                 let v = pic.cells[y * pic.w + x] & 0xffffff
                 guard pic.cells[y * pic.w + x] != 0 else { continue }
@@ -241,7 +246,7 @@ extension Floater {
                 if let col = Col(rawValue: Col.floatA.rawValue + UInt8(hexes.firstIndex(of: v)!)) { c.set(20 + x, 20 + y, col) }
             } }
             palette = FloatArt(solid: hexes, soft: [], parts: []).paint(palette)
-            if [.bones, .koi, .fishes, .dragon, .hearts, .heartTrail, .heartSwirl, .leaves, .stardust, .stars, .bubbles].contains(f) { return (c.trimmed(0), palette) }      // drawn with a line already
+            if [.bones, .koi, .fishes, .dragon, .hearts, .heartTrail, .heartSwirl, .leaves, .stardust, .stars, .bubbles, .birds, .kite, .hotAir, .pinwheel, .butterflies, .rainCloud, .jelly, .parachute].contains(f) { return (c.trimmed(0), palette) }      // drawn with a line already
         } else if f == .lantern { drawLantern(&c, x: 32, bottom: 40, cordTo: (32, 44)) }
         else if f != nil { return nil }
         else {
@@ -278,6 +283,10 @@ extension Floater {
         case .smoke: return FloatPic([0x541e96, 0x301860], cloud)
         case .dragon: return floatPics["dragonHead"]![0]
         case .petals: return floatPics["butterflies"]![0]
+        case .kite, .hotAir, .pinwheel, .butterflies, .rainCloud, .jelly, .parachute: return HeldShow.icon(self)
+        case .birds: return birdPics[0][0]
+        case .fireflies: return FloatPic([0x5a4636, 0xfffbd0, 0xffe97a, 0xd8ecf8], ["....CCC....", "..CCCCCCC..", ".CCDDADDCC.", ".CCDDADDCC.", "CCCCDADCCCC", "CCCCAAACCCC", "CCCCBBBCCCC", ".CCCBBBCCC.", ".CCCCBCCCC.", "..CCCCCCC..", "....CCC...."])
+        case .surf: return FloatPic([0xffffff, 0x9fe0ff, 0x5cb8f0], ["....AAAA....", "..AAABBAA...", ".AABBCCBAA..", ".ABBC..AA.A.", "AABC....A...", "ABBC........", "ABBCC.....AA", "ABBBCCCCCABB", "BBBBBBBBBBBB"])
         case .leaves: return leafPics[0]
         case .stardust: return starPics[11]
         case .stars: return starPics[3]
