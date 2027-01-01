@@ -148,6 +148,18 @@ struct FocusTime: View {
     }
 }
 
+/// Down the moment it's pressed, and a small spring back. What it does never waits for that.
+private struct FocusPress: ButtonStyle {
+    var wide = false, round = false
+    @Environment(\.accessibilityReduceMotion) private var still
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label
+            .background { if round { Circle().fill(.primary.opacity(c.isPressed ? 0.1 : 0)).frame(width: 22, height: 22) } }
+            .scaleEffect(c.isPressed && !still ? wide ? 0.97 : 0.92 : 1).opacity(c.isPressed ? 0.75 : 1)
+            .animation(c.isPressed ? nil : .spring(response: 0.22, dampingFraction: 0.65), value: c.isPressed)
+    }
+}
+
 private struct FocusIcon: View {
     let symbol: String, help: String
     var size: CGFloat = 11
@@ -158,7 +170,7 @@ private struct FocusIcon: View {
             Image(systemName: symbol).font(.system(size: size, weight: .semibold)).frame(width: 22, height: 22)
                 .background(Circle().fill(fill ?? .clear)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(help).accessibilityLabel(help)
+        .buttonStyle(FocusPress(round: true)).help(help).accessibilityLabel(help)
     }
 }
 
@@ -173,9 +185,9 @@ private struct FocusCorner: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(turn)).frame(width: 24, height: 32).contentShape(Rectangle().inset(by: -3))
+            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(turn)).opacity(hub.pointed ? 1 : 0.5).frame(width: 24, height: 32).contentShape(Rectangle().inset(by: -3))
         }
-        .buttonStyle(.plain).help(help).accessibilityLabel(help).opacity(hub.pointed ? 1 : 0.5)
+        .buttonStyle(FocusPress(round: true)).help(help).accessibilityLabel(help)        // dimmed on the inside: a dimmed button misses clicks
         .background(GeometryReader { g in
             Color.clear.onAppear { hub.buttonAreas[place] = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { hub.buttonAreas[place] = $0 }
                 .onDisappear { hub.buttonAreas[place] = nil }
@@ -246,7 +258,7 @@ struct FocusTasksView: View {
         }
         .clipShape(Edge(corner: 16 - 3 * part, out: moving || on ? 0 : 40))         // a task you hold may stick out
         .overlay(alignment: .topLeading) {
-            FocusCorner(hub: hub, symbol: "chevron.up", turn: 180 * part, help: on ? "Unfold" : "Fold (or double-click up here)") { hub.fold(!on) }
+            FocusCorner(hub: hub, symbol: "chevron.up", turn: 180 * part, help: on ? "Unfold" : "Fold (or double-click up here)") { hub.fold(!hub.folded) }
                 .offset(x: Self.width - 55, y: flat ? 9 - 8 * part : 21 - 15 * part)
         }
         .modifier(FocusPaper(theme: theme, solid: true, width: Self.width, corner: 16 - 3 * part, other: (Self.strip, part)))
@@ -301,7 +313,6 @@ private struct FocusStrip: View {
         .padding(.leading, 13).padding(.trailing, 37)
         .frame(width: w, height: 34).padding(.top, theme.art == nil ? 0 : 5)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { hub.fold(false) }
         .contextMenu { Toggle("See-through", isOn: $hub.seeThrough) }
     }
 }
@@ -449,6 +460,7 @@ private struct FocusSheet: View, Equatable {
     private func key(_ k: FocusKey) {
         switch k {
         case .over: done()
+        case .twice: break
         case .down(let at): places.pressed = card.map { ($0.key, at) }
         case .up:
             // a click anywhere else is the end of that, whatever it did
@@ -523,9 +535,9 @@ private struct FocusSheet: View, Equatable {
             HStack(spacing: 0) {
                 if !opaque {
                     Button { done(); hub.switchSeeThrough() } label: {
-                        Image(systemName: hub.seeThrough ? "circle.lefthalf.filled" : "circle.fill").font(.system(size: 10, weight: .semibold)).frame(width: 24, height: 32).contentShape(Rectangle())
+                        Image(systemName: hub.seeThrough ? "circle.lefthalf.filled" : "circle.fill").font(.system(size: 10, weight: .semibold)).opacity(hub.pointed ? 1 : 0.5).frame(width: 24, height: 32).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).accessibilityLabel(seeName).opacity(hub.pointed ? 1 : 0.5).modifier(area(FocusHub.seeDot))
+                    .buttonStyle(FocusPress(round: true)).accessibilityLabel(seeName).modifier(area(FocusHub.seeDot))
                 }
                 Color.clear.frame(width: 24, height: 32)        // the arrow, which stays when this goes
                 FocusCorner(hub: hub, symbol: "xmark", place: "cross", help: "Close. Open it again from the Focus tab") { hub.openTasks(false) }
@@ -533,7 +545,6 @@ private struct FocusSheet: View, Equatable {
         }
         .frame(height: 34).padding(.leading, 14).padding(.trailing, 7)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { hub.fold(true) }
     }
 
     // MARK: Categories
@@ -552,7 +563,7 @@ private struct FocusSheet: View, Equatable {
                         }
                         .frame(minWidth: 24).frame(height: 24).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).opacity(0.5).accessibilityLabel("New category").modifier(area(Self.add))
+                    .buttonStyle(FocusPress()).opacity(0.5).accessibilityLabel("New category").modifier(area(Self.add))
                 }
                 .padding(.leading, all.isEmpty ? 15 : 10.5).padding(.trailing, 8)
                 .animation(still ? nil : .easeOut(duration: 0.18), value: hub.category)
@@ -593,12 +604,12 @@ private struct FocusSheet: View, Equatable {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).accessibilityLabel(c.name).accessibilityAddTraits(on ? .isSelected : [])
+            .buttonStyle(FocusPress()).accessibilityLabel(c.name).accessibilityAddTraits(on ? .isSelected : [])
             if on {
                 Button { if card?.id == c.id { saveCard() } else { open(c) } } label: {
                     Image(systemName: "pencil").font(.system(size: 11, weight: .semibold)).opacity(0.6).frame(width: 22, height: 24).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("Edit \(c.name)")
+                .buttonStyle(FocusPress()).accessibilityLabel("Edit \(c.name)")
             }
         }
         .frame(width: on ? pillWidth(c) : slot(c), height: 24, alignment: .leading)
@@ -648,7 +659,8 @@ private struct FocusSheet: View, Equatable {
         card = k
     }
     private func saveCard() {
-        guard let c = card else { return }
+        guard var c = card else { return }
+        if let p = StudyCategory.split(c.name) { c.name = p.rest }
         card = nil
         if typing == .category { typing = nil }
         guard let was = c.was.first, c.name != was.name || c.color != was.color || c.emoji != was.emoji || c.goal != was.goal else { return }
@@ -671,10 +683,13 @@ private struct FocusSheet: View, Equatable {
                 }
                 .frame(width: 26, height: 26).contentShape(Circle())
             }
-            .buttonStyle(.plain).accessibilityLabel("Emoji").accessibilityValue(c.emoji ?? "None")
+            .buttonStyle(FocusPress()).accessibilityLabel("Emoji").accessibilityValue(c.emoji ?? "None")
             TextField("Category name", text: Binding(get: { card?.name ?? "" }, set: { s in
                 // an emoji in front becomes the category's own
-                if let p = StudyCategory.split(s) { card?.emoji = p.emoji; card?.name = p.rest } else { card?.name = s }
+                card?.name = s
+                guard let p = StudyCategory.split(s) else { return }
+                card?.emoji = p.emoji
+                DispatchQueue.main.async { if card?.name == s { hub.tasks.retype(p.rest) } }
             }))
                 .textFieldStyle(.plain).focused($typing, equals: .category).fontWeight(.bold)
                 .padding(.horizontal, 8).frame(height: 26).background(RoundedRectangle(cornerRadius: 7).fill(theme.ink.opacity(0.07)))
@@ -690,7 +705,7 @@ private struct FocusSheet: View, Equatable {
                             .overlay { if c.color == i { Circle().strokeBorder(theme.ink, lineWidth: 1.5).frame(width: 21, height: 21) } }
                             .frame(maxWidth: .infinity).frame(height: 26).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).accessibilityLabel(FocusTheme.colorNames[i]).accessibilityAddTraits(c.color == i ? .isSelected : [])
+                    .buttonStyle(FocusPress()).accessibilityLabel(FocusTheme.colorNames[i]).accessibilityAddTraits(c.color == i ? .isSelected : [])
                 }
             }
             HStack(spacing: 0) {
@@ -735,7 +750,7 @@ private struct FocusSheet: View, Equatable {
                     Group { if e.isEmpty { Image(systemName: "circle.slash").font(.system(size: 13, weight: .medium)).opacity(0.5) } else { Text(e).font(.system(size: 15)) } }
                         .frame(width: 26, height: 26).background(Circle().fill(theme.ink.opacity(on ? 0.14 : 0))).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel(e.isEmpty ? "No emoji" : e).accessibilityAddTraits(on ? .isSelected : [])
+                .buttonStyle(FocusPress()).accessibilityLabel(e.isEmpty ? "No emoji" : e).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
     }
@@ -744,7 +759,7 @@ private struct FocusSheet: View, Equatable {
             Text(name).font(.system(size: 12, weight: .bold, design: FocusTheme.face)).foregroundStyle(strong ? theme.onAccent : theme.ink.opacity(0.7))
                 .padding(.horizontal, 10).frame(height: 24).background(Capsule().fill(strong ? theme.accent : .clear)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FocusPress())
     }
 
     /// While you type a new task: the category it goes in, and a click takes the next one. Always takes its place, so the field keeps its width.
@@ -758,7 +773,7 @@ private struct FocusSheet: View, Equatable {
                 .frame(width: 11, height: 11).opacity(c?.emoji == nil ? 1 : 0).overlay { if let e = c?.emoji { Text(e).font(.system(size: 13)).fixedSize() } }
                 .frame(width: 22, height: 22).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FocusPress())
         .help(c.map { "Goes in \($0.name)" } ?? "No category").accessibilityLabel("Category for the new task").accessibilityValue(c?.name ?? "None")
         .opacity(typing == .task ? 1 : 0).allowsHitTesting(typing == .task).padding(.trailing, -6)
     }
@@ -1009,14 +1024,17 @@ private struct FocusSheet: View, Equatable {
     private func tick(_ on: Bool, _ color: Color, _ size: CGFloat, _ name: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             ZStack {
-                if on {
+                Circle().strokeBorder(color, lineWidth: 1.7)
+                ZStack {
                     Circle().fill(color)
                     Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(.white)
-                } else { Circle().strokeBorder(color, lineWidth: 1.7) }
+                }
+                .scaleEffect(on || still ? 1 : 0.8).opacity(on ? 1 : 0)
+                .animation(on && !still ? .spring(response: 0.22, dampingFraction: 0.55) : nil, value: on)
             }
             .frame(width: size, height: size).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FocusPress())
         .accessibilityLabel(name).accessibilityValue(on ? "Done" : "Not done")
     }
 
@@ -1151,7 +1169,7 @@ extension RootView {
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(on ? accent : .clear))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(help)
+        .buttonStyle(FocusPress(wide: true)).help(help)
     }
 
     /// How long a flow's break is, as the minutes an hour of focus gives you.
@@ -1203,7 +1221,7 @@ extension RootView {
             }
             .frame(height: 30).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FocusPress(wide: true))
     }
 
     /// The Focus page of More settings: your hours, your goal and what they went to.
@@ -1287,7 +1305,7 @@ extension RootView {
                             .overlay(Circle().strokeBorder(accent, lineWidth: 2).opacity(on ? 1 : 0))
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain).help(p.title).accessibilityLabel(p.title).accessibilityAddTraits(on ? .isSelected : [])
+                    .buttonStyle(FocusPress()).help(p.title).accessibilityLabel(p.title).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
             HStack {

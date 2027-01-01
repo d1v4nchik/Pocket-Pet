@@ -8,7 +8,7 @@ import WidgetKit
 /// What you press in one of the tasks window's fields that means something in a list: Tab or Command ], and back again; a
 /// paste, with what puts plain text in the field; and Command Z, with what that does in the field. And the mouse button
 /// anywhere in the window: down, and up once whatever was clicked knows.
-enum FocusKey { case over, deeper, out, front, paste(String, (String) -> Void), undo(() -> Void), down(CGPoint), up }
+enum FocusKey { case over, twice(CGPoint), deeper, out, front, paste(String, (String) -> Void), undo(() -> Void), down(CGPoint), up }
 
 final class FocusHub: ObservableObject {
     unowned let world: World
@@ -55,7 +55,7 @@ final class FocusHub: ObservableObject {
                                         grip: { [weak self] at in
                                             self.map { h in !h.buttonAreas.values.contains { $0.contains(at) } && h.dot(at: at) == nil && (h.folded || !h.listArea.contains(at)) } ?? true
                                         },
-                                        key: { [weak self] in self?.keys.send($0) }) { [unowned self] in AnyView(FocusTasksView(hub: self)) }
+                                        key: { [weak self] in self?.pressed($0) }) { [unowned self] in AnyView(FocusTasksView(hub: self)) }
 
     var clock: StudyClock { book.clock }
 
@@ -343,6 +343,11 @@ final class FocusHub: ObservableObject {
     }
     private func dot(at p: CGPoint) -> UUID? { folded ? nil : dotAreas.first { $0.value.contains(p) }?.key }
 
+    private func pressed(_ k: FocusKey) {
+        keys.send(k)
+        // a double-click folds too: on the strip, or next to the title
+        if case .twice(let at) = k, folded || at.y < listArea.minY - 28 { fold(!folded) }
+    }
     /// By hand. What's being typed is kept.
     func fold(_ on: Bool) {
         // the second half of a double-click lands on what has just come there
@@ -447,6 +452,8 @@ final class FocusPanel {
     }
 
     func takeKeys() { panel?.makeKey() }
+    /// Other text in the field you're in.
+    func retype(_ s: String) { (panel?.firstResponder as? NSTextView).map { $0.insertText(s, replacementRange: NSRange(location: 0, length: ($0.string as NSString).length)) } }
     /// A field that takes the keyboard selects all of its text; in the middle of typing the cursor goes on at the end.
     func caret(atStart: Bool) {
         let f = panel?.firstResponder as? NSTextView
@@ -569,6 +576,7 @@ final class FocusPanel {
             while let next = NSApp.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: .distantFuture, inMode: .eventTracking, dequeue: true) {
                 if next.type == .leftMouseUp {
                     NSApp.postEvent(next, atStart: true)
+                    if e.clickCount == 2 { key?(.twice(CGPoint(x: at.x, y: frame.height - at.y))) }
                     return super.sendEvent(e)
                 }
                 if hypot(next.locationInWindow.x - at.x, next.locationInWindow.y - at.y) > 3 { return performDrag(with: e) }
