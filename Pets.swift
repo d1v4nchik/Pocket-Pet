@@ -847,32 +847,28 @@ private func siameseHead(_ c: inout Canvas, _ hx: Int, _ ht: Int, _ p: Pose, ear
 private func siameseSpecsUp(_ p: Pose) -> Bool { p.outfit.glasses == .round && p.mouth == .open && !siameseMunching(p) }
 private func siameseMunching(_ p: Pose) -> Bool { p.stance == .eat || p.prop == .popcorn || p.arm == .toMouth }
 
-/// Fast asleep, melted flat: its wide head sunk down on the floor between its front paws, its back a round hill behind it,
+/// Fast asleep, melted flat: its wide head sunk down on the floor between its front paws, its back a low round hill behind it,
 /// one hind paw and the tip of its tail out.
 private func drawSleepingCat(_ c: inout Canvas, _ q: QuadSpec, _ p: Pose, cx: Int, g: Int) -> Anchors {
     // B fur, D tail rings, F paws and tail tip, l the line of its haunch, m where one part lies on another
     var hill = [
-        "............BBBBBB...................",
-        "..........BBBBBBBBBB.................",
-        ".........BBBBBBBBBBBB................",
-        "........BBBBBBBBBBBBBB...............",
-        ".......BBBBBBBBBBBBBBBB..............",
-        ".......BBBBBBBBBBBBBBBB..............",
-        ".......BBBBllllBBBBBBBB..............",
-        ".......BBBlBBBBlBBBBBBB..............",
+        "..............BBBBBB.................",
+        "...........BBBBBBBBBBB...............",
+        ".........BBBBBBBBBBBBBB..............",
+        ".........BBBllllBBBBBBB..............",
     ]
     let floor = [
-        "..FF..BBBlBBBBBBlBBBBBB..............",
-        "..FBBmBBBBBBBBmmmBBBBmmm.............",
-        "...BBBDBBBBBBmFFFmBBmFFFm........mBFF",
-        "....BDBBBBBBmFFFFmBmFFFFmmmmmmmmmBFFF",
+        "....FF..BBBlBBBBlBBBBBB..............",
+        "....FBBmBBBBBBmmmBBBBmmm.............",
+        ".....BBBDBBBBmFFFmBBmFFFm........mBFF",
+        "......BDBBBBmFFFFmBmFFFFmmmmmmmmmBFFF",
     ]
     if p.bob > 0 { hill.remove(at: 2) }                                     // breathing: its back sinks a row
-    let x0 = cx - 24, y0 = g - 11 + (p.bob > 0 ? 1 : 0), points = q.coat == .points
+    let x0 = cx - 24, y0 = g - 7 + (p.bob > 0 ? 1 : 0), points = q.coat == .points
     let striped = q.coat == .tabby || q.coat == .tabbyWhite
     for (r, row) in (hill + floor).enumerated() {
         for (i, ch) in row.enumerated() where ch != "." {
-            let tail = i < 7 && r >= hill.count && (i < 6 || r == hill.count + 2)
+            let tail = i < 9 && r >= hill.count && (i < 8 || r == hill.count + 2)
             let col: Col
             switch ch {
             case "F": col = points ? .mark : .belly
@@ -886,7 +882,7 @@ private func drawSleepingCat(_ c: inout Canvas, _ q: QuadSpec, _ p: Pose, cx: In
     }
     let at = { (x: Int, y: Int) in (x0 + x, y0 + y) }
     if striped {
-        for (x, y, n) in [(10, 1, 1), (9, 2, 2), (13, 0, 2), (12, 2, 2), (16, 0, 2), (16, 2, 2), (20, 2, 1), (20, 3, 2)] {
+        for (x, y, n) in [(11, 2, 2), (14, 0, 2), (13, 2, 1), (17, 0, 2), (17, 2, 1), (20, 1, 2)] {
             for k in 0..<n { let (a, b) = at(x, y + k); if c.get(a, b) != 0 { c.set(a, b, .mark) } }
         }
     } else if q.coat == .calico {
@@ -896,9 +892,9 @@ private func drawSleepingCat(_ c: inout Canvas, _ q: QuadSpec, _ p: Pose, cx: In
                 return ex * ex + ey * ey < 1
             }
         }
-        patch(10, 2, 4, 3, .mark)
-        patch(19, 2, 3.2, 2.5, .mark2)
-        for (x, y) in [(3, hill.count), (2, hill.count), (2, hill.count + 1)] { let (a, b) = at(x, y); c.set(a, b, .mark2) }
+        patch(12, 1, 3.4, 2.4, .mark)
+        patch(19, 1, 3, 2.2, .mark2)
+        for (x, y) in [(5, hill.count), (4, hill.count), (4, hill.count + 1)] { let (a, b) = at(x, y); c.set(a, b, .mark2) }
     }
 
     let hx = cx - 1 + p.headDX, top = g - 9 + p.headDY, ears = !p.outfit.hat.wide || p.outfit.hat == .garland
