@@ -141,6 +141,10 @@ enum Season: String, CaseIterable {
         return Set(s.split(separator: ",").compactMap { Season(rawValue: String($0)) })
     }()
 
+    /// It's December, January or February, whatever is switched off in Settings.
+    static var wintry: Bool { let on = today; return forced == nil ? cold : on.contains(.winter) }
+    private static var cold = false
+
     private static var known: Set<Season> = []
     private static var goodUntil = Date.distantPast
     private static var today: Set<Season> {
@@ -148,6 +152,7 @@ enum Season: String, CaseIterable {
         let now = Date()
         if now >= goodUntil || goodUntil.timeIntervalSince(now) > 3600 {        // (the second: the clock was set back)
             known = Set(allCases.filter { !off.contains($0) && $0.isOn(now) })
+            cold = Season.winter.isOn(now)
             let midnight = Calendar.current.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime)
             goodUntil = min(midnight ?? now.addingTimeInterval(3600), now.addingTimeInterval(3600))
         }
