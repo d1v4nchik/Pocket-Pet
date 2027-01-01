@@ -30,7 +30,7 @@ enum Glasses: String, Codable, CaseIterable {
     init(from decoder: Decoder) throws { self = Glasses(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none }
 }
 enum Neckwear: String, Codable, CaseIterable {
-    case none, scarf, bowtie, bell, bandana, locket, tie, medal, sailor, blueScarf, yellowScarf, orangeScarf, candyScarf
+    case none, scarf, bowtie, bell, bandana, locket, tie, medal, sailor, blueScarf, yellowScarf, orangeScarf, candyScarf, spiked
     init(from decoder: Decoder) throws { self = Neckwear(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none }
 }
 
@@ -64,6 +64,7 @@ struct Pose {
     var phones = false
     var wiggle = 0
     var outfit = Outfit()
+    var dyed = false         // the plain one's being drawn, `dye` comes after
     var thinking = false     // study mode, thinking very hard: a loading spinner over the head
     var spin = 0.0
     var glassT = 0.0, glassIn = 1.0, highFive = -1.0     // paw on the glass: how long it's been there, how far in view, a high five
@@ -2476,7 +2477,7 @@ private let macawMap: [Character: Col] = ["O": .body, "D": .bodyShade, "R": .mar
 private func drawParrotNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ hy: Int) {
     switch n {
     case .none, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf: break
-    case .locket, .tie, .medal, .sailor:
+    case .locket, .tie, .medal, .sailor, .spiked:
         let k = n.pendant
         pinOn(&c, hx + 2, hy + 9, ["CC.......C", ".CCCCCCCCC"], ["C": k.strap])
         pinOn(&c, hx + 10 - k.small[0].count / 2, hy + 11, k.small, k.map, strap: k.strap)
@@ -2779,7 +2780,7 @@ private func sharkTopOutfit(_ o: Outfit, _ put: (Int, Int, Col) -> Void) {
         for y in top...bot { put(nx, y, .scarf); put(nx + 1, y, y % 2 == 0 ? .scarfStripe : .scarf) }
         for x in (nx - 4)...(nx - 1) { put(x, bot + 1, .scarf) }                    // the end trailing behind
     case .bowtie: for (x, y) in [(0, -1), (0, 1), (1, 0), (2, -1), (2, 1), (1, -1), (1, 1)] { put(nx + x, cy + y, .ruby) }
-    case .bell, .locket, .tie, .medal, .sailor:
+    case .bell, .locket, .tie, .medal, .sailor, .spiked:
         let k = o.neck.pendant
         for y in top...bot { put(nx + 1, y, k.strap) }; put(nx + 1, bot + 1, k.main); put(nx + 1, top - 1, k.main)
     case .bandana: for y in top...bot { put(nx, y, .bandana); put(nx + 1, y, .bandana) }; put(nx - 1, cy, .white)
@@ -3030,7 +3031,7 @@ private func drawSleepingShark(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors
     case .bell: knot = ([".G.", "GWG", "GGG", ".K."], ["G": .gold, "W": .white, "K": .outline], 31, 12)
     case .bandana: knot = (["BBBB", "BWB.", "BB.."], ["B": .hatBand, "W": .white], 28, 13)
     case .scarf: knot = (["SSS", "SWS", "S.S"], ["S": .scarf, "W": .scarfStripe], 28, 14)
-    case .locket, .tie, .medal, .sailor:
+    case .locket, .tie, .medal, .sailor, .spiked:
         let k = o.neck.pendant
         pinOn(&c, ox + 32 - k.small[0].count / 2, oy + 13, k.small, k.map, strap: k.strap); knot = nil
     default: knot = nil
@@ -3191,7 +3192,7 @@ private func sharkSideOutfit(_ c: inout Canvas, _ o: Outfit, _ art: [String], _ 
         // red with white spots, so it shows up on its blue
         band(2) { x, k in k == 0 && x % 3 == 1 ? .white : .hatBand }
         stamp(["RRRRR", "RWRWR", ".RRR.", "..R.."], 18, 19, ["R": .hatBand, "W": .white])
-    case .locket, .tie, .medal, .sailor:
+    case .locket, .tie, .medal, .sailor, .spiked:
         let k = o.neck.pendant, x0 = 20 - k.small[0].count / 2
         band(2) { _, i in i == 0 ? k.strap : k.shade }
         for (j, row) in k.small.enumerated() {                              // its own line first
@@ -4350,6 +4351,7 @@ extension Neckwear {
         case .medal: return Pendant(strap: .heart, shade: .berryDark, main: .gold, rows: ["HPH", "GGG", "GWG", "GGG"], small: ["GGG", "GWG", "GGG"], map: ["H": .heart, "P": .page, "G": .gold, "W": .page])
         case .sailor: return Pendant(strap: .snowCloth, shade: .snowClothDark, main: .snowCloth, rows: ["BWBWB", "BRBRB", ".RRR.", ".R.R."], small: ["BRBRB", ".RRR.", ".R.R."],
                                      map: ["B": .snowCloth, "W": .page, "R": .heart])
+        case .spiked: return Pendant(strap: .collar, shade: .collar, main: .collar, rows: ["."], small: ["."], map: [:])
         default: return Pendant(strap: .collar, shade: .hatBand, main: .gold, rows: sideBell, small: Array(sideBell.dropFirst()), map: bellMap)
         }
     }
@@ -4417,6 +4419,42 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
             } }
         } else if o.neck == .candyScarf { candy(&c, was, main) }
         swap([.scarf: main])
+    case .spiked:                                  // a black leather strap going round its neck, steel spikes along it and one in profile at each side
+        let line = Col.outline.rawValue, leather: Col = sp == .sheep ? .lapDark : .hatBlack
+        func room(_ x: Int, _ y: Int) -> Bool {              // on the pet, not on the line round it
+            let v = was.get(x, y)
+            return v != 0 && (v != line || ![(1, 0), (-1, 0), (0, 1), (0, -1)].contains { was.get(x + $0.0, y + $0.1) == 0 })
+        }
+        func paint(_ x: Int, _ y: Int, _ col: Col) { if room(x, y) { c.set(x, y, col) } }
+        var cells: [(x: Int, y: Int)] = []
+        for x in 0..<c.w { for y in 0..<c.h where was.get(x, y) == Col.collar.rawValue { cells.append((x, y)) } }
+        guard let l = cells.first?.x, let r = cells.last?.x, let t = cells.map(\.y).min(), let b = cells.map(\.y).max() else { break }
+        if b - t > r - l {                         // its neck lies along the floor: the strap stands upright, spikes pointing back
+            swap([.collar: leather])
+            var seen = -9
+            for (x, y) in cells.sorted(by: { ($0.y, $0.x) < ($1.y, $1.x) }) where y > seen {
+                paint(x + 1, y, leather); seen = y
+                if (y - t) % 3 == 1 { paint(x, y, .page); paint(x - 1, y, .lapLight) }
+            }
+            break
+        }
+        let level = b - t < 2, w = max(1, r - l)
+        var ends: [(Int, Int)] = []
+        for x in l...r {
+            guard let top = cells.first(where: { $0.x == x })?.y else { continue }
+            // a level strap curves: low in the middle facing you, lower at the throat than at the nape from the side
+            let drop = !level ? 0 : a.eyes.count == 1 ? (3 * (x - l) + w) / (3 * w) : x > l && x < r ? 1 : 0
+            for q in cells where q.x == x { c.set(x, q.y, q.y < top + drop ? (Col(rawValue: was.get(x, top - 1)).flatMap { [.clear, .outline, .white].contains($0) ? nil : $0 } ?? .body) : leather) }
+            for k in 0...2 { paint(x, top + drop + k, leather) }
+            if x == l || x == r { ends.append((x, top + drop + 1)) }
+            guard (x - l) % 3 == 1 else { continue }
+            paint(x, top + drop + 1, .page)
+            paint(x, top + drop + 2, .lapLight)
+        }
+        guard level, sp != .rat, sp != .parrot, ends.count == 2 else { break }       // the two in profile, straight out at each side
+        let out = zip(ends, [-1, 1]).map { e, d in (x: was.get(e.0 + d, e.1) == line ? e.0 + 2 * d : e.0 + d, y: e.1, d: d) }
+        guard out.allSatisfy({ q in (0...2).allSatisfy { was.get(q.x + $0 * q.d, q.y) == 0 } }) else { break }
+        for q in out { c.set(q.x, q.y, .lapLight); c.set(q.x + q.d, q.y, .page) }
     default: break
     }
     let eyes = a.eyes.map(\.1), rows = max(0, (eyes.min() ?? 0) - 5)...max(0, (eyes.max() ?? 0) + 6)
@@ -4514,7 +4552,7 @@ private func drawSideNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors) {
     case .bell:
         band(0, from: nape, to: chest, .collar)
         pinOn(&c, chest - 2, ny + 1, room >= 5 ? sideBell : Array(sideBell.dropFirst()), bellMap, strap: .collar)
-    case .locket, .tie, .medal, .sailor:
+    case .locket, .tie, .medal, .sailor, .spiked:
         let k = n.pendant, art = k.art(room)
         band(0, from: nape, to: chest, k.strap)
         pinOn(&c, (room < 6 ? min(chest, nx) : chest) - 1 - art[0].count / 2, ny + 1, art, k.map, strap: k.strap)
@@ -4550,7 +4588,7 @@ private func drawEatingNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ ht: I
     case .bell:
         wrap(1, .collar, .collar)
         pinOn(&c, hx + 1, y0 + 7, sideBell, bellMap, strap: .collar)
-    case .locket, .tie, .medal, .sailor:
+    case .locket, .tie, .medal, .sailor, .spiked:
         let k = n.pendant
         wrap(1, k.strap, k.strap)
         pinOn(&c, hx + 2 - k.small[0].count / 2, y0 + 7, k.small, k.map, strap: k.strap)
@@ -4576,7 +4614,7 @@ private func drawCurledNeck(_ c: inout Canvas, _ n: Neckwear, _ hx: Int, _ ht: I
     }
     switch n {
     case .none, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf: break
-    case .locket, .tie, .medal, .sailor:
+    case .locket, .tie, .medal, .sailor, .spiked:
         let k = n.pendant
         wrap(1, k.strap, k.strap)
         pinOn(&c, hx + 4 - k.small[0].count / 2, y + 1, Array(k.small.prefix(3)), k.map, strap: k.strap)
@@ -4634,7 +4672,7 @@ private func drawFrontNeck(_ c: inout Canvas, _ n: Neckwear, _ a: Anchors, prop:
         strap(ny, .collar, .hatBand)
         if room >= 4 && !even && prop == .none { pinOn(&c, mid - 1, ny + 1, sideBell, bellMap, strap: .collar) }
         else if room >= 2 { stamp(even ? ["GGGG", "GGGG", ".KK."] : ["GGG", "GGG", ".K."], mid - 1, ny + 1, ["G": .gold, "K": .outline]) }
-    case .locket, .tie, .medal, .sailor:
+    case .locket, .tie, .medal, .sailor, .spiked:
         let k = n.pendant, art = k.art(prop == .none ? room : min(room, 5))
         strap(ny, k.strap, k.shade)
         if prop == .none { pinOn(&c, mid - art[0].count / 2, ny + 1, art, k.map, strap: k.strap) } else { stamp(art, mid - art[0].count / 2, ny + 1, k.map) }
@@ -4664,7 +4702,7 @@ private func drawGooseNeck(_ c: inout Canvas, _ n: Neckwear, _ t: (x: Double, y:
         pinOn(&c, x, y, Array(["RRR", "RRR", "SSS", "RRR", "R.R"].prefix(max(0, floor - y + 1))), ["R": .scarf, "S": .scarfStripe], strap: .scarf)
     case .bowtie: band(-0.5, 0.5, .ruby); pinOn(&c, fx - 1, fy - 1, sideBow, bowMap)
     case .bell: band(-0.5, 0.5, .collar); pinOn(&c, fx - 1, fy + 1, sideBell, bellMap, strap: .collar)
-    case .locket, .tie, .medal, .sailor:
+    case .locket, .tie, .medal, .sailor, .spiked:
         let k = n.pendant, art = k.art(floor - fy)
         band(-0.5, 0.5, k.strap); pinOn(&c, fx - art[0].count / 2, fy + 1, art, k.map, strap: k.strap)
     case .bandana: band(-1, 1, .bandana); pinOn(&c, fx - 2, fy + 1, ["BBWB", "BBB.", ".B.."], ["B": .bandana, "W": .white], strap: .bandana)
@@ -4709,7 +4747,7 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     case .bell:
         c.hline(l, r, ny, .collar)
         pinOn(&c, r, ny + 1, sideBell, bellMap, strap: .collar)
-    case .locket, .tie, .medal, .sailor:
+    case .locket, .tie, .medal, .sailor, .spiked:
         let k = neck.pendant, art = k.art(c.h - 2 - ny)
         c.hline(l, r, ny, k.strap)
         pinOn(&c, r - art[0].count / 2, ny + 1, art, k.map, strap: k.strap)
@@ -4936,8 +4974,8 @@ func drawAccessory(_ c: inout Canvas, _ o: Outfit) {
 func drawPet(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> Anchors {
     var p = p
     let o = p.outfit
-    if o.hat != o.hat.plain || o.neck != o.neck.plain || o.glasses != o.glasses.plain {
-        p.outfit.hat = o.hat.plain; p.outfit.neck = o.neck.plain; p.outfit.glasses = o.glasses.plain
+    if o.hat != o.hat.plain || o.neck != o.neck.plain || o.neck == .spiked && !p.dyed || o.glasses != o.glasses.plain {
+        p.outfit.hat = o.hat.plain; p.outfit.neck = o.neck.plain; p.outfit.glasses = o.glasses.plain; p.dyed = true
         let a = drawPet(&c, sp, p, cx: cx)
         dye(&c, sp, o, a)
         return a
@@ -5173,7 +5211,7 @@ private func drawTortoiseNeck(_ c: inout Canvas, _ n: Neckwear, _ top: (Int, Int
     case .bell:
         c.rect(x, y, 2, 4, .collar)
         pinOn(&c, x, y + 3, sideBell, bellMap, strap: .collar)
-    case .locket, .tie, .medal, .sailor:
+    case .locket, .tie, .medal, .sailor, .spiked:
         let k = n.pendant
         c.rect(x, y, 2, 4, k.strap)
         pinOn(&c, x + 1 - k.small[0].count / 2, y + 3, k.small, k.map, strap: k.strap)
@@ -5224,7 +5262,7 @@ private func ratNeckwear(_ c: inout Canvas, _ n: Neckwear, _ art: [String], _ ox
             let (bx, by) = hang ? (ex, ey) : (xs[xs.count - 1] + 1, top + xs.count - 1)
             if n == .bowtie { c.sprite(ox + bx - 2, oy + by - 1, bow, ["X": .ruby, "D": .bowDark]) }
             else { pinOn(&c, ox + bx - 1, oy + by - (hang ? 0 : 2), Array(sideBell.dropFirst()), bellMap, strap: .collar) }
-        case .locket, .tie, .medal, .sailor:
+        case .locket, .tie, .medal, .sailor, .spiked:
             let k = n.pendant, (bx, by) = hang ? (ex, ey) : (xs[xs.count - 1] + 1, top + xs.count - 1)
             band(1...1) { _, _ in k.strap }
             pinOn(&c, ox + bx - k.small[0].count / 2, oy + by - (hang ? 0 : 2), k.small, k.map, strap: k.strap)
@@ -5255,7 +5293,7 @@ private func ratNeckwear(_ c: inout Canvas, _ n: Neckwear, _ art: [String], _ ox
     case .bell:
         band(0) { _ in .collar }
         pinOn(&c, ox + r - 3, oy + ny + 1, Array(sideBell.dropFirst()), bellMap, strap: .collar)
-    case .locket, .tie, .medal, .sailor:
+    case .locket, .tie, .medal, .sailor, .spiked:
         let k = n.pendant
         band(0) { _ in k.strap }
         pinOn(&c, ox + r - 2 - k.small[0].count / 2, oy + ny + 1, k.small, k.map, strap: k.strap)

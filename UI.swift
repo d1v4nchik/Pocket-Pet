@@ -1483,7 +1483,7 @@ struct RootView: View {
     func title(_ n: Neckwear) -> String {
         ["none": "Nothing", "scarf": "Scarf", "bowtie": "Bow tie", "bell": "Bell collar", "bandana": "Bandana",
          "locket": "Heart locket", "tie": "Tie", "medal": "Medal", "sailor": "Sailor collar", "blueScarf": "Blue scarf", "yellowScarf": "Yellow scarf",
-         "orangeScarf": "Orange scarf", "candyScarf": "Candy scarf"][n.rawValue] ?? n.rawValue
+         "orangeScarf": "Orange scarf", "candyScarf": "Candy scarf", "spiked": "Spiked collar"][n.rawValue] ?? n.rawValue
     }
 
     /// The menu's Settings: one tidy list of what you change most. Everything else is in the Advanced Settings window.
