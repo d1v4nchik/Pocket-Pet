@@ -12,8 +12,6 @@ struct FocusTheme {
     let dark: Bool
     /// Round letters go with the seasons; without one it has the menu's.
     static var face: Font.Design { Look.today == nil ? .default : .rounded }
-    /// How much the tasks' paper covers at rest.
-    var rest: Double { 0.84 }
 
     init(dark: Bool) {
         self.dark = dark
@@ -69,20 +67,17 @@ struct FocusTheme {
 /// The paper behind the timer and the tasks, with the season along the top.
 private struct FocusPaper: ViewModifier {
     let theme: FocusTheme
-    /// How much of what's behind it the paper covers, or nil for the timer's own, which is always the same. There's no
-    /// blur under it: that would leave nothing to recognize.
-    var cover: Double?
+    /// The tasks' paper: nothing comes through it, as the whole window is what fades. The timer's has glass under it.
+    var solid = false
     let width: CGFloat
     var corner: CGFloat = 16
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         content
-            .foregroundStyle(theme.ink, theme.ink.opacity((cover ?? 1) < 1 ? 0.8 : 0.6))
+            .foregroundStyle(theme.ink, theme.ink.opacity(0.6))
             .tint(theme.accent)
-            .shadow(color: theme.paper.opacity((cover ?? 1) < 1 ? 1 : 0), radius: 1.5)      // keeps words apart from the ones behind
-            .shadow(color: theme.paper.opacity((cover ?? 1) < 1 ? 1 : 0), radius: 3)
-            .background(shape.fill(theme.paper).opacity(cover ?? 0.97).animation(.easeOut(duration: 0.18), value: cover))
-            .background { if !plainGlass && cover == nil { PopoverMaterial(cornerRadius: corner) } }
+            .background(shape.fill(theme.paper).opacity(solid ? 1 : 0.97))
+            .background { if !plainGlass && !solid { PopoverMaterial(cornerRadius: corner) } }
             .overlay(alignment: .top) { if let p = picture, p.rise == 0 { art(p.image).frame(maxHeight: .infinity, alignment: .top).clipShape(shape) } }
             .overlay(shape.strokeBorder(theme.ink.opacity(0.1), lineWidth: 0.75))
             .overlay(alignment: .top) { if let p = picture, p.rise > 0 { art(p.image).offset(y: -2 * CGFloat(p.rise)) } }
@@ -225,9 +220,8 @@ struct FocusTasksView: View {
     private let width: CGFloat = 286
     private var book: StudyBook { hub.book }
     /// See-through at rest; not while you point at it, type or drag.
-    private func cover(_ theme: FocusTheme) -> Double {
-        !hub.seeThrough || opaque || hub.pointed || typing != nil || drag != nil || card != nil ? 1 : theme.rest
-    }
+    private var solid: Bool { !hub.seeThrough || opaque || hub.pointed && !hub.peeking || typing != nil || drag != nil || card != nil }
+    private var seeName: String { hub.seeThrough ? "Make solid" : "Make see-through" }
     private var seeThrough: some View { Toggle("See-through", isOn: $hub.seeThrough) }
 
     var body: some View {
@@ -236,6 +230,8 @@ struct FocusTasksView: View {
             if hub.folded { strip(theme) } else { sheet(theme) }
         }
         .font(.system(size: 13, weight: .medium, design: FocusTheme.face))
+        .onAppear { hub.tasks.fade(!solid, slowly: false) }
+        .onChange(of: solid) { hub.tasks.fade(!$0) }
         .onChange(of: hub.left) { _ in done() }
         .onChange(of: typing) { [typing] now in
             // clicking elsewhere keeps what you typed
@@ -281,7 +277,7 @@ struct FocusTasksView: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { fold(false) }
         .contextMenu { seeThrough }
-        .modifier(FocusPaper(theme: theme, cover: cover(theme), width: w, corner: 13))
+        .modifier(FocusPaper(theme: theme, solid: true, width: w, corner: 13))
     }
 
     private var title: String { short(category(hub.category)?.name ?? "Today") }
@@ -325,7 +321,7 @@ struct FocusTasksView: View {
         .overlay(alignment: .topLeading) { nameTag(theme) }
         .contentShape(Rectangle())
         .onTapGesture { done() }
-        .modifier(FocusPaper(theme: theme, cover: cover(theme), width: width))
+        .modifier(FocusPaper(theme: theme, solid: true, width: width))
     }
 
     /// Once the new ones have their places.
@@ -429,6 +425,12 @@ struct FocusTasksView: View {
             // always there, so nothing moves when the cursor comes over
             Text(count).font(.system(size: 12, weight: .bold, design: FocusTheme.face)).foregroundStyle(.secondary).monospacedDigit().fixedSize().padding(.trailing, 4)
             HStack(spacing: 0) {
+                if !opaque {
+                    Button { done(); hub.switchSeeThrough() } label: {
+                        Image(systemName: hub.seeThrough ? "circle.lefthalf.filled" : "circle.fill").font(.system(size: 10, weight: .semibold)).frame(width: 24, height: 32).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(seeName).opacity(hub.pointed ? 1 : 0.5).modifier(area(FocusHub.seeDot))
+                }
                 FocusCorner(hub: hub, symbol: "chevron.up", help: "Fold (or double-click up here)") { fold(true) }
                 FocusCorner(hub: hub, symbol: "xmark", help: "Close. Open it again from the Focus tab") { hub.openTasks(false) }
             }
@@ -436,7 +438,6 @@ struct FocusTasksView: View {
         .frame(height: 34).padding(.leading, 14).padding(.trailing, 7)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { fold(true) }
-        .contextMenu { seeThrough }
     }
 
     // MARK: Categories
@@ -526,11 +527,11 @@ struct FocusTasksView: View {
     private func nameTag(_ theme: FocusTheme) -> some View {
         GeometryReader { g in
             let id = target ?? (drag == nil && card == nil ? named : nil), o = g.frame(in: .global).origin
-            let name = id == Self.add ? book.categories.isEmpty ? nil : "New category" : id == hub.category ? nil : category(id)?.name
+            let name = id == FocusHub.seeDot ? seeName : id == Self.add ? book.categories.isEmpty ? nil : "New category" : id == hub.category ? nil : category(id)?.name
             if let id, let name, let r = hub.dotAreas[id] {
                 let w = min(180, (name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .semibold)]).width.rounded(.up) + 18)
                 Text(name).font(.system(size: 11.5, weight: .semibold, design: FocusTheme.face)).lineLimit(1).foregroundStyle(theme.paper)
-                    .padding(.horizontal, 7).frame(width: w, height: 20).background(Capsule().fill(theme.ink))
+                    .padding(.horizontal, 7).frame(width: w, height: 20).background(Capsule().fill(theme.ink)).compositingGroup()
                     .offset(x: min(max(r.midX - o.x - w / 2, 8), g.size.width - w - 8), y: target == nil ? r.maxY - o.y + 2 : r.minY - o.y - 20)
             }
         }

@@ -18,6 +18,9 @@ final class FocusHub: ObservableObject {
     @Published var folded: Bool { didSet { if live { world.defaults.set(folded, forKey: "focusFolded") } } }
     /// Whether you see what's behind the tasks window while you aren't using it.
     @Published var seeThrough: Bool { didSet { if live { world.defaults.set(seeThrough, forKey: "focusSeeThrough") }; world.ui.refresh() } }
+    /// The button for that: you see what it does at once, and only after the cursor left it's solid under it again.
+    func switchSeeThrough() { seeThrough.toggle(); peeking = seeThrough }
+    @Published private(set) var peeking = false
     @Published var petsToo: Bool { didSet { if live { world.defaults.set(petsToo, forKey: "focusPets") }; reading = false; petsRead() } }
     @Published var paint: FocusPaint { didSet { if live { world.defaults.set(paint.rawValue, forKey: "focusWidgetColor") }; tellWidget(Date()) } }
     /// Whether the season widget goes with the time of year; if not, it's plain.
@@ -28,6 +31,7 @@ final class FocusHub: ObservableObject {
     @Published private(set) var pointedDot: UUID?       // and on this category's dot
     var dotAreas: [UUID: CGRect] = [:]                  // where those are in the window
     static let addDot = UUID()                          // the + after them
+    static let seeDot = UUID()                          // and the see-through button, which has a name like them
     @Published private(set) var left = 0                // goes up when you click into another app: typing in the tasks ends
     var listArea = CGRect.null                          // where the tasks are in their window: dragging there moves a task, not the window
     var buttonAreas: [String: CGRect] = [:]             // its arrow and cross: a press there is always a click
@@ -327,6 +331,7 @@ final class FocusHub: ObservableObject {
     /// The cursor is there in the tasks window (counted from the top left), or not on it at all.
     func point(at p: CGPoint?) {
         if pointed != (p != nil) { pointed = p != nil }
+        if p == nil && peeking { peeking = false }
         let d = p.flatMap { dot(at: $0) }
         if pointedDot != d { pointedDot = d }
     }
@@ -408,6 +413,15 @@ final class FocusPanel {
         hover(nil)
         p.orderOut(nil)
         DispatchQueue.main.async { p.contentView = nil }        // its own close button may still be in the middle of its click
+    }
+
+    /// All of it at once, words too, as much as a note in Peel: one piece, so nothing shows twice where things overlap.
+    func fade(_ on: Bool, slowly: Bool = true) {
+        guard let p = panel else { return }
+        NSAnimationContext.runAnimationGroup { c in
+            c.duration = slowly ? 0.2 : 0
+            p.animator().alphaValue = on ? 0.35 : 1
+        }
     }
 
     func takeKeys() { panel?.makeKey() }
