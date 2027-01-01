@@ -4410,7 +4410,7 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
         } else if o.neck == .candyScarf { candy(&c, was, main) }
         swap([.scarf: main])
     case .spiked:                                  // a black leather strap going round its neck, steel spikes along it and one in profile at each side
-        let line = Col.outline.rawValue, leather: Col = sp == .sheep ? .lapDark : .hatBlack
+        let line = Col.outline.rawValue, leather = Col.lens
         func room(_ x: Int, _ y: Int) -> Bool {              // on the pet, not on the line round it
             let v = was.get(x, y)
             return v != 0 && (v != line || ![(1, 0), (-1, 0), (0, 1), (0, -1)].contains { was.get(x + $0.0, y + $0.1) == 0 })
@@ -4419,27 +4419,25 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
         var cells: [(x: Int, y: Int)] = []
         for x in 0..<c.w { for y in 0..<c.h where was.get(x, y) == Col.collar.rawValue { cells.append((x, y)) } }
         guard let l = cells.first?.x, let r = cells.last?.x, let t = cells.map(\.y).min(), let b = cells.map(\.y).max() else { break }
-        if b - t > r - l {                         // its neck lies along the floor: the strap stands upright, spikes pointing back
-            swap([.collar: leather])
-            var seen = -9
-            for (x, y) in cells.sorted(by: { ($0.y, $0.x) < ($1.y, $1.x) }) where y > seen {
-                paint(x + 1, y, leather); seen = y
-                if (y - t) % 3 == 1 { paint(x, y, .page); paint(x - 1, y, .lapLight) }
+        swap([.collar: leather])
+        if b - t > r - l {                         // its neck points forward: the strap stands upright, with a spike up and one down
+            for y in t...b where (y - t) % 2 == 1 { paint(l, y, .page) }
+            for (y, d) in sp == .turtle ? [(t - 1, -1), (b + 1, 1)] : [] {
+                let y = was.get(l, y) == line ? y : y + d
+                if was.get(l, y + d) == 0 { c.set(l, y, .lapLight); c.set(l, y + d, .page) }
             }
             break
         }
-        let level = b - t < 2, w = max(1, r - l)
+        let level = b - t < 2, tall = sp == .goose || sp == .giraffe, studs = max(2, (r - l + 2) / 3), wide = r - l + 1
+        let at = Set((0..<studs).map { l + (wide * (2 * $0 + 1)) / (2 * studs) })        // evenly spaced, the same on both sides
         var ends: [(Int, Int)] = []
         for x in l...r {
             guard let top = cells.first(where: { $0.x == x })?.y else { continue }
-            // a level strap curves: low in the middle facing you, lower at the throat than at the nape from the side
-            let drop = !level ? 0 : a.eyes.count == 1 ? (3 * (x - l) + w) / (3 * w) : x > l && x < r ? 1 : 0
-            for q in cells where q.x == x { c.set(x, q.y, q.y < top + drop ? (Col(rawValue: was.get(x, top - 1)).flatMap { [.clear, .outline, .white].contains($0) ? nil : $0 } ?? .body) : leather) }
-            for k in 0...2 { paint(x, top + drop + k, leather) }
+            let drop = tall && level ? (3 * (x - l) + wide - 1) / (3 * (wide - 1)) : 0      // up on a long neck: lower at its throat than at the back
+            if drop > 0 { c.set(x, top, .body) }
+            for k in 0...2 where k < 2 || (x > l && x < r) { paint(x, top + drop + k, leather) }
             if x == l || x == r { ends.append((x, top + drop + 1)) }
-            guard (x - l) % 3 == 1 else { continue }
-            paint(x, top + drop + 1, .page)
-            paint(x, top + drop + 2, .lapLight)
+            if at.contains(x) { paint(x, top + drop + 1, .page); paint(x, top + drop + 2, .lapLight) }
         }
         guard level, sp != .rat, sp != .parrot, ends.count == 2 else { break }       // the two in profile, straight out at each side
         let out = zip(ends, [-1, 1]).map { e, d in (x: was.get(e.0 + d, e.1) == line ? e.0 + 2 * d : e.0 + d, y: e.1, d: d) }
