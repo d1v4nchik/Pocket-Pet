@@ -934,6 +934,11 @@ private func drawSleepingCat(_ c: inout Canvas, _ q: QuadSpec, _ p: Pose, cx: In
         c.set(hx + 1, top + 7, .blush); c.set(hx + 9, top + 7, .blush)
         if p.mouth != .closed { c.hline(hx + 4, hx + 6, top + 8, .mouth) }
     }
+    if p.outfit.neck == .spiked {                  // the strap goes round behind its cheek, its studs along it
+        for (r, x) in [-2, -2, -3, -3, -3, -2, -2].enumerated() {
+            for i in (r == 0 || r == 6 ? x : x - 1)...(-1) where c.get(hx + i, top + 1 + r) != 0 { c.set(hx + i, top + 1 + r, i == x && r % 2 == 1 ? .page : .lens) }
+        }
+    }
     return Anchors(headX: hx + 5, headTop: top + 2, headW: 11, eyes: [(hx + 2, top + 4), (hx + 7, top + 4)], profile: false, neck: (hx + 5, g + 2), browCrown: true)
 }
 
@@ -4425,16 +4430,23 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
         let back = cells.filter { $0.x == l }.map(\.y)
         if [.ginger, .siamese, .tuxedo, .calico].contains(sp) {      // a slim neck: one even row of studs with leather above and below
             if back.count > 3 {                    // head down: round behind its cheek and under its chin
-                for y in back[0]...back[back.count - 1] { for x in l - 2...l - 1 { paint(x, y, x == l - 1 && (y - t) % 2 == 1 ? .page : leather) } }
+                for y in back[0]...back[back.count - 1] {
+                    if y > back[0] && y < back[back.count - 1] { paint(l - 2, y, leather) }        // rounder at its two ends
+                    paint(l - 1, y, (y - t) % 2 == 1 ? .page : leather)
+                }
                 break
             }
             func top(_ x: Int) -> Int { cells.first { $0.x >= max(x, l) }?.y ?? cells[cells.count - 1].y }
             var from = l, to = r
             while to - r < 4, room(to + 1, top(to) + 1) { to += 1 }              // out to the edge of its neck
             if b == t { while l - from < 4, room(from - 1, t + 1) { from -= 1 } }
-            for x in from...to { for k in 0...2 {
-                paint(x, top(x) + k, k == 1 && x < to && (x - from) % 2 == 1 ? .page : leather)
-            } }
+            let flat = (b == t ? from : (from...to).first { top($0) == b } ?? from), loose = room((flat + to) / 2, b + 4)
+            for x in from...to {                   // it hangs in a soft curve: lower in the middle than at the sides
+                let side = top(x) < b ? 0 : min(x - flat, to - x), edge = x == from || x == to
+                let sag = loose && top(x) == b && side > (to - flat < 5 ? 0 : 1) ? 1 : 0, y = top(x) + sag
+                if sag > 0 { c.set(x, y - 1, .body) }
+                for k in 0...(edge ? 1 : 2) { paint(x, y + k, k == 1 && !edge && (x - from) % 2 == 1 ? .page : leather) }
+            }
             break
         }
         if sp != .turtle, back.count > 3 {         // head down: the spikes stand out behind it, and the strap goes round a fluffy cheek
