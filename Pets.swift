@@ -139,7 +139,6 @@ struct Anchors {
     var woolly = false         // Puff's big woolly head: it wears its own fitted outfits (PuffDress.swift)
     var throat: (x: Double, y: Double, dx: Double, dy: Double, r: Double)? = nil     // the goose: a spot about halfway up its neck, which way the neck runs there, how thick it is
     var wideHead = false       // Maple's big round head with its ears on top: hats, flowers and headphones sized to it
-    var fox = false
     var ownEars = true         // its ears stand up over its headphones' band
     var browCrown = false      // a cat or the fox: the flower crown goes round its brow, its ears standing up behind it
     var orangeFur = false      // daisies and a blue flower in its crown: pink and yellow don't show on orange
@@ -5181,7 +5180,7 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
         drawSideNeck(&c, p.outfit.neck, a); p.outfit.neck = .none   // its body runs off to the side: round that neck
     }
     if quad && !a.profile && a.eyes.count == 2 && a.eyes[1].0 - a.eyes[0].0 == 5 && p.outfit.glasses != .none {   // made for its narrow face
-        if sp.quad.coat == .points && p.outfit.glasses == .round { siameseGlasses(&c, p, a) } else { var b = a; b.fox = sp == .fox; quadGlasses(&c, p, b) }
+        if sp.quad.coat == .points && p.outfit.glasses == .round { siameseGlasses(&c, p, a) } else if sp == .fox && p.outfit.glasses == .round && p.stance != .curl { foxGlasses(&c, p, a) } else { quadGlasses(&c, p, a) }
         p.outfit.glasses = .none
     }
     if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
@@ -5244,6 +5243,25 @@ private func siameseGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     }
 }
 
+/// The fox's round glasses: big clear lenses from under its brow down over its cheeks, its own round eyes in them. Its
+/// brow shows over the frame, so it never runs into its ears or its headphones, and its nose stays free.
+private func foxGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
+    let l = a.eyes[0].0 - 1, r = a.eyes[1].0 - 1, y = a.eyes[0].1
+    c.hline(l, r + 3, y - 2, .body); c.set(l + 4, y - 1, .body)
+    for x in [l, r] {
+        c.rect(x, y, 4, 3, .glass)
+        c.set(x == l ? x : x + 3, y - 1, .body)                                     // round at the corners
+        c.hline(x == l ? x + 1 : x, x == l ? x + 3 : x + 2, y - 1, .frame)
+        c.hline(x == l ? x : x + 1, x == l ? x + 2 : x + 3, y + 3, .frame)
+        switch p.eyes {
+        case .closed, .happy, .half, .sad, .angry: c.hline(x + 1, x + 2, y + 1, .eye)
+        case .up: c.rect(x + 1, y, 2, 1, .eye)
+        default: c.rect(x + 1, y, 2, p.eyes == .wide || p.eyes == .dizzy ? 3 : 2, .eye); c.set(x + 1, y, .white)
+        }
+    }
+    c.rect(l + 4, y, 1, 2, .frame)
+}
+
 /// Cats', dogs' and the fox's glasses on their face-on head (`quadHead`): each lens mirrors the other round the middle of the face and
 /// covers the eye whatever shape it is in (looking up sits a row higher, wide eyes are three rows tall). Round ones
 /// are small rings hugging each eye with no glass drawn in, so its own eyes (shut, happy, wide) still show through and
@@ -5268,19 +5286,6 @@ private func quadGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         // the glass rows: one above the eye (none when the eyes are tall or looking up: there's no room under the ears),
         // and the foot of each frame stops short of the middle, so its nose and mouth still show
         let gt = tall || p.eyes == .up ? top : top - 1, gb = top + h - 1
-        if a.fox && gt < top {
-            // the fox: a cell lower, so its brow shows between them and its ears or headphones; shut, a soft brown lid
-            let shut = [.closed, .half, .happy].contains(p.eyes)
-            c.hline(L - 1, R + 2, top - 2, .body); c.set(L + 3, top - 1, .body)
-            for x0 in [L - 1, R - 1] {
-                c.rect(x0, top, 4, 2, .glass)
-                c.hline(x0, x0 + 3, top - 1, .frame)
-                c.hline(x0 == L - 1 ? x0 : x0 + 1, x0 == L - 1 ? x0 + 2 : x0 + 3, top + 2, .frame)
-                if shut { c.hline(x0 + 1, x0 + 2, top + 1, .outline) } else { c.rect(x0 + 1, top, 2, 2, .eye); c.set(x0 + 1, top, .white) }
-            }
-            c.rect(L + 3, top, 1, 2, .frame)
-            break
-        }
         for (i, x0) in [L - 1, R - 1].enumerated() {
             c.rect(x0, gt, 4, gb - gt + 1, .glass)
             c.hline(i == 0 ? x0 + 1 : x0, i == 0 ? x0 + 3 : x0 + 2, gt - 1, .frame)   // top, a cell short at the head's edge
