@@ -285,10 +285,14 @@ struct StudyBook: Codable, Equatable {
     mutating func addCategory(_ name: String) -> UUID? {
         guard let n = Self.tidy(name) else { return nil }
         if let same = categories.first(where: { $0.name.caseInsensitiveCompare(n) == .orderedSame }) { return same.id }
-        let used = Set(categories.map(\.color)), free = (0..<StudyCategory.colors).first { !used.contains($0) }
-        let c = StudyCategory(name: n, color: free ?? categories.count % StudyCategory.colors)
+        let c = StudyCategory(name: n, color: nextColor)
         categories.append(c)
         return c.id
+    }
+    /// The first color no category has yet.
+    var nextColor: Int {
+        let used = Set(categories.map(\.color))
+        return (0..<StudyCategory.colors).first { !used.contains($0) } ?? categories.count % StudyCategory.colors
     }
     mutating func editCategory(_ id: UUID, name: String? = nil, color: Int? = nil) {
         guard let i = categories.firstIndex(where: { $0.id == id }) else { return }
@@ -308,6 +312,17 @@ struct StudyBook: Codable, Equatable {
         goals.append(g)
         return g.id
     }
+    /// The goal you set with a category: its hours a week or, if it has none of those, a number of tasks from before.
+    func goal(of category: UUID) -> StudyGoal? {
+        let all = goals.filter { $0.category == category }
+        return all.first { $0.kind == .hours } ?? all.first
+    }
+    /// Changes that one, keeping what's done for it, or adds one of hours. Nil: it goes.
+    mutating func setGoal(of category: UUID, _ target: Int?, _ now: Date) {
+        guard let g = goal(of: category) else { if let target { addGoal(.hours, target, category: category, now) }; return }
+        if let target { if let i = goals.firstIndex(where: { $0.id == g.id }) { goals[i].target = max(1, target) } } else { removeGoal(g.id) }
+    }
+    static let goalSteps = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20]
     mutating func removeGoal(_ id: UUID) { goals.removeAll { $0.id == id } }
 
     /// How far a goal is, in its own unit (seconds or tasks), and out of how much.
@@ -420,6 +435,8 @@ struct StudyDrag: Equatable {
             .map { n, r in Row(id: r.id, parent: r.parent, open: r.open, top: n > i ? r.top - high : r.top, height: r.height) }
     }
 
+    /// It's over something else than the list: everything stays where it was.
+    mutating func rest() { hole = first; on = nil; inside = wasStep }
     mutating func move(_ dx: Double, _ dy: Double) {
         let y = grabbed + dy, end = others.last.map { $0.top + $0.height } ?? top
         var over: UUID?

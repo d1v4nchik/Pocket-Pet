@@ -49,17 +49,6 @@ struct FocusTheme {
     }
     static let colors = FocusGlance.categories.map { Look.pair($0.0, $0.1) }
     static let colorNames = ["Green", "Pink", "Blue", "Yellow", "Purple", "Orange"]
-    /// A category's color in a menu, which would paint a symbol in its own. Nil: a ring.
-    static func dot(_ color: Int?) -> Image {
-        let i = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { r in
-            let path = NSBezierPath(ovalIn: r.insetBy(dx: 1.5, dy: 1.5))
-            if let color { NSColor(colors[color % colors.count]).setFill(); path.fill() }
-            else { NSColor.secondaryLabelColor.setStroke(); path.lineWidth = 1.2; path.stroke() }
-            return true
-        }
-        i.isTemplate = false
-        return Image(nsImage: i)
-    }
 
     /// The same colors as plain numbers, for the widget.
     var colors: FocusGlance.Colors {
@@ -192,9 +181,10 @@ struct FocusTasksView: View {
     @ObservedObject var hub: FocusHub
     @Environment(\.colorScheme) private var scheme
     @State private var new = ""
-    @State private var newCategory: String?
-    @State private var renaming: UUID?              // the category that field is for; nil: a new one
-    @State private var newFor: UUID?                // the task that gets the new category
+    @State private var card: Card?                  // the category you're changing, or a new one
+    @State private var pressed: (card: UUID, at: CGPoint)?     // the mouse button is down, with that one open
+    @State private var named: UUID?                 // the dot that shows its name
+    @State private var target: UUID?                // the category that gets what you're dragging
     @State private var editing: UUID?               // a task or a step
     @State private var draft = ""
     @State private var line: Line?                  // the empty line under one, for the next
@@ -208,19 +198,24 @@ struct FocusTasksView: View {
     @State private var drag: StudyDrag?             // a task or a subtask on its way to another place in the list
     @State private var dragBy: CGFloat = 0
     @State private var landing: Set<UUID> = []      // let go, gliding the last bit into its place
-    @State private var covered: Covered?            // the end of a long text that its category shows over
     @State private var places = Places()
     @State private var turned = Date.distantPast    // when it was last folded or unfolded
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @FocusState private var typing: Field?
-    private struct Covered: Equatable { let task: UUID, width: CGFloat }
+    /// A category on its way to being saved; `goal` counts tasks if that's what its goal was, or hours a week.
+    private struct Card: Equatable {
+        let key = UUID(), id: UUID?
+        var name = "", color: Int, goal: Int?, counts = false, asking = false
+        var was: [Card] = []
+    }
     /// Fields in the list go by their turn: one that's gone because the next one opened isn't one you clicked away from.
     private enum Field: Hashable { case task, category, line(Int), edit(Int) }
     /// Under a task or a subtask, for one more like it; or right under a task (`after` is the same) for its first subtask.
     private struct Line: Equatable { let parent: UUID?, after: UUID }
-    /// Where each task and subtask is in the list, and the one that was picked up. Not something to redraw for.
-    private final class Places { var at: [UUID: CGRect] = [:], picked: (id: UUID, y: CGFloat)?, lead: CGFloat = 0 }
+    /// Where each task and subtask is in the list, and the one that was picked up; where the list, the dots and the open
+    /// category are in the window. Not something to redraw for.
+    private final class Places { var list = CGPoint.zero, dots = CGRect.null, card = CGRect.null; var at: [UUID: CGRect] = [:], picked: (id: UUID, y: CGFloat)?, lead: CGFloat = 0 }
     private struct PlaceKey: PreferenceKey {
         static let defaultValue: [UUID: CGRect] = [:]
         static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) { value.merge(nextValue()) { $1 } }
@@ -229,7 +224,7 @@ struct FocusTasksView: View {
     private var book: StudyBook { hub.book }
     /// See-through at rest; not while you point at it, type or drag.
     private func cover(_ theme: FocusTheme) -> Double {
-        !hub.seeThrough || opaque || hub.pointed || typing != nil || drag != nil ? 1 : theme.rest
+        !hub.seeThrough || opaque || hub.pointed || typing != nil || drag != nil || card != nil ? 1 : theme.rest
     }
     private var seeThrough: some View { Toggle("See-through", isOn: $hub.seeThrough) }
 
@@ -256,7 +251,7 @@ struct FocusTasksView: View {
     /// Typing is over: a new name is kept, an empty field goes away.
     private func done() {
         keep(); typing = nil
-        if renaming != nil { saveCategory() } else if (newCategory ?? "").isEmpty { closeCategory() }
+        saveCard()
         if new.isEmpty { under = nil }
     }
     /// The cursor into a field that has just appeared; the window needs the keyboard for that first.
@@ -299,8 +294,9 @@ struct FocusTasksView: View {
         let list = book.list(hub.category, Date())
         return VStack(alignment: .leading, spacing: 0) {
             header(theme)
+            dots(theme)
             VStack(alignment: .leading, spacing: 0) {
-                if newCategory != nil { categoryField(theme) }
+                if let c = card { cardView(c, theme) }
                 if list.count > 9 {
                     ScrollViewReader { s in
                         ScrollView { VStack(spacing: 0) { rows(list, theme); Color.clear.frame(height: 0).id("end") } }.frame(height: 330).scrollIndicators(.never)
@@ -324,6 +320,7 @@ struct FocusTasksView: View {
         }
         .padding(.top, theme.art == nil ? 8 : 20).padding(.bottom, 13)
         .frame(width: width)
+        .overlay(alignment: .topLeading) { nameTag(theme) }
         .contentShape(Rectangle())
         .onTapGesture { done() }
         .modifier(FocusPaper(theme: theme, cover: cover(theme), width: width))
@@ -358,6 +355,11 @@ struct FocusTasksView: View {
 
     private func key(_ k: FocusKey) {
         switch k {
+        case .down(let at): pressed = card.map { ($0.key, at) }
+        case .up:
+            // a click anywhere else is the end of that, whatever it did
+            if let p = pressed, card?.key == p.card, !places.card.contains(p.at) { saveCard() }
+            pressed = nil
         case .deeper: tab(true)
         case .out: tab(false)
         case .front:
@@ -420,24 +422,7 @@ struct FocusTasksView: View {
 
     private func header(_ theme: FocusTheme) -> some View {
         HStack(spacing: 2) {
-            Menu {
-                Button("Today") { hub.category = nil }
-                ForEach(book.categories) { c in Button(c.name) { hub.category = c.id } }
-                Divider()
-                Menu("New goal") {
-                    Section("Focus every week") { ForEach([2, 5, 8, 10, 15, 20], id: \.self) { n in Button("\(n) hours") { addGoal(.hours, n) } } }
-                    Section("Finish") { ForEach([3, 5, 10, 20], id: \.self) { n in Button("\(n) tasks") { addGoal(.tasks, n) } } }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(title).font(.system(size: 18, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: 118, alignment: .leading)
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).opacity(0.5)
-                }
-                .contentShape(Rectangle())
-            }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            .help("Lists and goals")
-            tags
+            Text("Today").font(.system(size: 18, weight: .heavy, design: .rounded)).lineLimit(1)
             Spacer()
             // always there, so nothing moves when the cursor comes over
             Text(count).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(.secondary).monospacedDigit().fixedSize().padding(.trailing, 4)
@@ -451,108 +436,202 @@ struct FocusTasksView: View {
         .onTapGesture(count: 2) { fold(true) }
         .contextMenu { seeThrough }
     }
-    private func addGoal(_ k: StudyGoal.Kind, _ n: Int) { hub.change { b, now in b.addGoal(k, n, category: hub.category, now) } }
 
-    /// Where categories are set up. Always there, so it's easy to find.
-    private var tags: some View {
-        Menu {
-            ForEach(book.categories) { c in
-                Menu {
-                    Button("Rename") { nameCategory(c.name, renaming: c.id) }
-                    Menu("Color") {
-                        ForEach(FocusTheme.colors.indices, id: \.self) { i in
-                            choice(FocusTheme.colorNames[i], i, c.color == i) { hub.change { b, _ in b.editCategory(c.id, color: i) } }
+    // MARK: Categories
+
+    /// A dot for each one, and + for a new one. A click shows only its tasks, and then it has its name and a pencil.
+    private func dots(_ theme: FocusTheme) -> some View {
+        let all = book.categories, pill = category(hub.category).map { pillWidth($0) - 24 } ?? 0
+        return ScrollViewReader { s in
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(all) { dot($0, theme) }
+                    Button { open(nil) } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                            if all.isEmpty { Text("Category").font(.system(size: 12, weight: .semibold, design: .rounded)) }
                         }
+                        .frame(minWidth: 24).frame(height: 24).contentShape(Rectangle())
                     }
-                    Divider()
-                    Button("Delete", role: .destructive) {
-                        if hub.category == c.id { hub.category = nil }
-                        hub.change { $0.removeCategory(c.id, $1) }
-                    }
-                } label: { Label { Text(c.name) } icon: { FocusTheme.dot(c.color) }.labelStyle(.titleAndIcon) }
+                    .buttonStyle(.plain).opacity(0.5).accessibilityLabel("New category").modifier(area(Self.add))
+                }
+                .padding(.leading, all.isEmpty ? 15 : 10.5).padding(.trailing, 8)
+                .animation(still ? nil : .easeOut(duration: 0.18), value: hub.category)
             }
-            if !book.categories.isEmpty { Divider() }
-            Button("New category") { nameCategory("") }
-        } label: {
-            Image(systemName: "tag").font(.system(size: 10, weight: .semibold)).frame(width: 22, height: 22).opacity(0.6).contentShape(Rectangle())
+            .scrollIndicators(.never).scrollDisabled(CGFloat(all.count + 1) * 24 + pill + 18.5 <= width)
+            .onChange(of: hub.category) { c in 
+                // once it has its name; animated, it wouldn't scroll at all
+                if let c { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { s.scrollTo(c, anchor: .center) } }
+            }
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help("Categories").accessibilityLabel("Categories")
+        .frame(height: 28)
+        .background(GeometryReader { g in
+            Color.clear.onAppear { places.dots = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { places.dots = $0 }
+        })
+        .onChange(of: hub.pointedDot) { id in
+            // the first name takes a moment, the next ones don't
+            guard let id, named == nil else { named = id; return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if hub.pointedDot == id { named = id } }
+        }
     }
-    /// A color to pick in a menu, with a tick when it's the one.
-    private func choice(_ name: String, _ color: Int?, _ on: Bool, _ pick: @escaping () -> Void) -> some View {
-        Toggle(isOn: Binding(get: { on }, set: { _ in pick() })) { Label { Text(name) } icon: { FocusTheme.dot(color) }.labelStyle(.titleAndIcon) }
+    private static let add = FocusHub.addDot
+    private func pillWidth(_ c: StudyCategory) -> CGFloat {
+        24 + min(110, (c.name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .bold)]).width.rounded(.up) + 4) + 22
     }
 
-    /// Opens the field for a category's name.
-    private func nameCategory(_ name: String, renaming id: UUID? = nil, for task: UUID? = nil) {
+    private func dot(_ c: StudyCategory, _ theme: FocusTheme) -> some View {
+        let on = hub.category == c.id, color = theme.color(c)
+        return HStack(spacing: 0) {
+            Button { pick(on ? nil : c.id) } label: {
+                HStack(spacing: 0) {
+                    Circle().fill(color).frame(width: 12, height: 12)
+                        .overlay { if target == c.id { Circle().strokeBorder(theme.ink, lineWidth: 2).frame(width: 20, height: 20) } }
+                        .frame(width: 24, height: 24)
+                    if on { Text(c.name).font(.system(size: 12, weight: .bold, design: .rounded)).lineLimit(1).frame(maxWidth: pillWidth(c) - 46, alignment: .leading) }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityLabel(c.name).accessibilityAddTraits(on ? .isSelected : [])
+            if on {
+                Button { if card?.id == c.id { saveCard() } else { open(c) } } label: {
+                    Image(systemName: "pencil").font(.system(size: 11, weight: .semibold)).opacity(0.6).frame(width: 22, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Edit \(c.name)")
+            }
+        }
+        .frame(width: on ? pillWidth(c) : 24, height: 24, alignment: .leading)
+        .background(Capsule().fill(color.opacity(on ? 0.2 : 0)))
+        .modifier(area(c.id)).id(c.id)
+    }
+    /// Says where a dot is.
+    private func area(_ id: UUID) -> Area { Area(hub: hub, id: id) }
+    private struct Area: ViewModifier {
+        let hub: FocusHub, id: UUID
+        func body(content: Content) -> some View {
+            content.background(GeometryReader { g in
+                Color.clear.onAppear { hub.dotAreas[id] = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { hub.dotAreas[id] = $0 }
+                    .onDisappear { hub.dotAreas[id] = nil }
+            })
+        }
+    }
+    private func pick(_ id: UUID?) {
+        saveCard()
+        if typing != .task { done() }               // what you're typing for a new task goes along
+        hub.category = id
+    }
+
+    /// The name of the dot you point at, right below it; or of the one you hold a task over, above it, as the task is below.
+    private func nameTag(_ theme: FocusTheme) -> some View {
+        GeometryReader { g in
+            let id = target ?? (drag == nil && card == nil ? named : nil), o = g.frame(in: .global).origin
+            let name = id == Self.add ? book.categories.isEmpty ? nil : "New category" : id == hub.category ? nil : category(id)?.name
+            if let id, let name, let r = hub.dotAreas[id] {
+                let w = min(180, (name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .semibold)]).width.rounded(.up) + 18)
+                Text(name).font(.system(size: 11.5, weight: .semibold, design: .rounded)).lineLimit(1).foregroundStyle(theme.paper)
+                    .padding(.horizontal, 7).frame(width: w, height: 20).background(Capsule().fill(theme.ink))
+                    .offset(x: min(max(r.midX - o.x - w / 2, 8), g.size.width - w - 8), y: target == nil ? r.maxY - o.y + 2 : r.minY - o.y - 20)
+            }
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    /// Opens a category to change it, or a new one.
+    private func open(_ c: StudyCategory?) {
+        let new = c == nil && card != nil && card?.id == nil
         done()
-        renaming = id; newFor = task; newCategory = name
-        type(in: .category)
+        if new { return }                           // + again closes it
+        let g = c.flatMap { book.goal(of: $0.id) }
+        var k = Card(id: c?.id, name: c?.name ?? "", color: c?.color ?? book.nextColor, goal: g?.target, counts: g?.kind == .tasks)
+        k.was = [k]
+        card = k
     }
-    private func closeCategory() { newCategory = nil; renaming = nil; newFor = nil }
-    private func saveCategory() {
-        guard let name = newCategory else { return }
-        let old = renaming, task = newFor
-        closeCategory()
+    private func saveCard() {
+        guard let c = card else { return }
+        card = nil
+        if typing == .category { typing = nil }
+        guard let was = c.was.first, c.name != was.name || c.color != was.color || c.goal != was.goal else { return }
         hub.change { b, now in
-            if let old { b.editCategory(old, name: name) }
-            else if let id = b.addCategory(name) { if let task { b.move(task, to: id, now) } else { hub.category = id } }
+            let old = Set(b.categories.map(\.id))
+            guard let id = c.id ?? b.addCategory(c.name), c.id != nil || !old.contains(id) else { return }      // a name that's there already
+            b.editCategory(id, name: c.name, color: c.color)
+            if c.goal != was.goal { b.setGoal(of: id, c.goal, now) }
         }
     }
-    private func categoryField(_ theme: FocusTheme) -> some View {
-        HStack(spacing: 9) {
-            Circle().fill(FocusTheme.colors[(category(renaming)?.color ?? book.categories.count) % FocusTheme.colors.count]).frame(width: 9, height: 9).frame(width: 17)
-            TextField("Category name", text: Binding(get: { newCategory ?? "" }, set: { if newCategory != nil { newCategory = $0 } }))
-                .textFieldStyle(.plain).focused($typing, equals: .category)
-                .onSubmit { saveCategory(); typing = nil }
-                .onExitCommand { closeCategory(); typing = nil }
+    private func cardView(_ c: Card, _ theme: FocusTheme) -> some View {
+        let steps = StudyBook.goalSteps, goal = c.goal ?? 0
+        let less = c.goal == nil ? nil : steps.last { $0 < goal } ?? 0, more = steps.first { $0 > goal }
+        return VStack(alignment: .leading, spacing: 6) {
+            TextField("Category name", text: Binding(get: { card?.name ?? "" }, set: { card?.name = $0 }))
+                .textFieldStyle(.plain).focused($typing, equals: .category).fontWeight(.bold)
+                .padding(.horizontal, 8).frame(height: 26).background(RoundedRectangle(cornerRadius: 7).fill(theme.ink.opacity(0.07)))
+                .onSubmit { if card?.asking == true { typing = .category } else { saveCard() } }
+                .onExitCommand { if card?.asking == true { card?.asking = false } else { card = nil; typing = nil } }
                 .onAppear { type(in: .category) }
+            HStack(spacing: 0) {
+                ForEach(FocusTheme.colors.indices, id: \.self) { i in
+                    Button { card?.color = i } label: {
+                        Circle().fill(FocusTheme.colors[i]).frame(width: 14, height: 14)
+                            .overlay { if c.color == i { Circle().strokeBorder(theme.ink, lineWidth: 1.5).frame(width: 21, height: 21) } }
+                            .frame(width: 28, height: 26).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(FocusTheme.colorNames[i]).accessibilityAddTraits(c.color == i ? .isSelected : [])
+                }
+            }
+            HStack(spacing: 0) {
+                Text(c.counts ? "Goal" : "Weekly goal")
+                Spacer()
+                FocusIcon(symbol: "minus", help: "Less", size: 10) { if let less { card?.goal = less == 0 ? nil : less } }
+                    .disabled(less == nil).opacity(less == nil ? 0.3 : 1)
+                Text(c.goal.map { c.counts ? "\($0) task\($0 == 1 ? "" : "s")" : "\($0)h" } ?? "None").fontWeight(.bold).monospacedDigit().frame(width: 58)
+                FocusIcon(symbol: "plus", help: "More", size: 10) { if let more { card?.goal = more } }
+                    .disabled(more == nil).opacity(more == nil ? 0.3 : 1)
+            }
+            .font(.system(size: 12, weight: .medium, design: .rounded)).padding(.leading, 7)
+            if c.asking, let id = c.id { Text("Delete \(short(category(id)?.name ?? ""))? Its tasks stay.").font(.system(size: 12, weight: .bold, design: .rounded)).padding(.leading, 7) }
+            HStack {
+                if c.asking, let id = c.id {
+                    cardButton("Cancel", theme) { card?.asking = false }
+                    Spacer()
+                    cardButton("Delete", theme, strong: true) {
+                        card = nil; typing = nil
+                        if hub.category == id { hub.category = nil }
+                        hub.change { $0.removeCategory(id, $1) }
+                    }
+                } else {
+                    if c.id != nil { cardButton("Delete", theme) { card?.asking = true } }
+                    Spacer()
+                    cardButton("Done", theme, strong: true) { saveCard() }
+                }
+            }
         }
-        .frame(height: 30).padding(.horizontal, 14)
+        .padding(8).background(RoundedRectangle(cornerRadius: 11).fill(theme.ink.opacity(0.06)))
+        .contentShape(Rectangle()).onTapGesture {}              // a click in here isn't one elsewhere
+        .background(GeometryReader { g in
+            Color.clear.onAppear { places.card = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { places.card = $0 }
+        })
+        .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 6)
+    }
+    private func cardButton(_ name: String, _ theme: FocusTheme, strong: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(name).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(strong ? theme.onAccent : theme.ink.opacity(0.7))
+                .padding(.horizontal, 10).frame(height: 24).background(Capsule().fill(strong ? theme.accent : .clear)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
-    /// While you type a new task: the category it goes in. Always takes its place, so the field keeps its width.
+    /// While you type a new task: the category it goes in, and a click takes the next one. Always takes its place, so the field keeps its width.
     private func newTaskDot(_ theme: FocusTheme) -> some View {
-        let c = category(hub.newIn)
-        return Menu {
-            ForEach(book.categories) { c in choice(c.name, c.color, hub.newIn == c.id) { hub.newIn = c.id } }
-            Divider()
-            choice("None", nil, category(hub.newIn) == nil) { hub.newIn = nil }
+        let c = category(hub.newIn), at = book.categories.firstIndex { $0.id == c?.id }
+        return Button {
+            let next = at.map { $0 + 1 } ?? 0
+            hub.newIn = next < book.categories.count ? book.categories[next].id : nil
         } label: {
             Circle().strokeBorder(theme.ink.opacity(c == nil ? 0.35 : 0), lineWidth: 1.2).background(Circle().fill(c == nil ? .clear : theme.color(c)))
                 .frame(width: 11, height: 11).frame(width: 22, height: 22).contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help(c.map { "Goes in \($0.name)" } ?? "Pick a category").accessibilityLabel("Category for the new task")
+        .buttonStyle(.plain)
+        .help(c.map { "Goes in \($0.name)" } ?? "No category").accessibilityLabel("Category for the new task").accessibilityValue(c?.name ?? "None")
         .opacity(typing == .task ? 1 : 0).allowsHitTesting(typing == .task).padding(.trailing, -6)
-    }
-
-    /// With the cursor on a task: its category, to change it. It sits in the empty space after the text, so nothing moves;
-    /// a long text fades out before it, but not on the task you're on, which has the time there.
-    private func categoryChip(_ t: StudyTask, _ theme: FocusTheme, _ room: CGFloat) -> some View {
-        let c = category(t.category), name = short(c?.name ?? "Category")
-        let needs = (name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .semibold)]).width.rounded(.up) + 12
-        let fits = needs <= room, over = max(0, needs - room - 9)       // 9: the gap after the text
-        return Group {
-            if fits || !(book.current == t.id && hub.clock.active) {
-                Menu {
-                    ForEach(book.categories) { c in choice(c.name, c.color, t.category == c.id) { hub.change { $0.move(t.id, to: c.id, $1) } } }
-                    choice("None", nil, c == nil) { hub.change { $0.move(t.id, to: nil, $1) } }
-                    Divider()
-                    Button("New category") { nameCategory("", for: t.id) }
-                } label: {
-                    Text(name).font(.system(size: 11.5, weight: .semibold, design: .rounded)).lineLimit(1)
-                        .foregroundStyle(theme.ink.opacity(c == nil ? 0.4 : 0.65)).fixedSize().padding(.horizontal, 4).frame(height: 22).contentShape(Rectangle())
-                }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .help("Change its category")
-                .onAppear { covered = Covered(task: t.id, width: over) }
-                .onChange(of: over) { covered = Covered(task: t.id, width: $0) }
-                .onDisappear { if covered?.task == t.id { covered = nil } }
-            }
-        }
-        .frame(width: room, height: 22, alignment: .trailing)
     }
 
     private func rows(_ list: [StudyTask], _ theme: FocusTheme) -> some View {
@@ -579,6 +658,9 @@ struct FocusTasksView: View {
             }
         }
         .coordinateSpace(name: "tasks")
+        .background(GeometryReader { g in
+            Color.clear.onAppear { places.list = g.frame(in: .global).origin }.onChange(of: g.frame(in: .global).origin) { places.list = $0 }
+        })
         .onPreferenceChange(PlaceKey.self) { [places] in places.at = $0 }
     }
 
@@ -630,9 +712,12 @@ struct FocusTasksView: View {
             places.lead = g.startLocation.y - r.minY - y         // it moved up under the cursor when a line closed
         }
         guard var d = drag else { return }
-        dragBy = g.translation.height + places.lead
-        d.move(g.translation.width, g.translation.height)
-        if d != drag { withAnimation(still ? nil : .easeOut(duration: 0.15)) { drag = d } }
+        dragBy = max(g.translation.height + places.lead, -d.top)        // no higher than the list, or it would hide the dots
+        // up at the dots the list stays as it is
+        let at = CGPoint(x: places.list.x + g.location.x, y: places.list.y + g.location.y), up = at.y < places.dots.maxY
+        if up { d.rest() } else { d.move(g.translation.width, g.translation.height) }
+        let over = up ? book.categories.first { hub.dotAreas[$0.id]?.insetBy(dx: 0, dy: -4).contains(at) == true }?.id : nil
+        if d != drag || over != target { withAnimation(still ? nil : .easeOut(duration: 0.15)) { drag = d; target = over } }
     }
 
     /// The new order puts everything where it has already slid to, so only what you held still moves. What went into a task
@@ -640,6 +725,19 @@ struct FocusTasksView: View {
     private func letGo() {
         places.picked = nil
         guard let d = drag else { return }
+        if let c = target {
+            // a subtask, or a task that leaves the list you're looking at, has no place to go back to
+            let goes = d.wasStep || (hub.category != nil && hub.category != c)
+            withAnimation(still || !goes ? nil : .easeOut(duration: 0.15)) {
+                target = nil
+                if let p = book.tasks.first(where: { $0.steps.contains { $0.id == d.id } })?.id {
+                    let place = below(p)
+                    hub.change { b, now in b.put(d.id, place, now); b.move(d.id, to: c, now) }
+                } else if book.tasks.first(where: { $0.id == d.id })?.category != c { hub.change { $0.move(d.id, to: c, $1) } }
+                if goes { drag = nil; dragBy = 0 }
+            }
+            if goes { return }
+        }
         if d.on != nil { return withAnimation(still ? nil : .easeOut(duration: 0.15)) { put(d.id, d.place); drag = nil; dragBy = 0 } }
         var now = Transaction()
         now.disablesAnimations = true
@@ -662,25 +760,10 @@ struct FocusTasksView: View {
             else {
                 Text(t.text).fontWeight(now ? .heavy : .medium).lineLimit(2)
                     .strikethrough(t.done).opacity(t.done ? 0.5 : 1)
-                    .mask {                     // fades out before the category, when that needs some of its room
-                        let w = covered?.task == t.id ? covered?.width ?? 0 : 0
-                        HStack(spacing: 0) {
-                            Rectangle()
-                            if w > 0 {
-                                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 22)
-                                Color.clear.frame(width: w)
-                            }
-                        }
-                        .padding(.vertical, -4).padding(.leading, -4)
-                    }
                     .layoutPriority(1)          // all the room there is, before the empty space gets any
                     .onTapGesture { if !t.done { edit(t.id, t.text) } }
             }
-            Spacer(minLength: 4).frame(height: 22).overlay {
-                if hub.pointedTask == t.id && hub.category == nil && !t.done && drag == nil && editing != t.id {
-                    GeometryReader { g in categoryChip(t, theme, g.size.width) }
-                }
-            }
+            Spacer(minLength: 4)
             // always there, so the text keeps its lines when the cursor comes over; held and moved in, the text needs its room
             if !t.done && !(held.contains(t.id) && shift.width > 0) {
                 let on = now && hub.clock.running && !hub.clock.resting
@@ -695,10 +778,6 @@ struct FocusTasksView: View {
             }
         }
         .frame(minHeight: 29).padding(.leading, 14).padding(.trailing, 14)
-        .background(GeometryReader { g in
-            Color.clear.onAppear { hub.rowAreas[t.id] = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { hub.rowAreas[t.id] = $0 }
-                .onDisappear { hub.rowAreas[t.id] = nil }
-        })
         .contentShape(Rectangle())
         .contextMenu {
             if !t.done {

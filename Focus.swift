@@ -6,8 +6,9 @@ import SwiftUI
 import WidgetKit
 
 /// What you press in one of the tasks window's fields that means something in a list: Tab or Command ], and back again; a
-/// paste, with what puts plain text in the field; and Command Z, with what that does in the field.
-enum FocusKey { case deeper, out, front, paste(String, (String) -> Void), undo(() -> Void) }
+/// paste, with what puts plain text in the field; and Command Z, with what that does in the field. And the mouse button
+/// anywhere in the window: down, and up once whatever was clicked knows.
+enum FocusKey { case deeper, out, front, paste(String, (String) -> Void), undo(() -> Void), down(CGPoint), up }
 
 final class FocusHub: ObservableObject {
     unowned let world: World
@@ -23,8 +24,9 @@ final class FocusHub: ObservableObject {
     @Published var follows: Bool { didSet { if live { world.defaults.set(follows, forKey: "focusWidgetFollows") }; tellWidget(Date()) } }
     var scenery: Season?                                // a season to try, for a picture
     @Published var pointed = false                      // the cursor is on the tasks window
-    @Published private(set) var pointedTask: UUID?      // and on this task
-    var rowAreas: [UUID: CGRect] = [:]                  // where each task's own row is in the window
+    @Published private(set) var pointedDot: UUID?       // and on this category's dot
+    var dotAreas: [UUID: CGRect] = [:]                  // where those are in the window
+    static let addDot = UUID()                          // the + after them
     @Published private(set) var left = 0                // goes up when you click into another app: typing in the tasks ends
     var listArea = CGRect.null                          // where the tasks are in their window: dragging there moves a task, not the window
     var buttonAreas: [String: CGRect] = [:]             // its arrow and cross: a press there is always a click
@@ -40,7 +42,7 @@ final class FocusHub: ObservableObject {
     private(set) lazy var tasks = FocusPanel(name: "focusTasks", hover: { [weak self] in self?.point(at: $0) },
                                         left: { [weak self] in self?.left += 1 },
                                         grip: { [weak self] at in
-                                            self.map { h in !h.buttonAreas.values.contains { $0.contains(at) } && (h.folded || !h.listArea.contains(at)) } ?? true
+                                            self.map { h in !h.buttonAreas.values.contains { $0.contains(at) } && h.dot(at: at) == nil && (h.folded || !h.listArea.contains(at)) } ?? true
                                         },
                                         key: { [weak self] in self?.keys.send($0) }) { [unowned self] in AnyView(FocusTasksView(hub: self)) }
 
@@ -320,9 +322,10 @@ final class FocusHub: ObservableObject {
     /// The cursor is there in the tasks window (counted from the top left), or not on it at all.
     func point(at p: CGPoint?) {
         if pointed != (p != nil) { pointed = p != nil }
-        let task = p.flatMap { p in rowAreas.first { $0.value.contains(p) }?.key }
-        if pointedTask != task { pointedTask = task }
+        let d = p.flatMap { dot(at: $0) }
+        if pointedDot != d { pointedDot = d }
     }
+    private func dot(at p: CGPoint) -> UUID? { folded ? nil : dotAreas.first { $0.value.contains(p) }?.key }
 
     /// The tasks window takes the keyboard, for a field you didn't click yourself.
     func typeInTasks() { tasks.takeKeys() }
@@ -475,7 +478,8 @@ final class FocusPanel {
         /// even from its title or a button. If it doesn't, it's a click like any other.
         override func sendEvent(_ e: NSEvent) {
             // nothing says that the cursor left while the button was down
-            defer { if e.type == .leftMouseUp { (contentView as? Host)?.look() } }
+            defer { if e.type == .leftMouseUp { (contentView as? Host)?.look(); key?(.up) } }
+            if e.type == .leftMouseDown { key?(.down(CGPoint(x: e.locationInWindow.x, y: frame.height - e.locationInWindow.y))) }
             if e.type == .keyDown, e.keyCode == 48, field != nil, e.modifierFlags.isDisjoint(with: [.command, .option, .control]) {
                 key?(e.modifierFlags.contains(.shift) ? .out : .deeper)
                 return
