@@ -19,11 +19,11 @@ enum Prop { case none, laptop, popcorn, calendar, glass, book,
                  cocoa }                             // its snack under a blanket (Cozy.swift)
 
 enum Hat: String, Codable, CaseIterable {
-    case none, bow, flower, crown, topHat, party, witch, cowboy, santa, beret, blackBeret, ballcap, chef, garland, straw, sunflower, pinkCowboy
+    case none, bow, flower, crown, topHat, party, witch, cowboy, santa, beret, blueBeret = "blackBeret", ballcap, chef, garland, straw, sunflower, pinkCowboy
     /// Hats that were retired (the beanie) come off instead of losing the whole outfit.
     init(from decoder: Decoder) throws { self = Hat(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none }
     /// Wide hats sit on top of the head, so ears tip out to the sides underneath them.
-    var wide: Bool { [.topHat, .witch, .cowboy, .santa, .beret, .blackBeret, .ballcap, .chef, .garland, .straw, .pinkCowboy].contains(self) }
+    var wide: Bool { [.topHat, .witch, .cowboy, .santa, .beret, .blueBeret, .ballcap, .chef, .garland, .straw, .pinkCowboy].contains(self) }
 }
 enum Glasses: String, Codable, CaseIterable {
     case none, shades, hearts, round, gold, violet, threeD
@@ -2754,7 +2754,7 @@ private func sharkTopOutfit(_ o: Outfit, _ put: (Int, Int, Col) -> Void) {
         }
     }
     switch o.hat {
-    case .none, .sunflower, .pinkCowboy, .blackBeret: break
+    case .none, .sunflower, .pinkCowboy, .blueBeret: break
     case .topHat: disc(3, [.hatBlack, .hatBand, .hatBlack])
     case .crown: disc(2, [.ruby, .gold, .gold])
     case .party: disc(2, [.star, .partyBlue, .partyPink])
@@ -3871,8 +3871,10 @@ private func drawRat(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         let onFours = art == ratStand || art == ratStandHat || art == ratCrouch
         switch p.outfit.glasses {
         case .round: if onFours { ratMidGlass(&c, ex, ey, p.eyes) } else { ratBigGlass(&c, ex, ey, p.eyes) }
-        case .shades: c.rect(ex - 1, ey, 4, 2, .lens); c.set(ex, ey, .white)
-        case .hearts: c.sprite(ex - 1, ey - 1, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .lensPink])
+        case .shades: let b = lensBox(c, ex, ey); c.rect(ex - 1, b.y, max(4, b.w), b.h, .lens); c.set(ex, b.y, .white)
+        case .hearts:
+            let b = lensBox(c, ex, ey); c.rect(b.x, b.y, b.w, b.h, .lensPink)
+            c.sprite(ex - 1, ey - 1, ["XX.XX", "XXXXX", ".XXX.", "..X.."], ["X": .lensPink])
         case .none, .gold, .violet, .threeD: break
         }
         if p.outfit.glasses == .round { if onFours { c.hline(ex - 5, ex - 3, ey, .frame) } else { c.hline(ex - 6, ex - 4, ey, .frame) } }
@@ -4193,6 +4195,7 @@ private func drawSheep(_ c: inout Canvas, _ p: Pose, cx: Int) -> Anchors {
         if p.bob == 0 { c.hline(ox + 7, ox + 10, oy + 4, .body) }            // breathing in: its back swells
         c.sprite(ox + 10, oy, Array(sheepSit.prefix(16)), sheepMap)           // its head, resting on the ground
         fx = ox + 15; fy = oy + 6; top = oy; asleep = true
+        drawPuffAsleepNeck(&c, p.outfit.neck, fx, fy)
         if p.eyes == .closed || p.eyes == .half {
             for x in [fx + 2, fx + 9] {                                        // shut eyes: soft little curves
                 c.set(x - 1, fy + 3, .eyeHi); c.hline(x, x + 1, fy + 4, .eyeHi); c.set(x + 2, fy + 3, .eyeHi)
@@ -4366,7 +4369,7 @@ extension Neckwear {
     var plain: Neckwear { [.blueScarf, .yellowScarf, .orangeScarf, .candyScarf].contains(self) ? .scarf : self }
 }
 
-extension Hat { var plain: Hat { self == .sunflower ? .flower : self == .pinkCowboy ? .cowboy : self == .blackBeret ? .beret : self } }
+extension Hat { var plain: Hat { self == .sunflower ? .flower : self == .pinkCowboy ? .cowboy : self == .blueBeret ? .beret : self } }
 extension Glasses { var plain: Glasses { switch self { case .gold: return .round; case .violet: return .hearts; case .threeD: return .shades; default: return self } } }
 
 /// The candy scarf: pale stripes, across the way it lies.
@@ -4430,11 +4433,9 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
         swap([.collar: leather])
         let back = cells.filter { $0.x == l }.map(\.y)
         if [.ginger, .siamese, .tuxedo, .calico].contains(sp) {      // a slim neck: one even row of studs with leather above and below
-            if back.count > 3 {                    // head down: round behind its cheek and under its chin
-                for y in back[0]...back[back.count - 1] {
-                    if y > back[0] && y < back[back.count - 1] { paint(l - 2, y, leather) }        // rounder at its two ends
-                    paint(l - 1, y, (y - t) % 2 == 1 ? .page : leather)
-                }
+            if back.count > 3 {                    // head down: round behind its cheek and under its chin, the spikes out behind it
+                for y in back[0]...back[back.count - 1] { paint(l - 1, y, leather) }
+                for y in stride(from: back[0] + 1, through: back[back.count - 1] - 1, by: 4) { steelSpike(&c, l - 2, y, -1, 0) }
                 break
             }
             func top(_ x: Int) -> Int { cells.first { $0.x >= max(x, l) }?.y ?? cells[cells.count - 1].y }
@@ -4442,12 +4443,19 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
             while to - r < 4, room(to + 1, top(to) + 1) { to += 1 }              // out to the edge of its neck
             if b == t { while l - from < 4, room(from - 1, t + 1) { from -= 1 } }
             let flat = (b == t ? from : (from...to).first { top($0) == b } ?? from), loose = room((flat + to) / 2, b + 4)
+            var low: [Int: Int] = [:]
             for x in from...to {                   // it hangs in a soft curve: lower in the middle than at the sides
-                let side = top(x) < b ? 0 : min(x - flat, to - x), edge = x == from || x == to
+                let side = top(x) < b ? 0 : min(x - flat, to - x)
                 let sag = loose && top(x) == b && side > (to - flat < 5 ? 0 : 1) ? 1 : 0, y = top(x) + sag
                 if sag > 0 { c.set(x, y - 1, .body) }
-                for k in 0...(edge ? 1 : 2) { paint(x, y + k, k == 1 && !edge && (x - from) % 2 == 1 ? .page : leather) }
+                for k in 0...1 { paint(x, y + k, leather) }
+                low[x] = y + 2
             }
+            // steel spikes standing off it all the way along: down in the middle, out to the sides at its ends
+            let mid = (flat + to) / 2, out = b == t ? 0 : 1
+            for x in to - flat > 8 ? [mid - 2, mid + 2] : [mid] { steelSpike(&c, x, low[x]!, 0, 1) }
+            steelSpike(&c, to + 1 - out, low[to]! - 1, 1, out)
+            steelSpike(&c, from - 1 + out, low[from]! - 1, -1, out)
             break
         }
         if sp != .turtle, back.count > 3 {         // head down: the spikes stand out behind it, and the strap goes round a fluffy cheek
@@ -4531,7 +4539,7 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
             if v == Col.popYellow.rawValue && near(x, y, .petal, 1) + near(x, y, .bowPink, 1) > 1 { c.set(x, y, .cookieDark) }
             if v == Col.petal.rawValue || v == Col.bowPink.rawValue && near(x, y, .popYellow, 3) > 0 { c.set(x, y, .popYellow) }
         } }
-    case .blackBeret: swap([.berry: .lens, .berryLight: .lapLight, .berryDark: .lapDark], rows: 0...(sp == .shark ? c.h : max(0, a.eyes.map(\.1).min() ?? 0)))     // (not a scarf's shade further down)
+    case .blueBeret: swap([.berry: .snowCloth, .berryLight: .bandana, .berryDark: .snowClothDark], rows: 0...(sp == .shark ? c.h : max(0, a.eyes.map(\.1).min() ?? 0)))     // (not a scarf's shade further down)
     case .pinkCowboy: swap([.cowboy: .bowPink, .cowboyDark: .bowDark])
     default: break
     }
@@ -4539,6 +4547,19 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
 
 let sideBell = [".G.", "WGG", "GGG", ".K."], sideBow = ["XX.XX", "XXDXX", "XX.XX"]
 let bellMap: [Character: Col] = ["G": .gold, "W": .white, "K": .outline], bowMap: [Character: Col] = ["X": .ruby, "D": .berryDark]
+
+/// One steel spike on a leather collar, its base at (x, y) against the strap, pointing the way (dx, dy) goes.
+func steelSpike(_ c: inout Canvas, _ x: Int, _ y: Int, _ dx: Int, _ dy: Int) {
+    let art: [String], at: (Int, Int)
+    switch (dx, dy) {
+    case (0, _): art = ["sss", ".W."]; at = (x - 1, y)
+    case (-1, 0): art = [".s", "Ws", ".s"]; at = (x - 1, y - 1)
+    case (1, 0): art = ["s.", "sW", "s."]; at = (x, y - 1)
+    case (-1, _): art = ["s.", "Ws"]; at = (x - 1, y)
+    default: art = [".s", "sW"]; at = (x, y)
+    }
+    pinOn(&c, at.0, at.1, art, ["W": .page, "s": .lapLight], strap: .lens)
+}
 
 /// Draws a small thing worn over the coat with a line round it wherever it lies on the pet, so it stays clear on a coat
 /// of its own colour (a gold bell on the giraffe, a red bow on the parrot). Past the pet, the usual line goes on later.
@@ -4743,6 +4764,16 @@ private func drawGooseNeck(_ c: inout Canvas, _ n: Neckwear, _ t: (x: Double, y:
     }
 }
 
+/// A dark or heart lens over an eye: as wide and as tall as the eye drawn there needs, so none of it peeks out.
+func lensBox(_ c: Canvas, _ ex: Int, _ ey: Int) -> (x: Int, y: Int, w: Int, h: Int) {
+    let ink = [Col.eye.rawValue, Col.eyeHi.rawValue]
+    var x0 = ex - 1, x1 = ex + 1, y0 = ey, y1 = ey + 1
+    for y in (ey - 2)...(ey + 3) { for x in (ex - 2)...(ex + 2) where ink.contains(c.get(x, y)) {
+        x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+    } }
+    return (x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+}
+
 func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
     defer { if p.thinking { drawThinking(&c, p, a) } }
     let o = p.outfit
@@ -4791,19 +4822,20 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         c.set(r - 1, ny + 1, .white)
         c.hline(r - 2, r + 1, ny + 2, .bandana); c.hline(r - 1, r + 1, ny + 3, .bandana); c.set(r, ny + 4, .bandana)
     }
-    for (ex, ey) in a.eyes {
+    let lenses = a.eyes.map { lensBox(c, $0.0, $0.1) }
+    for ((ex, ey), b) in zip(a.eyes, lenses) {
         if a.profile {
             switch o.glasses {
             case .none, .gold, .violet, .threeD: break
-            case .shades: c.rect(ex - 1, ey, 3, 2, .lens); c.hline(ex - 3, ex - 2, ey, .frame)
-            case .hearts: c.rect(ex - 1, ey, 3, 2, .lensPink); c.set(ex, ey + 2, .lensPink); c.hline(ex - 3, ex - 2, ey, .frame)
+            case .shades: c.rect(b.x, b.y, b.w, b.h, .lens); c.hline(ex - 3, b.x - 1, ey, .frame)
+            case .hearts: c.rect(b.x, b.y, b.w, b.h, .lensPink); c.set(ex, b.y + b.h, .lensPink); c.hline(ex - 3, b.x - 1, ey, .frame)
             case .round: roundLens(&c, ex, ex + 1, ey + 1); c.hline(ex - 4, ex - 2, ey, .frame)
             }
         } else {
             switch o.glasses {
             case .none, .gold, .violet, .threeD: break
-            case .shades: c.rect(ex - 1, ey, 3, 2, .lens); c.rect(ex, ey, 2, 2, .lens)
-            case .hearts: c.rect(ex - 1, ey, 3, 2, .lensPink); c.set(ex, ey + 2, .lensPink)
+            case .shades: c.rect(b.x, b.y, b.w, b.h, .lens)
+            case .hearts: c.rect(b.x, b.y, b.w, b.h, .lensPink); c.hline(b.x + 1, b.x + b.w - 2, b.y + b.h, .lensPink)
             case .round:
                 // the left lens's glass starts at its eye, the right one's a cell before, so they meet in the middle,
                 // and both pupils look in towards its nose
@@ -4812,7 +4844,7 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         }
     }
     if !a.profile && o.glasses != .none, a.eyes.count == 2 {
-        let round = o.glasses == .round, l = a.eyes[0].0 + (round ? 4 : 2), r = a.eyes[1].0 - (round ? 3 : 1)
+        let round = o.glasses == .round, l = round ? a.eyes[0].0 + 4 : lenses[0].x + lenses[0].w, r = round ? a.eyes[1].0 - 3 : lenses[1].x - 1
         if l <= r { c.hline(l, r, a.eyes[0].1, .frame) }                    // the bridge, when there's a gap for one
     }
     if p.phones {
@@ -5210,6 +5242,7 @@ private func quadGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         let col: Col = p.outfit.glasses == .shades ? .lens : .lensPink
         c.rect(L - 1, top, 3, h, col); c.rect(R, top, 3, h, col)
         if p.outfit.glasses == .hearts { c.set(L, top + h, .lensPink); c.set(R + 1, top + h, .lensPink) }
+        for (ex, ey) in a.eyes { let b = lensBox(c, ex, ey); for y in b.y..<(b.y + b.h) { for x in b.x..<(b.x + b.w) where c.get(x, y) == Col.eye.rawValue { c.set(x, y, col) } } }
         c.hline(L + 2, R - 1, top, .frame)                                   // the bridge
     case .round:
         if p.stance == .curl { break }                       // curled up asleep it's taken them off
