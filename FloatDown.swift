@@ -26,7 +26,7 @@ enum Floater: String, CaseIterable {
         case .sheep: return [.cottonCandy, .mushroom, .flower, .bun, .pillow]
         case .shark: return [.bubbles, .jellyfish, .fishes, .stars, .rainbow, .surf, .blossoms]
         case .giraffe: return [.cloud, .snowCloud, .leaves, .stardust, .fireflies, .birds] + (Season.wintry ? [.lights] : []) + [.petals]        // (the lights go away after winter, and come back by themselves)
-        default: return [.frog, .kitty, .leaf, .toadstool, .strawberry, .dandelion, .parasol, .kite, .hotAir, .pinwheel, .butterflies, .rainCloud, .jelly]
+        default: return [.frog, .kitty, .leaf, .toadstool, .strawberry, .dandelion, .parasol, .kite, .hotAir, .pinwheel, .butterflies, .jelly]        // (the rain cloud is out for now: its drawing is still in FloatHeld.swift)
         }
     }
 
