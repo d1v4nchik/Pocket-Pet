@@ -10,6 +10,8 @@ struct FocusTheme {
     let art: ((_ width: Int) -> PixelArt)?
     let artName: String
     let dark: Bool
+    /// How much the tasks' paper covers at rest.
+    var rest: Double { 0.84 }
 
     init(dark: Bool) {
         self.dark = dark
@@ -73,19 +75,23 @@ struct FocusTheme {
     }
 }
 
-/// The paper behind the timer and the tasks: see-through until you point at it, with the season along the top.
+/// The paper behind the timer and the tasks, with the season along the top.
 private struct FocusPaper: ViewModifier {
     let theme: FocusTheme
-    let solid: Bool
+    /// How much of what's behind it the paper covers, or nil for the timer's own, which is always the same. There's no
+    /// blur under it: that would leave nothing to recognize.
+    var cover: Double?
     let width: CGFloat
     var corner: CGFloat = 16
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         content
-            .foregroundStyle(theme.ink, theme.ink.opacity(0.6))
+            .foregroundStyle(theme.ink, theme.ink.opacity((cover ?? 1) < 1 ? 0.8 : 0.6))
             .tint(theme.accent)
-            .background(shape.fill(theme.paper).opacity(solid || plainGlass ? 0.97 : 0.62).animation(.easeOut(duration: 0.18), value: solid))
-            .background { if !plainGlass { PopoverMaterial(cornerRadius: corner) } }
+            .shadow(color: theme.paper.opacity((cover ?? 1) < 1 ? 1 : 0), radius: 1.5)      // keeps words apart from the ones behind
+            .shadow(color: theme.paper.opacity((cover ?? 1) < 1 ? 1 : 0), radius: 3)
+            .background(shape.fill(theme.paper).opacity(cover ?? 0.97).animation(.easeOut(duration: 0.18), value: cover))
+            .background { if !plainGlass && cover == nil { PopoverMaterial(cornerRadius: corner) } }
             .overlay(alignment: .top) { if let p = picture, p.rise == 0 { art(p.image).frame(maxHeight: .infinity, alignment: .top).clipShape(shape) } }
             .overlay(shape.strokeBorder(theme.ink.opacity(0.1), lineWidth: 0.75))
             .overlay(alignment: .top) { if let p = picture, p.rise > 0 { art(p.image).offset(y: -2 * CGFloat(p.rise)) } }
@@ -168,7 +174,7 @@ struct FocusPillView: View {
         .padding(.leading, 11).padding(.trailing, 6)
         .frame(width: width, height: 38)
         .padding(.top, theme.art == nil ? 0 : 4)
-        .modifier(FocusPaper(theme: theme, solid: true, width: width, corner: 13))
+        .modifier(FocusPaper(theme: theme, width: width, corner: 13))
         .contentShape(Rectangle())
         .contextMenu {
             Button(clock.resting ? "Skip the break" : clock.kind == .flow ? "Take a break" : "Skip to the break") { hub.skip() }
@@ -206,6 +212,7 @@ struct FocusTasksView: View {
     @State private var places = Places()
     @State private var turned = Date.distantPast    // when it was last folded or unfolded
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityReduceTransparency) private var opaque
     @FocusState private var typing: Field?
     private struct Covered: Equatable { let task: UUID, width: CGFloat }
     /// Fields in the list go by their turn: one that's gone because the next one opened isn't one you clicked away from.
@@ -220,7 +227,11 @@ struct FocusTasksView: View {
     }
     private let width: CGFloat = 286
     private var book: StudyBook { hub.book }
-    private var solid: Bool { hub.pointed || typing != nil }
+    /// See-through at rest; not while you point at it, type or drag.
+    private func cover(_ theme: FocusTheme) -> Double {
+        !hub.seeThrough || opaque || hub.pointed || typing != nil || drag != nil ? 1 : theme.rest
+    }
+    private var seeThrough: some View { Toggle("See-through", isOn: $hub.seeThrough) }
 
     var body: some View {
         let theme = FocusTheme(dark: scheme == .dark)
@@ -272,7 +283,8 @@ struct FocusTasksView: View {
         .frame(width: w, height: 34).padding(.top, theme.art == nil ? 0 : 5)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { fold(false) }
-        .modifier(FocusPaper(theme: theme, solid: solid, width: w, corner: 13))
+        .contextMenu { seeThrough }
+        .modifier(FocusPaper(theme: theme, cover: cover(theme), width: w, corner: 13))
     }
 
     private var title: String { short(category(hub.category)?.name ?? "Today") }
@@ -314,7 +326,7 @@ struct FocusTasksView: View {
         .frame(width: width)
         .contentShape(Rectangle())
         .onTapGesture { done() }
-        .modifier(FocusPaper(theme: theme, solid: solid, width: width))
+        .modifier(FocusPaper(theme: theme, cover: cover(theme), width: width))
     }
 
     /// Once the new ones have their places.
@@ -437,6 +449,7 @@ struct FocusTasksView: View {
         .frame(height: 34).padding(.leading, 14).padding(.trailing, 7)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { fold(true) }
+        .contextMenu { seeThrough }
     }
     private func addGoal(_ k: StudyGoal.Kind, _ n: Int) { hub.change { b, now in b.addGoal(k, n, category: hub.category, now) } }
 
@@ -1039,6 +1052,10 @@ extension RootView {
             Toggle(isOn: Binding(get: { hub.petsToo }, set: { hub.petsToo = $0; m.refresh() })) {
                 Text("Pets focus with you")
                 caption("They read while you focus and get up for your break")
+            }
+            Toggle(isOn: Binding(get: { hub.seeThrough }, set: { hub.seeThrough = $0 })) {
+                Text("See-through tasks window")
+                caption(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? "Solid for now: Reduce transparency is on in your Mac's Accessibility settings" : "Solid while you point at it or type")
             }
         }
         if #available(macOS 14, *) { widgetSection(hub) }

@@ -15,6 +15,8 @@ final class FocusHub: ObservableObject {
     @Published var category: UUID?                      // the one the tasks window shows; nil: all of them
     @Published var newIn: UUID?                         // the category a new task goes in while all of them show: the last one you picked
     @Published var folded: Bool { didSet { if live { world.defaults.set(folded, forKey: "focusFolded") } } }
+    /// Whether you see what's behind the tasks window while you aren't using it.
+    @Published var seeThrough: Bool { didSet { if live { world.defaults.set(seeThrough, forKey: "focusSeeThrough") }; world.ui.refresh() } }
     @Published var petsToo: Bool { didSet { if live { world.defaults.set(petsToo, forKey: "focusPets") }; reading = false; petsRead() } }
     @Published var paint: FocusPaint { didSet { if live { world.defaults.set(paint.rawValue, forKey: "focusWidgetColor") }; tellWidget(Date()) } }
     /// Whether the season widget goes with the time of year; if not, it's plain.
@@ -49,6 +51,7 @@ final class FocusHub: ObservableObject {
         let d = world.defaults
         book = d.data(forKey: "focusBook").flatMap { try? JSONDecoder().decode(StudyBook.self, from: $0) } ?? StudyBook()
         folded = d.bool(forKey: "focusFolded")
+        seeThrough = d.object(forKey: "focusSeeThrough") as? Bool ?? true
         follows = d.object(forKey: "focusWidgetFollows") as? Bool ?? true
         paint = d.string(forKey: "focusWidgetColor").flatMap(FocusPaint.init) ?? .app
         petsToo = d.object(forKey: "focusPets") as? Bool ?? true
@@ -471,6 +474,8 @@ final class FocusPanel {
         /// Pressed where the window can be dragged, a click waits to see if the mouse moves: then the window goes along,
         /// even from its title or a button. If it doesn't, it's a click like any other.
         override func sendEvent(_ e: NSEvent) {
+            // nothing says that the cursor left while the button was down
+            defer { if e.type == .leftMouseUp { (contentView as? Host)?.look() } }
             if e.type == .keyDown, e.keyCode == 48, field != nil, e.modifierFlags.isDisjoint(with: [.command, .option, .control]) {
                 key?(e.modifierFlags.contains(.shift) ? .out : .deeper)
                 return
@@ -527,7 +532,7 @@ final class FocusPanel {
         private var paper: NSRect { bounds.insetBy(dx: FocusPanel.margin, dy: FocusPanel.margin) }
         private var cursor: CGPoint? { window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }.flatMap { paper.contains($0) ? $0 : nil } }
         private var isPointed: Bool { cursor != nil }
-        private func look() { DispatchQueue.main.async { [weak self] in if let self, self.window != nil, !self.menuOpen { self.onHover?(self.cursor) } } }
+        func look() { DispatchQueue.main.async { [weak self] in if let self, self.window != nil, !self.menuOpen { self.onHover?(self.cursor) } } }
         override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); look() }
         override func mouseEntered(with event: NSEvent) { if event.trackingArea === area { look() } else { super.mouseEntered(with: event) } }
         override func mouseExited(with event: NSEvent) { if event.trackingArea === area { look() } else { super.mouseExited(with: event) } }
