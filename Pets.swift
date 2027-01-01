@@ -4424,9 +4424,9 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
     case .gold: swap(sp == .siamese ? [.frame: .gold, .ring: .gold] : [.frame: .gold])
     case .violet: swap([.lensPink: .note], rows: rows)
     case .threeD where a.eyes.count == 1:          // side on: the card runs back over its cheek, the far lens peeks out in front
-        var r = -1, t = c.h, b = -1
-        for y in rows where y < c.h { for x in 0..<c.w where was.get(x, y) == Col.lens.rawValue { r = max(r, x); t = min(t, y); b = max(b, y) } }
-        guard r >= 0 else { break }
+        var t = c.h, b = -1
+        for y in rows where y < c.h { for x in 0..<c.w where was.get(x, y) == Col.lens.rawValue { t = min(t, y); b = max(b, y) } }
+        guard b >= 0 else { break }
         if b - t > 4 {                             // from above: a lens on each side of its head
             for y in t...b { for x in 0..<c.w where was.get(x, y) == Col.lens.rawValue { c.set(x, y, 2 * y < t + b ? .popRed : .partyBlue) } }
             swap([.frame: .page])
@@ -4434,15 +4434,15 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
         }
         let card: Col = sp == .goose || sp == .rat ? .outline : .page          // (a white card wouldn't show on white)
         func solid(_ x: Int, _ y: Int) -> Bool { let v = was.get(x, y); return v != 0 && v != Col.outline.rawValue }
-        if sp != .goose && !solid(r - 1, t - 1) { t += 1 }         // no room for the rim under the top of its head
-        swap([.frame: sp == .goose || sp == .rat ? .body : card])
-        let art: [String] = sp == .goose ? [".", "..CCRRCBB", "....RRCB", "....CCCC"]          // (the line round its small head is the rim)
-            : sp == .giraffe ? ["CCCCCCCCCC", "...CRRRCBB", "...CRRRCBB", "....CCCCC."] : ["CCCCCCCCCCC", "...CRRRCBBC", "...CRRRCBBC", "...CCCCCCCC"]
-        for (j, row) in art.enumerated() { for (i, ch) in row.enumerated() where ch != "." {
-            let x = r - 7 + i, y = t - 1 + j
-            guard solid(x, y) || i > 7 && was.get(x, y) == Col.outline.rawValue && j > 0 && j < 3 else { continue }
-            c.set(x, y, ch == "R" ? .popRed : ch == "B" ? .partyBlue : card)
+        swap([.frame: .body])
+        // seen side on there's one lens, right over its eye; the far one only peeks past the front, and the arm runs back to its
+        // ear along the way its head points: level, or up from its nose (the mouse, a grazing giraffe)
+        let ex = a.eyes[0].0 - (sp == .goose || sp == .shark ? 1 : 0), ey = a.eyes[0].1, up = sp == .rat || sp == .giraffe && a.neck.1 < ey ? 1 : 0
+        let art: [String] = sp == .goose ? ["........", "...CRRB.", "...CRRB.", "....CC.."] : sp == .shark ? ["...CCCCC.", "...CRRRCB", "...CRRRCB", "...CCCCC."] : ["...CCCC.", "...CRRCB", "...CRRCB", "...CCCC."]
+        for (j, row) in art.enumerated() { for (i, ch) in row.enumerated() where ch != "." && solid(ex - 4 + i, ey - 1 + j) {
+            c.set(ex - 4 + i, ey - 1 + j, ch == "R" ? .popRed : ch == "B" ? .partyBlue : card)
         } }
+        for i in 1...4 { let y = ey - up * ((i + 1) / 2); if solid(ex - 1 - i, y) { c.set(ex - 1 - i, y, card) } }
     case .threeD:                                  // white card, one lens red, the other blue
         let mid = a.eyes.count == 2 ? (a.eyes[0].0 + a.eyes[1].0 + 1) / 2 : c.w
         for y in rows where y < c.h { for x in 0..<c.w where was.get(x, y) == Col.lens.rawValue {
