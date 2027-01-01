@@ -4418,26 +4418,39 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
         func paint(_ x: Int, _ y: Int, _ col: Col) { if room(x, y) { c.set(x, y, col) } }
         var cells: [(x: Int, y: Int)] = []
         for x in 0..<c.w { for y in 0..<c.h where was.get(x, y) == Col.collar.rawValue { cells.append((x, y)) } }
+        let tall = sp == .goose || sp == .giraffe
         guard let l = cells.first?.x, let r = cells.last?.x, let t = cells.map(\.y).min(), let b = cells.map(\.y).max() else { break }
         swap([.collar: leather])
+        let back = cells.filter { $0.x == l }.map(\.y)
+        if sp != .turtle, back.count > 3 {         // head down: the spikes stand out behind it, and the strap goes round a fluffy cheek
+            for y in back[0]...back[back.count - 1] {
+                if !back.contains(y) { paint(l - 1, y, leather) } else if (y - t) % 3 == 1 { paint(l - 1, y, .page) }
+            }
+        }
         if b - t > r - l {                         // its neck points forward: the strap stands upright, with a spike up and one down
-            for y in t...b where (y - t) % 2 == 1 { paint(l, y, .page) }
+            if sp == .turtle || back.count < 4 { for y in t...b where (y - t) % 2 == 1 { paint(l, y, .page) } }
             for (y, d) in sp == .turtle ? [(t - 1, -1), (b + 1, 1)] : [] {
                 let y = was.get(l, y) == line ? y : y + d
                 if was.get(l, y + d) == 0 { c.set(l, y, .lapLight); c.set(l, y + d, .page) }
             }
             break
         }
-        let level = b - t < 2, tall = sp == .goose || sp == .giraffe, studs = max(2, (r - l + 2) / 3), wide = r - l + 1
-        let at = Set((0..<studs).map { l + (wide * (2 * $0 + 1)) / (2 * studs) })        // evenly spaced, the same on both sides
+        let level = b - t < 2, wide = r - l + 1, first = level || sp == .shark ? l : l + 1, studs = max(2, (r - first + 2) / 3)
+        let at = Set((0..<studs).map { first + ((r - first + 1) * (2 * $0 + 1)) / (2 * studs) })        // evenly spaced, the same on both sides
         var ends: [(Int, Int)] = []
         for x in l...r {
-            guard let top = cells.first(where: { $0.x == x })?.y else { continue }
+            guard let top = cells.first(where: { $0.x >= x })?.y else { continue }          // (no gap where its cheek comes down over it)
             let drop = tall && level ? (3 * (x - l) + wide - 1) / (3 * (wide - 1)) : 0      // up on a long neck: lower at its throat than at the back
             if drop > 0 { c.set(x, top, .body) }
             for k in 0...2 where k < 2 || (x > l && x < r) { paint(x, top + drop + k, leather) }
             if x == l || x == r { ends.append((x, top + drop + 1)) }
             if at.contains(x) { paint(x, top + drop + 1, .page); paint(x, top + drop + 2, .lapLight) }
+        }
+        if !tall {                                 // all the way to the edge of its neck, where its shoulders and chest get wider
+            for (e, d) in zip(ends, [-1, 1]) where d > 0 || level { for y in [e.1 - 1, e.1] {
+                guard let n = (1...4).first(where: { !room(e.0 + d * $0, y) }), [0, line].contains(was.get(e.0 + d * n, y)) else { continue }
+                for i in 1..<max(n, 1) { c.set(e.0 + d * i, y, leather) }
+            } }
         }
         guard level, sp != .rat, sp != .parrot, ends.count == 2 else { break }       // the two in profile, straight out at each side
         let out = zip(ends, [-1, 1]).map { e, d in (x: was.get(e.0 + d, e.1) == line ? e.0 + 2 * d : e.0 + d, y: e.1, d: d) }
