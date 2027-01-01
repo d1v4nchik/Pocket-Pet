@@ -99,7 +99,8 @@ struct FocusGlance: Codable, Equatable {
 
     /// The colors categories come in, for light and dark.
     static let categories: [(UInt32, UInt32)] = [(0x148f5b, 0x2ba56c), (0xf0609a, 0xe8709f), (0x2f80d8, 0x4a8fe0),
-                                                 (0xb98300, 0xc79224), (0x8a5cd6, 0xa07be5), (0xc2552d, 0xd9713f)]
+                                                 (0xb98300, 0xc79224), (0x8a5cd6, 0xa07be5), (0xc2552d, 0xd9713f),
+                                                 (0xc01f45, 0xe0414f), (0x7a9a10, 0xa9c440), (0x1296a3, 0x3bbccb), (0x6b4630, 0x9a7560)]
 }
 
 /// The timer's little picture: a tomato, a mug for breaks or a leaf for a flow.
@@ -396,7 +397,7 @@ struct FocusGlanceView: View {
     }
 
     private func tick(_ t: FocusGlance.Item) -> some View {
-        let pair = t.color.map { FocusGlance.categories[$0 % FocusGlance.categories.count] }
+        let pair = t.color.map { FocusGlance.categories[abs($0 % FocusGlance.categories.count)] }
         let color = plain ? Color.primary : pair.map { Self.color((colors.night ? $0.1 : $0.0) << 8 | 255) } ?? ink.opacity(0.45)
         return ZStack {
             if t.done && !plain {

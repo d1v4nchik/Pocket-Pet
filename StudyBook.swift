@@ -27,10 +27,18 @@ struct StudyTask: Codable, Identifiable, Equatable {
 }
 
 struct StudyCategory: Codable, Identifiable, Equatable {
-    static let colors = 6       // how many the views have; the first ones are the easiest to tell apart
+    static let colors = 10       // how many the views have; the first ones are the easiest to tell apart
     var id = UUID()
     var name: String
     var color: Int
+    var emoji: String?
+
+    /// The emoji a name starts with, a whole one (a flag, or one with a skin tone), and the rest of the name.
+    static func split(_ s: String) -> (emoji: String, rest: String)? {
+        guard let c = s.first, let u = c.unicodeScalars.first, u.properties.isEmoji, u.properties.isEmojiPresentation || u.value > 0x238c || c.unicodeScalars.count > 1 else { return nil }
+        let drawn = c.unicodeScalars.count == 1 && !u.properties.isEmojiPresentation ? "\(c)\u{fe0f}" : String(c)
+        return (drawn, String(s.dropFirst().drop(while: \.isWhitespace)))
+    }
 }
 
 /// Hours a week, or a number of tasks to finish; for one category or for everything.
@@ -294,10 +302,11 @@ struct StudyBook: Codable, Equatable {
         let used = Set(categories.map(\.color))
         return (0..<StudyCategory.colors).first { !used.contains($0) } ?? categories.count % StudyCategory.colors
     }
-    mutating func editCategory(_ id: UUID, name: String? = nil, color: Int? = nil) {
+    mutating func editCategory(_ id: UUID, name: String? = nil, color: Int? = nil, emoji: String?? = nil) {
         guard let i = categories.firstIndex(where: { $0.id == id }) else { return }
         if let n = name.flatMap(Self.tidy) { categories[i].name = n }
         if let color, (0..<StudyCategory.colors).contains(color) { categories[i].color = color }
+        if let emoji { categories[i].emoji = emoji }
     }
     /// Its tasks stay, without a category; its goals go; its time counts as "Other" in the stats.
     mutating func removeCategory(_ id: UUID, _ now: Date) {

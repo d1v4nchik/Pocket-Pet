@@ -45,10 +45,12 @@ struct FocusTheme {
     /// A category's color. No category: quiet.
     func color(_ c: StudyCategory?) -> Color {
         guard let c else { return ink.opacity(0.45) }
-        return Self.colors[c.color % Self.colors.count]
+        return Self.colors[abs(c.color % Self.colors.count)]
     }
     static let colors = FocusGlance.categories.map { Look.pair($0.0, $0.1) }
-    static let colorNames = ["Green", "Pink", "Blue", "Yellow", "Purple", "Orange"]
+    static let colorNames = ["Green", "Pink", "Blue", "Yellow", "Purple", "Orange", "Red", "Lime", "Teal", "Brown"]
+    static let colorRow = [6, 5, 3, 7, 0, 8, 2, 4, 1, 9]        // as a rainbow
+    static let emoji = "📚 📖 ✏️ 📐 🔢 🧪 🌱 🌍 💬 🎨 🎵 💻 ⚽ 🏠 💼 ❤️".split(separator: " ").map(String.init)
 
     /// The same colors as plain numbers, for the widget.
     var colors: FocusGlance.Colors {
@@ -332,7 +334,7 @@ private struct FocusSheet: View, Equatable {
     /// A category on its way to being saved; `goal` counts tasks if that's what its goal was, or hours a week.
     private struct Card: Equatable {
         let key = UUID(), id: UUID?
-        var name = "", color: Int, goal: Int?, counts = false, asking = false
+        var name = "", color: Int, emoji: String?, goal: Int?, counts = false, asking = false, picking = false
         var was: [Card] = []
     }
     /// Fields in the list go by their turn: one that's gone because the next one opened isn't one you clicked away from.
@@ -538,7 +540,7 @@ private struct FocusSheet: View, Equatable {
 
     /// A dot for each one, and + for a new one. A click shows only its tasks, and then it has its name and a pencil.
     private func dots(_ theme: FocusTheme) -> some View {
-        let all = book.categories, pill = hub.category(hub.category).map { pillWidth($0) - 24 } ?? 0
+        let all = book.categories, pill = hub.category(hub.category).map { pillWidth($0) - slot($0) } ?? 0
         return ScrollViewReader { s in
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
@@ -555,7 +557,7 @@ private struct FocusSheet: View, Equatable {
                 .padding(.leading, all.isEmpty ? 15 : 10.5).padding(.trailing, 8)
                 .animation(still ? nil : .easeOut(duration: 0.18), value: hub.category)
             }
-            .scrollIndicators(.never).scrollDisabled(CGFloat(all.count + 1) * 24 + pill + 18.5 <= width)
+            .scrollIndicators(.never).scrollDisabled(all.reduce(24) { $0 + slot($1) } + pill + 18.5 <= width)
             .onChange(of: hub.category) { c in 
                 // once it has its name; animated, it wouldn't scroll at all
                 if let c { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { s.scrollTo(c, anchor: .center) } }
@@ -572,8 +574,10 @@ private struct FocusSheet: View, Equatable {
         }
     }
     private static let add = FocusHub.addDot
+    /// An emoji on its color needs more room than a dot.
+    private func slot(_ c: StudyCategory) -> CGFloat { c.emoji == nil ? 24 : 29 }
     private func pillWidth(_ c: StudyCategory) -> CGFloat {
-        24 + min(110, (c.name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .bold)]).width.rounded(.up) + 4) + 22
+        slot(c) + min(110, (c.name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .bold)]).width.rounded(.up) + 4) + 22
     }
 
     private func dot(_ c: StudyCategory, _ theme: FocusTheme) -> some View {
@@ -581,10 +585,11 @@ private struct FocusSheet: View, Equatable {
         return HStack(spacing: 0) {
             Button { pick(on ? nil : c.id) } label: {
                 HStack(spacing: 0) {
-                    Circle().fill(color).frame(width: 12, height: 12)
-                        .overlay { if target == c.id { Circle().strokeBorder(theme.ink, lineWidth: 2).frame(width: 20, height: 20) } }
-                        .frame(width: 24, height: 24)
-                    if on { Text(c.name).font(.system(size: 12, weight: .bold, design: FocusTheme.face)).lineLimit(1).frame(maxWidth: pillWidth(c) - 46, alignment: .leading) }
+                    Circle().fill(color.opacity(c.emoji == nil ? 1 : 0.35)).frame(width: c.emoji == nil ? 12 : 24, height: c.emoji == nil ? 12 : 24)
+                        .overlay { if let e = c.emoji { Text(e).font(.system(size: 14)).fixedSize() } }
+                        .overlay { if target == c.id { Circle().strokeBorder(theme.ink, lineWidth: 2).frame(width: c.emoji == nil ? 20 : 26, height: c.emoji == nil ? 20 : 26) } }
+                        .frame(width: slot(c), height: 24)
+                    if on { Text(c.name).font(.system(size: 12, weight: .bold, design: FocusTheme.face)).lineLimit(1).frame(maxWidth: pillWidth(c) - slot(c) - 22, alignment: .leading) }
                 }
                 .contentShape(Rectangle())
             }
@@ -596,7 +601,7 @@ private struct FocusSheet: View, Equatable {
                 .buttonStyle(.plain).accessibilityLabel("Edit \(c.name)")
             }
         }
-        .frame(width: on ? pillWidth(c) : 24, height: 24, alignment: .leading)
+        .frame(width: on ? pillWidth(c) : slot(c), height: 24, alignment: .leading)
         .background(Capsule().fill(color.opacity(on ? 0.2 : 0)))
         .modifier(area(c.id)).id(c.id)
     }
@@ -638,7 +643,7 @@ private struct FocusSheet: View, Equatable {
         done()
         if new { return }                           // + again closes it
         let g = c.flatMap { book.goal(of: $0.id) }
-        var k = Card(id: c?.id, name: c?.name ?? "", color: c?.color ?? book.nextColor, goal: g?.target, counts: g?.kind == .tasks)
+        var k = Card(id: c?.id, name: c?.name ?? "", color: c?.color ?? book.nextColor, emoji: c?.emoji, goal: g?.target, counts: g?.kind == .tasks)
         k.was = [k]
         card = k
     }
@@ -646,11 +651,11 @@ private struct FocusSheet: View, Equatable {
         guard let c = card else { return }
         card = nil
         if typing == .category { typing = nil }
-        guard let was = c.was.first, c.name != was.name || c.color != was.color || c.goal != was.goal else { return }
+        guard let was = c.was.first, c.name != was.name || c.color != was.color || c.emoji != was.emoji || c.goal != was.goal else { return }
         hub.change { b, now in
             let old = Set(b.categories.map(\.id))
             guard let id = c.id ?? b.addCategory(c.name), c.id != nil || !old.contains(id) else { return }      // a name that's there already
-            b.editCategory(id, name: c.name, color: c.color)
+            b.editCategory(id, name: c.name, color: c.color, emoji: .some(c.emoji))
             if c.goal != was.goal { b.setGoal(of: id, c.goal, now) }
         }
     }
@@ -658,18 +663,32 @@ private struct FocusSheet: View, Equatable {
         let steps = StudyBook.goalSteps, goal = c.goal ?? 0
         let less = c.goal == nil ? nil : steps.last { $0 < goal } ?? 0, more = steps.first { $0 > goal }
         return VStack(alignment: .leading, spacing: 6) {
-            TextField("Category name", text: Binding(get: { card?.name ?? "" }, set: { card?.name = $0 }))
+            HStack(spacing: 6) {
+            Button { card?.picking.toggle() } label: {
+                ZStack {
+                    Circle().fill(FocusTheme.colors[abs(c.color % FocusTheme.colors.count)].opacity(c.emoji == nil ? 0.15 : 0.35))
+                    if let e = c.emoji { Text(e).font(.system(size: 14)) } else { Image(systemName: "face.smiling").font(.system(size: 13, weight: .medium)).opacity(0.45) }
+                }
+                .frame(width: 26, height: 26).contentShape(Circle())
+            }
+            .buttonStyle(.plain).accessibilityLabel("Emoji").accessibilityValue(c.emoji ?? "None")
+            TextField("Category name", text: Binding(get: { card?.name ?? "" }, set: { s in
+                // an emoji in front becomes the category's own
+                if let p = StudyCategory.split(s) { card?.emoji = p.emoji; card?.name = p.rest } else { card?.name = s }
+            }))
                 .textFieldStyle(.plain).focused($typing, equals: .category).fontWeight(.bold)
                 .padding(.horizontal, 8).frame(height: 26).background(RoundedRectangle(cornerRadius: 7).fill(theme.ink.opacity(0.07)))
                 .onSubmit { if card?.asking == true { typing = .category } else { saveCard() } }
-                .onExitCommand { if card?.asking == true { card?.asking = false } else { card = nil; typing = nil } }
+                .onExitCommand { if card?.picking == true { card?.picking = false } else if card?.asking == true { card?.asking = false } else { card = nil; typing = nil } }
                 .onAppear { type(in: .category) }
+            }
+            if c.picking { emojiGrid(c, theme) }
             HStack(spacing: 0) {
-                ForEach(FocusTheme.colors.indices, id: \.self) { i in
+                ForEach(FocusTheme.colorRow, id: \.self) { i in
                     Button { card?.color = i } label: {
                         Circle().fill(FocusTheme.colors[i]).frame(width: 14, height: 14)
                             .overlay { if c.color == i { Circle().strokeBorder(theme.ink, lineWidth: 1.5).frame(width: 21, height: 21) } }
-                            .frame(width: 28, height: 26).contentShape(Rectangle())
+                            .frame(maxWidth: .infinity).frame(height: 26).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).accessibilityLabel(FocusTheme.colorNames[i]).accessibilityAddTraits(c.color == i ? .isSelected : [])
                 }
@@ -708,6 +727,18 @@ private struct FocusSheet: View, Equatable {
         })
         .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 6)
     }
+    private func emojiGrid(_ c: Card, _ theme: FocusTheme) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 9), spacing: 2) {
+            ForEach(FocusTheme.emoji + [""], id: \.self) { e in
+                let on = e == c.emoji ?? ""
+                Button { card?.emoji = e.isEmpty ? nil : e; card?.picking = false } label: {
+                    Group { if e.isEmpty { Image(systemName: "circle.slash").font(.system(size: 13, weight: .medium)).opacity(0.5) } else { Text(e).font(.system(size: 15)) } }
+                        .frame(width: 26, height: 26).background(Circle().fill(theme.ink.opacity(on ? 0.14 : 0))).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(e.isEmpty ? "No emoji" : e).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
     private func cardButton(_ name: String, _ theme: FocusTheme, strong: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(name).font(.system(size: 12, weight: .bold, design: FocusTheme.face)).foregroundStyle(strong ? theme.onAccent : theme.ink.opacity(0.7))
@@ -724,7 +755,8 @@ private struct FocusSheet: View, Equatable {
             hub.newIn = next < book.categories.count ? book.categories[next].id : nil
         } label: {
             Circle().strokeBorder(theme.ink.opacity(c == nil ? 0.35 : 0), lineWidth: 1.2).background(Circle().fill(c == nil ? .clear : theme.color(c)))
-                .frame(width: 11, height: 11).frame(width: 22, height: 22).contentShape(Rectangle())
+                .frame(width: 11, height: 11).opacity(c?.emoji == nil ? 1 : 0).overlay { if let e = c?.emoji { Text(e).font(.system(size: 13)).fixedSize() } }
+                .frame(width: 22, height: 22).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(c.map { "Goes in \($0.name)" } ?? "No category").accessibilityLabel("Category for the new task").accessibilityValue(c?.name ?? "None")
@@ -1216,7 +1248,7 @@ extension RootView {
                 ForEach(Array(s.categories.enumerated()), id: \.offset) { _, c in
                     HStack(spacing: 10) {
                         Text(c.category?.name ?? "Other").lineLimit(1).frame(width: 90, alignment: .leading)
-                        FocusBar(part: c.seconds / most, color: c.category.map { FocusTheme.colors[$0.color % FocusTheme.colors.count] } ?? .secondary, back: .clear, height: 8)
+                        FocusBar(part: c.seconds / most, color: c.category.map { FocusTheme.colors[abs($0.color % FocusTheme.colors.count)] } ?? .secondary, back: .clear, height: 8)
                         Text(StudyBook.text(c.seconds)).foregroundStyle(.secondary).monospacedDigit().frame(width: 62, alignment: .trailing)
                     }
                 }
