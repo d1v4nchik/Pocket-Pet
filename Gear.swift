@@ -247,7 +247,8 @@ private func stylePhones(_ c: inout Canvas, _ s: Phones, _ sp: Species, topped: 
     if above { phonesFromAbove(&c, s, pads); return }
     if s == .fluffy { pompoms(&c, sp, l, r, t) }
     guard topped, let top = band.map({ $0.y }).min() else { return }
-    guard let art = s.topper else { return }
+    guard var art = s.topper else { return }
+    if sp == .sheep && s == .sprout { art.rows = [".LL.", "LLLL", "LLL.", ".D.."] }        // one leaf: two stood apart on its wool
     if sp == .sheep {                                          // on the headband, so in front of its wool, with a line round it
         let w = art.rows[0].count, xs = band.map { $0.x }, from = xs.min()! + 2, to = xs.max()! - 2
         let spots = art.pair ? [(from, art.rows), (to - w + 1, art.rows.map { String($0.reversed()) })] : [((from + to) / 2 - w / 2, art.rows)]

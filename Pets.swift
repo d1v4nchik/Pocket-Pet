@@ -139,6 +139,8 @@ struct Anchors {
     var woolly = false         // Puff's big woolly head: it wears its own fitted outfits (PuffDress.swift)
     var throat: (x: Double, y: Double, dx: Double, dy: Double, r: Double)? = nil     // the goose: a spot about halfway up its neck, which way the neck runs there, how thick it is
     var wideHead = false       // Maple's big round head with its ears on top: hats, flowers and headphones sized to it
+    var fox = false
+    var ownEars = true         // its ears stand up over its headphones' band
     var browCrown = false      // a cat or the fox: the flower crown goes round its brow, its ears standing up behind it
     var orangeFur = false      // daisies and a blue flower in its crown: pink and yellow don't show on orange
 }
@@ -1556,7 +1558,13 @@ private func drawQuad(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> A
         }
         if p.prop == .calendar { drawCalendar(&c, x: cx + 3, y: g - 14) }
         if p.prop == .glass { drawGlass(&c, x: p.arm == .toMouth ? hx + 5 : cx + 4, y: p.arm == .toMouth ? ht + 4 : g - 13) }
-        if let to {
+        if q.coat == .fox, p.stance == .sit, p.prop == .laptop, p.arm == .tap || p.arm == .forward {
+            // typing: one whole front leg beside its chest, a line between them, its dark paw on the keys or just over them
+            let paw = g - (p.arm == .tap ? 2 : 3)
+            c.hline(cx + 4, cx + 5, g - 9, .body); c.hline(cx + 4, cx + 6, g - 8, .body); c.hline(cx + 4, cx + 7, g - 7, .body)
+            c.rect(cx + 5, g - 6, 1, 6, .outline)
+            c.rect(cx + 6, g - 6, 3, paw - g + 6, .body); c.hline(cx + 6, cx + 8, paw, sk)
+        } else if let to {
             c.thick(sh.0, sh.1, to.0, to.1, 2, legCol(q, far: false))
             c.set(to.0, to.1, sk == .body ? .belly : q.coat == .redPanda ? .markShade : sk)
         }
@@ -4867,9 +4875,9 @@ func drawExtras(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
             }
             c.rect(hx - half - 2, top - 1, 2, 3, .phonesPad); c.rect(hx + half + 1, top - 1, 2, 3, .phonesPad)
         } else {
-            // a cat's or the fox's ears stand up behind the band, which lies close on its head and is round at the corners
+            // a cat's or the fox's ears stand up behind the band (the bat's big ones stay as they are), which lies close on its head and is round at the corners
             func own(_ x: Int, _ y: Int) -> Bool { let v = c.get(x, y); return v != 0 && v != Col.outline.rawValue }
-            let eared = (1...half).contains { own(hx - $0, top - 2) } && (1...half).contains { own(hx + $0, top - 2) }
+            let eared = a.ownEars && (1...half).contains { own(hx - $0, top - 2) } && (1...half).contains { own(hx + $0, top - 2) }
             if eared {
                 if band {                              // its ears a cell higher, so all of them shows over the band
                     for y in (top - 4)...(top - 2) { for x in (hx - half)...(hx + half) where own(x, y + 1) || own(x, y) { c.set(x, y, Col(rawValue: c.get(x, y + 1)) ?? .clear) } }
@@ -5173,7 +5181,7 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
         drawSideNeck(&c, p.outfit.neck, a); p.outfit.neck = .none   // its body runs off to the side: round that neck
     }
     if quad && !a.profile && a.eyes.count == 2 && a.eyes[1].0 - a.eyes[0].0 == 5 && p.outfit.glasses != .none {   // made for its narrow face
-        if sp.quad.coat == .points && p.outfit.glasses == .round { siameseGlasses(&c, p, a) } else { quadGlasses(&c, p, a) }
+        if sp.quad.coat == .points && p.outfit.glasses == .round { siameseGlasses(&c, p, a) } else { var b = a; b.fox = sp == .fox; quadGlasses(&c, p, b) }
         p.outfit.glasses = .none
     }
     if sp == .rat && (a.profile || p.outfit.glasses == .round) { p.outfit.glasses = .none }    // drawn round its eye already
@@ -5184,7 +5192,9 @@ private func drawUsual(_ c: inout Canvas, _ sp: Species, _ p: Pose, cx: Int) -> 
         drawTortoiseNeck(&c, p.outfit.neck, a.neck)               // its neck sticks out sideways: wrap it round
         p.outfit.neck = .none
     }
-    drawExtras(&c, p, a)
+    var worn = a
+    worn.ownEars = sp != .bat
+    drawExtras(&c, p, worn)
     if sp == .turtle && p.phones && (p.outfit.gear?.phones ?? .classic) == .classic { turtleUsualPhones(&c) }
     if p.peek != nil { finishPeekingFox(&c, cx: cx) }
     return a
@@ -5258,6 +5268,19 @@ private func quadGlasses(_ c: inout Canvas, _ p: Pose, _ a: Anchors) {
         // the glass rows: one above the eye (none when the eyes are tall or looking up: there's no room under the ears),
         // and the foot of each frame stops short of the middle, so its nose and mouth still show
         let gt = tall || p.eyes == .up ? top : top - 1, gb = top + h - 1
+        if a.fox && gt < top {
+            // the fox: a cell lower, so its brow shows between them and its ears or headphones; shut, a soft brown lid
+            let shut = [.closed, .half, .happy].contains(p.eyes)
+            c.hline(L - 1, R + 2, top - 2, .body); c.set(L + 3, top - 1, .body)
+            for x0 in [L - 1, R - 1] {
+                c.rect(x0, top, 4, 2, .glass)
+                c.hline(x0, x0 + 3, top - 1, .frame)
+                c.hline(x0 == L - 1 ? x0 : x0 + 1, x0 == L - 1 ? x0 + 2 : x0 + 3, top + 2, .frame)
+                if shut { c.hline(x0 + 1, x0 + 2, top + 1, .outline) } else { c.rect(x0 + 1, top, 2, 2, .eye); c.set(x0 + 1, top, .white) }
+            }
+            c.rect(L + 3, top, 1, 2, .frame)
+            break
+        }
         for (i, x0) in [L - 1, R - 1].enumerated() {
             c.rect(x0, gt, 4, gb - gt + 1, .glass)
             c.hline(i == 0 ? x0 + 1 : x0, i == 0 ? x0 + 3 : x0 + 2, gt - 1, .frame)   // top, a cell short at the head's edge
