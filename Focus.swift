@@ -25,6 +25,7 @@ final class FocusHub: ObservableObject {
     var rowAreas: [UUID: CGRect] = [:]                  // where each task's own row is in the window
     @Published private(set) var left = 0                // goes up when you click into another app: typing in the tasks ends
     var listArea = CGRect.null                          // where the tasks are in their window: dragging there moves a task, not the window
+    var buttonAreas: [String: CGRect] = [:]             // its arrow and cross: a press there is always a click
     let keys = PassthroughSubject<FocusKey, Never>()
     private(set) var pasted: [UUID] = []                // the list you just pasted, for Command Z; anything else you do ends that
     private var live = false                            // the app is running, not just drawing a picture of itself
@@ -36,7 +37,9 @@ final class FocusHub: ObservableObject {
     private var pillAt = CGPoint.zero, pillMoved = 0.0, pillMoving = false
     private(set) lazy var tasks = FocusPanel(name: "focusTasks", hover: { [weak self] in self?.point(at: $0) },
                                         left: { [weak self] in self?.left += 1 },
-                                        grip: { [weak self] at in self.map { $0.folded || !$0.listArea.contains(at) } ?? true },
+                                        grip: { [weak self] at in
+                                            self.map { h in !h.buttonAreas.values.contains { $0.contains(at) } && (h.folded || !h.listArea.contains(at)) } ?? true
+                                        },
                                         key: { [weak self] in self?.keys.send($0) }) { [unowned self] in AnyView(FocusTasksView(hub: self)) }
 
     var clock: StudyClock { book.clock }

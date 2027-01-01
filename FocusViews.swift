@@ -133,6 +133,23 @@ private struct FocusIcon: View {
     }
 }
 
+/// The arrow or the cross of the tasks window: always there, a bit dimmed until you point at the window. It's a click even
+/// when the hand moves, so a bit of room around the picture counts too.
+private struct FocusCorner: View {
+    let hub: FocusHub, symbol: String, help: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).frame(width: 24, height: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(help).accessibilityLabel(help).opacity(hub.pointed ? 1 : 0.5)
+        .background(GeometryReader { g in
+            Color.clear.onAppear { hub.buttonAreas[help] = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { hub.buttonAreas[help] = $0 }
+                .onDisappear { hub.buttonAreas[help] = nil }
+        })
+    }
+}
+
 // MARK: - The small timer
 
 struct FocusPillView: View {
@@ -187,6 +204,7 @@ struct FocusTasksView: View {
     @State private var landing: Set<UUID> = []      // let go, gliding the last bit into its place
     @State private var covered: Covered?            // the end of a long text that its category shows over
     @State private var places = Places()
+    @State private var turned = Date.distantPast    // when it was last folded or unfolded
     @Environment(\.accessibilityReduceMotion) private var still
     @FocusState private var typing: Field?
     private struct Covered: Equatable { let task: UUID, width: CGFloat }
@@ -218,7 +236,12 @@ struct FocusTasksView: View {
         .onReceive(hub.keys) { key($0) }
     }
 
-    private func fold(_ on: Bool) { done(); hub.folded = on }
+    private func fold(_ on: Bool) {
+        // the second half of a double-click lands on what has just come there
+        if NSApp.currentEvent.map({ $0.type == .leftMouseUp && $0.clickCount > 1 }) == true, Date().timeIntervalSince(turned) < NSEvent.doubleClickInterval { return }
+        turned = Date()
+        done(); hub.folded = on
+    }
     /// Typing is over: a new name is kept, an empty field goes away.
     private func done() {
         keep(); typing = nil
@@ -243,9 +266,9 @@ struct FocusTasksView: View {
             Spacer(minLength: 4)
             if hub.clock.active { FocusTime(clock: hub.clock).monospacedDigit().foregroundStyle(theme.accent) }
             else { Text(count).foregroundStyle(.secondary) }
-            FocusIcon(symbol: "chevron.down", help: "Unfold", size: 9) { fold(false) }
+            FocusCorner(hub: hub, symbol: "chevron.down", help: "Unfold") { fold(false) }
         }
-        .padding(.leading, 13).padding(.trailing, 6)
+        .padding(.leading, 13).padding(.trailing, 5)
         .frame(width: w, height: 34).padding(.top, theme.art == nil ? 0 : 5)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { fold(false) }
@@ -395,7 +418,7 @@ struct FocusTasksView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text(title).font(.system(size: 18, weight: .heavy, design: .rounded)).lineLimit(1)
+                    Text(title).font(.system(size: 18, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: 118, alignment: .leading)
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).opacity(0.5)
                 }
                 .contentShape(Rectangle())
@@ -404,18 +427,14 @@ struct FocusTasksView: View {
             .help("Lists and goals")
             tags
             Spacer()
-            // both always there, so nothing moves when the cursor comes over
-            ZStack(alignment: .trailing) {
-                Text(count).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(.secondary).monospacedDigit()
-                    .padding(.trailing, 6).opacity(hub.pointed ? 0 : 1)
-                HStack(spacing: 2) {
-                    FocusIcon(symbol: "chevron.up", help: "Fold (or double-click up here)", size: 10) { fold(true) }
-                    FocusIcon(symbol: "xmark", help: "Close. Open it again from the Focus tab", size: 10) { hub.openTasks(false) }
-                }
-                .opacity(hub.pointed ? 1 : 0).allowsHitTesting(hub.pointed)
+            // always there, so nothing moves when the cursor comes over
+            Text(count).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(.secondary).monospacedDigit().fixedSize().padding(.trailing, 4)
+            HStack(spacing: 0) {
+                FocusCorner(hub: hub, symbol: "chevron.up", help: "Fold (or double-click up here)") { fold(true) }
+                FocusCorner(hub: hub, symbol: "xmark", help: "Close. Open it again from the Focus tab") { hub.openTasks(false) }
             }
         }
-        .frame(height: 34).padding(.leading, 14).padding(.trailing, 8)
+        .frame(height: 34).padding(.leading, 14).padding(.trailing, 7)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { fold(true) }
     }
