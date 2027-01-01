@@ -31,7 +31,12 @@ enum Glasses: String, Codable, CaseIterable {
 }
 enum Neckwear: String, Codable, CaseIterable {
     case none, scarf, blueScarf, yellowScarf, orangeScarf, candyScarf, bandana, bowtie, bell, spiked, locket, tie, medal, sailor
-    init(from decoder: Decoder) throws { self = Neckwear(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none }
+    /// What the Closet offers. The tie is out for now (its drawings are still here): put it back in this list to bring it back.
+    static let allCases: [Neckwear] = [.none, .scarf, .blueScarf, .yellowScarf, .orangeScarf, .candyScarf, .bandana, .bowtie, .bell, .spiked, .locket, .medal, .sailor]
+    init(from decoder: Decoder) throws {
+        let saved = Neckwear(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none
+        self = Neckwear.allCases.contains(saved) ? saved : .none          // a pet saved with one that's out wears nothing there
+    }
 }
 
 struct Outfit: Codable, Equatable {
