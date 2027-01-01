@@ -19,11 +19,11 @@ enum Prop { case none, laptop, popcorn, calendar, glass, book,
                  cocoa }                             // its snack under a blanket (Cozy.swift)
 
 enum Hat: String, Codable, CaseIterable {
-    case none, bow, flower, crown, topHat, party, witch, cowboy, santa, beret, ballcap, chef, garland, straw, sunflower, pinkCowboy
+    case none, bow, flower, crown, topHat, party, witch, cowboy, santa, beret, blackBeret, ballcap, chef, garland, straw, sunflower, pinkCowboy
     /// Hats that were retired (the beanie) come off instead of losing the whole outfit.
     init(from decoder: Decoder) throws { self = Hat(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .none }
     /// Wide hats sit on top of the head, so ears tip out to the sides underneath them.
-    var wide: Bool { [.topHat, .witch, .cowboy, .santa, .beret, .ballcap, .chef, .garland, .straw, .pinkCowboy].contains(self) }
+    var wide: Bool { [.topHat, .witch, .cowboy, .santa, .beret, .blackBeret, .ballcap, .chef, .garland, .straw, .pinkCowboy].contains(self) }
 }
 enum Glasses: String, Codable, CaseIterable {
     case none, shades, hearts, round, gold, violet, threeD
@@ -2754,7 +2754,7 @@ private func sharkTopOutfit(_ o: Outfit, _ put: (Int, Int, Col) -> Void) {
         }
     }
     switch o.hat {
-    case .none, .sunflower, .pinkCowboy: break
+    case .none, .sunflower, .pinkCowboy, .blackBeret: break
     case .topHat: disc(3, [.hatBlack, .hatBand, .hatBlack])
     case .crown: disc(2, [.ruby, .gold, .gold])
     case .party: disc(2, [.star, .partyBlue, .partyPink])
@@ -4366,7 +4366,7 @@ extension Neckwear {
     var plain: Neckwear { [.blueScarf, .yellowScarf, .orangeScarf, .candyScarf].contains(self) ? .scarf : self }
 }
 
-extension Hat { var plain: Hat { self == .sunflower ? .flower : self == .pinkCowboy ? .cowboy : self } }
+extension Hat { var plain: Hat { self == .sunflower ? .flower : self == .pinkCowboy ? .cowboy : self == .blackBeret ? .beret : self } }
 extension Glasses { var plain: Glasses { switch self { case .gold: return .round; case .violet: return .hearts; case .threeD: return .shades; default: return self } } }
 
 /// The candy scarf: pale stripes, across the way it lies.
@@ -4531,6 +4531,7 @@ private func dye(_ c: inout Canvas, _ sp: Species, _ o: Outfit, _ a: Anchors) {
             if v == Col.popYellow.rawValue && near(x, y, .petal, 1) + near(x, y, .bowPink, 1) > 1 { c.set(x, y, .cookieDark) }
             if v == Col.petal.rawValue || v == Col.bowPink.rawValue && near(x, y, .popYellow, 3) > 0 { c.set(x, y, .popYellow) }
         } }
+    case .blackBeret: swap([.berry: .lens, .berryLight: .lapLight, .berryDark: .lapDark], rows: 0...(sp == .shark ? c.h : max(0, a.eyes.map(\.1).min() ?? 0)))     // (not a scarf's shade further down)
     case .pinkCowboy: swap([.cowboy: .bowPink, .cowboyDark: .bowDark])
     default: break
     }

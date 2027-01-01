@@ -1475,7 +1475,7 @@ struct RootView: View {
     func title(_ h: Hat) -> String {
         ["none": "No hat", "bow": "Bow", "flower": "Flower", "crown": "Crown", "topHat": "Top hat", "party": "Party hat",
          "witch": "Witch hat", "cowboy": "Cowboy hat", "santa": "Santa hat",
-         "beret": "Beret", "ballcap": "Cap", "chef": "Chef hat", "garland": "Flower crown", "straw": "Straw hat", "sunflower": "Sunflower", "pinkCowboy": "Pink cowboy hat"][h.rawValue] ?? h.rawValue
+         "beret": "Beret", "blackBeret": "Black beret", "ballcap": "Cap", "chef": "Chef hat", "garland": "Flower crown", "straw": "Straw hat", "sunflower": "Sunflower", "pinkCowboy": "Pink cowboy hat"][h.rawValue] ?? h.rawValue
     }
     func title(_ g: Glasses) -> String {
         ["none": "No glasses", "shades": "Shades", "hearts": "Heart glasses", "round": "Round glasses", "gold": "Gold glasses", "violet": "Purple hearts", "threeD": "3D glasses"][g.rawValue] ?? g.rawValue
